@@ -1,0 +1,12 @@
+[package]
+name = "nexusd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nexus-core = { path = "../../crates/nexus-core" }
+nexus-ipc = { path = "../../crates/nexus-ipc" }
+
+[lints]
+workspace = true

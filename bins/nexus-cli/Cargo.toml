@@ -1,0 +1,16 @@
+[package]
+name = "nexus-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nexus"
+path = "src/main.rs"
+
+[dependencies]
+nexus-ipc = { path = "../../crates/nexus-ipc" }
+nexus-protocol = { path = "../../crates/nexus-protocol" }
+
+[lints]
+workspace = true

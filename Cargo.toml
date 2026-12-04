@@ -1,0 +1,41 @@
+# NEXUS FS – Rust workspace
+#
+# Library crates live in crates/, executable programs in bins/. The allowed dependency
+# edges between crates are defined in docs/architecture/ARCHITECTURE.md 3.1 and checked
+# by scripts/check-deps.ps1.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/nexus-protocol",
+    "crates/nexus-filesystem",
+    "crates/nexus-db",
+    "crates/nexus-index",
+    "crates/nexus-ai",
+    "crates/nexus-core",
+    "crates/nexus-ipc",
+    "bins/nexusd",
+    "bins/nexus-cli",
+    "bins/nexus-mcp",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# Placeholder until the license decision O-07 is settled (see docs/decisions/DECISIONS.md).
+license = "UNLICENSED"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v7", "serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+tracing = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
