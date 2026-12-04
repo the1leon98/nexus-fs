@@ -39,3 +39,9 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"
+
+[workspace.lints.cargo]
+# The architecture prescribes the crate graph up front, so declared-but-not-yet-used
+# dependencies and workspace entries are intentional while the crates are still empty.
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
