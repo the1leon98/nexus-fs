@@ -1,0 +1,38 @@
+# NEXUS FS – public product repository
+# Build artifacts, local runtime data, secrets and generated test output
+# must never be committed.
+
+# Rust build output
+target/
+**/target/
+
+# Node / frontend
+**/node_modules/
+dist/
+*.tsbuildinfo
+
+# Local SQLite databases (runtime data, never source)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Secrets and environment files
+.env*
+*.pem
+*.key
+*.pfx
+
+# Editor settings (shared extension list stays tracked)
+.vscode/*
+!.vscode/extensions.json
+
+# Local logs and Windows noise
+*.log
+Thumbs.db
+desktop.ini
+
+# Test and screenshot output generated at runtime
+playwright-report/
+test-results/
+generated/screenshots-tmp/

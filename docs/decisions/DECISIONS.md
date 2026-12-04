@@ -1,0 +1,269 @@
+---
+title: NEXUS FS – Technische Architekturentscheidungen (ADR-Log)
+---
+
+# Technische Entscheidungen
+
+Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
+
+- **Status:** `accepted` (gilt) · `proposed` (Vorschlag, gilt noch nicht) · `open` (offene Frage) ·
+  `rejected` · `superseded by D-xxx`.
+- Nur der Projektinhaber setzt `accepted`/`rejected`. Einträge werden nie gelöscht, nur ergänzt oder ersetzt.
+- Code darf nur auf `accepted`-Entscheidungen aufbauen.
+- Format: Kontext · Entscheidung · Begründung · Alternativen · Konsequenzen.
+- Lücken in der Nummerierung sind gewollt (organisatorische Entscheidungen werden separat geführt).
+
+## Übersicht
+
+| ID | Titel | Status |
+|---|---|---|
+| D-001 | Windows 11 nativ zuerst | accepted |
+| D-002 | Hybride KI-Architektur | accepted |
+| D-003 | Native + Managed Storage | accepted |
+| D-004 | Dark first | accepted |
+| D-005 | Rust-Core enthält die Geschäftslogik | accepted |
+| D-006 | Keine Kernel-Treiber in v0.1 | accepted |
+| D-007 | SQLite mit WAL und Foreign Keys | accepted |
+| D-008 | Technologie-Stack (Basis) | accepted (Änderungsvorschläge D-102, D-115) |
+| D-101 | Core-Bibliothek + Hintergrundprozess nexusd | accepted |
+| D-102 | Kein Axum/HTTP in v0.1 | accepted |
+| D-103 | JSON-RPC 2.0 über Named Pipe | accepted |
+| D-104 | 7 Bibliotheks-Crates statt 10 | accepted |
+| D-105 | Managed Storage unter %USERPROFILE%\NEXUS | accepted |
+| D-106 | Kein USN-Journal in v0.1 | accepted |
+| D-107 | KI-Agenten: kein Löschen, Freigabepflicht für Änderungen | accepted |
+| D-108 | Snapshot vor jeder Inhaltsänderung | accepted |
+| D-109 | Löschen über Windows-Papierkorb | accepted |
+| D-110 | schemars als einzige Quelle für TS-Typen und MCP-Schemas | accepted |
+| D-111 | Roadmap mit 8 Sprints | accepted |
+| D-114 | Zwei FTS5-Tabellen | accepted |
+| D-115 | SQLx ohne Compile-Zeit-Makros | accepted |
+| D-116 | UI-Tests gemockt, wenige E2E über WebView2-CDP | accepted |
+| D-117 | npm als Paketmanager | accepted |
+| D-118 | cap-std evaluieren | accepted |
+| D-119 | Freigegebenes UI-Design (Akzent Rot) | accepted |
+| D-125 | AI Workspace darf Änderungen vorschlagen, nie ausführen | accepted |
+| D-126 | Eigene Titelleiste | accepted |
+| D-127 | Agentenrechte in der UI als drei Stufen | accepted |
+| D-128 | Zusätzliche UI-Daten: Ordnerfarben, Angeheftet, Zuletzt geöffnet | accepted |
+| D-120 | BLAKE3 als Hash | accepted |
+
+---
+
+### D-001 Windows 11 nativ zuerst — accepted
+Native Windows-Entwicklung. Architektur soll Linux/macOS später nicht verbauen, aber keine
+Plattformabstraktion in v0.1. Umsetzung: Alles Windows-Spezifische liegt in `nexus-filesystem` und `nexus-ipc`.
+
+### D-002 Hybride KI-Architektur — accepted
+Lokale und Cloud-Anbieter über austauschbare Adapter; keine Anbieterbindung; Dateiverwaltung funktioniert
+ohne KI; keine Dateiinhalte an externe Anbieter ohne Freigabe.
+
+### D-003 Native + Managed Storage — accepted
+Beide als normale Dateien/Ordner, einheitlich in UI, Suche und KI-Schnittstelle.
+Pfad des Managed Storage: siehe Vorschlag D-105.
+
+### D-004 Dark first — accepted
+Vorläufige Werte aus dem Brief. Endgültiges Design erst nach Referenzbildern → siehe D-119.
+
+### D-005 Rust-Core enthält die Geschäftslogik — accepted
+Desktop, CLI und MCP nutzen dieselben Core-Funktionen; keine doppelte Dateiverwaltung.
+
+### D-006 Keine Kernel-Minifilter-Treiber in v0.1 — accepted
+
+### D-007 SQLite mit WAL und Foreign Keys — accepted
+DB speichert nur Index und Verwaltungsinformationen.
+
+### D-008 Technologie-Stack — accepted (Basis)
+Tauri 2, React, TypeScript, Tailwind CSS, Rust, SQLite, SQLx, FTS5, Clap, MCP, Rust-Tests, Playwright.
+Axum siehe D-102. Nutzung von SQLx siehe D-115.
+
+### D-101 Core-Bibliothek + Hintergrundprozess `nexusd` — accepted
+- **Kontext:** CLI und MCP müssen ohne geöffnete Desktop-App funktionieren. SQLite verträgt nur einen
+  Schreiber sauber; Watcher, Sperren und Rechte brauchen eine zentrale Instanz.
+- **Entscheidung:** Geschäftslogik in Crate `nexus-core`. Ein Prozess `nexusd` pro Benutzer hostet ihn
+  und ist einziger Schreiber. Clients (Desktop, CLI, MCP) sprechen über `nexus-ipc`.
+  Sprint 1–5: Core läuft In-Process in der Desktop-App (gleicher Vertrag, `InProcessTransport`);
+  CLI nur lesend. Sprint 6: Umstieg auf `nexusd` + Named Pipe.
+- **Begründung:** einzige Option, die alle Anforderungen erfüllt (ARCHITECTURE.md 4.1).
+  Gestaffelte Einführung hält Sprint 1–5 einfach.
+- **Alternativen:** Core nur in Tauri (CLI/MCP ohne App unmöglich); jeder Prozess lädt Core
+  (mehrere Schreiber, doppelte Watcher); Windows-Dienst (läuft mit falschen Rechten).
+- **Konsequenzen:** Prozessstart-Logik und Pipe-Sicherheit nötig (Sprint 6). Clients brauchen Fehlerbehandlung
+  für „Dienst nicht erreichbar“.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-102 Kein Axum/HTTP-Server in v0.1 — accepted
+- **Kontext:** Brief sieht Axum für die API vor.
+- **Entscheidung:** v0.1 ohne HTTP-Server. Kommunikation nur über Named Pipe.
+- **Begründung:** Lokaler Port ist für jeden Prozess und Browser erreichbar (CSRF, DNS-Rebinding),
+  bräuchte Token-Auth, kann Firewall-Dialoge auslösen. Pipe mit Benutzer-ACL ist sicherer und einfacher.
+- **Alternativen:** Axum auf 127.0.0.1 mit Token; Axum über Pipe (hyper kann das, bringt aber keinen Vorteil).
+- **Konsequenzen:** Eine Abhängigkeit weniger. Falls später Fremdintegration nötig ist, neue Entscheidung.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-103 JSON-RPC 2.0 über Named Pipe — accepted
+- **Entscheidung:** Nachrichtenformat JSON-RPC 2.0, eine Nachricht pro Zeile, Pipe pro Benutzer-SID.
+- **Begründung:** einfach, menschenlesbar, debugbar, gleiches Grundformat wie MCP.
+- **Alternativen:** gRPC (schwer, Codegen), eigenes Binärformat (unnötig).
+- **Konsequenzen:** JSON-Overhead; bei 500 Einträgen pro Seite unkritisch (Benchmark prüft).
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-104 7 Bibliotheks-Crates statt 10 — accepted
+- **Entscheidung:** `nexus-protocol`, `nexus-filesystem`, `nexus-db`, `nexus-index`, `nexus-ai`, `nexus-core`,
+  `nexus-ipc` + Programme `nexusd`, `nexus-cli`, `nexus-mcp`, Desktop. Zuordnung: ARCHITECTURE.md 3.
+- **Begründung:** Brief verlangt „modular, aber nicht künstlich kompliziert“. Operations/Permissions müssen
+  transaktional zusammenarbeiten → Module im Core statt eigene Crates.
+- **Konsequenzen:** `nexus-core` wird das größte Crate; interne Modulgrenzen werden im Review geprüft.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-105 Managed Storage unter `%USERPROFILE%\NEXUS` — accepted
+- **Kontext:** Brief: `%LOCALAPPDATA%\NEXUS\managed`.
+- **Entscheidung:** Benutzerdateien standardmäßig in `%USERPROFILE%\NEXUS\` (bei Einrichtung änderbar).
+  Laufzeitdaten (DB, Cache, Logs, Snapshots, Backups) bleiben in `%LOCALAPPDATA%\NEXUS\`.
+- **Begründung:** `AppData` ist versteckt, wird vom Windows-Dateiversionsverlauf standardmäßig nicht gesichert
+  und von Deinstallationsroutinen/Aufräumtools oft gelöscht. Benutzerdateien gehören dort nicht hin.
+- **Alternativen:** Brief-Variante; `Documents\NEXUS` (kann durch OneDrive-Ordnersicherung umgeleitet sein –
+  das wäre eine ungewollte Cloud-Übertragung).
+- **Konsequenzen:** Installer darf `%USERPROFILE%\NEXUS` nie löschen.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-106 Kein USN-Journal in v0.1 — accepted
+- **Kontext:** Brief nennt USN-Journal als Untersuchungsthema.
+- **Entscheidung:** v0.1 nutzt `ReadDirectoryChangesW` (über Crate `notify`) während der Laufzeit und
+  Abgleich (Reconciliation) beim Start/bei Überlauf.
+- **Begründung:** Lesen des USN-Journals erfordert ein Volume-Handle und damit in der Regel Adminrechte.
+  Ein dauerhaft erhöht laufender Prozess widerspricht dem Sicherheitsziel. exFAT/FAT haben ohnehin kein Journal.
+- **Alternativen:** Elevated Helper-Dienst nur für USN (v0.2+ prüfen).
+- **Konsequenzen:** Abgleich beim Start kostet bei 100k Dateien einige Sekunden (Benchmark misst das).
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-107 Agenten: kein Löschen, Freigabepflicht für Änderungen — accepted
+- **Entscheidung:** In v0.1 kann `filesystem.delete` keinem Agenten erteilt werden. `create`, `modify`, `move`
+  sind für Agenten standardmäßig `approval_required`. Mensch kann pro Root auf `allow` stellen.
+- **Begründung:** Prompt-Injection über gelesene Dateien; Halluzinationen. Menschliche Freigabe ist die
+  wirksamste Gegenmaßnahme.
+- **Konsequenzen:** Agenten-Workflows sind langsamer; Freigabe-UI wird Pflichtbestandteil von Sprint 6.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-108 Snapshot vor jeder Inhaltsänderung — accepted
+- **Entscheidung:** Vor Überschreiben/Bearbeiten durch NEXUS wird das Original nach
+  `%LOCALAPPDATA%\NEXUS\safety\snapshots\` kopiert. Aufbewahrung 30 Tage / 5 GB (FIFO).
+  Dateien > 512 MB: kein Snapshot, Änderung nur mit ausdrücklicher Bestätigung, für Agenten verboten.
+- **Begründung:** Brief: „Undo ist kein Backup – Wiederherstellung auch für Inhalte“.
+- **Alternativen:** Volume Shadow Copy (Adminrechte), ReFS-Block-Clone (nur ReFS, später).
+- **Konsequenzen:** Plattenplatz auf C:. Einstellungen zeigen Verbrauch.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-109 Löschen über Windows-Papierkorb — accepted
+- **Entscheidung:** `files.delete` legt in den Papierkorb (`IFileOperation` mit Recycle-Flag bzw. Crate `trash`).
+  Undo versucht Wiederherstellung aus dem Papierkorb (Crate `trash` bietet unter Windows Auflisten/Wiederherstellen –
+  in Sprint 5 verifizieren). Gelingt das nicht, ist Undo für Löschen „manuell über Papierkorb“.
+- **Alternativen:** Eigener NEXUS-Papierkorb (Kopieren über Laufwerksgrenzen, Platzbedarf).
+- **Konsequenzen:** Wechseldatenträger ohne Papierkorb → Sonderfall SECURITY.md 5.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-110 schemars als einzige Quelle für Schemas — accepted
+- **Entscheidung:** Rust-Typen in `nexus-protocol` leiten `JsonSchema` ab. Daraus werden
+  (a) TypeScript-Typen für das Frontend (`json-schema-to-typescript`) und (b) MCP-Eingabeschemas erzeugt.
+- **Begründung:** Eine Quelle, kein Auseinanderlaufen von Rust- und TS-Typen. Eine Abhängigkeit deckt zwei Bedürfnisse ab.
+- **Alternativen:** `ts-rs` oder `specta` (nur TS, nicht MCP), handgeschriebene Typen (fehleranfällig).
+- **Konsequenzen:** Generierte Dateien werden eingecheckt; `check.ps1` prüft Aktualität.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-111 Roadmap mit 8 Sprints — accepted
+- **Kontext:** Brief-Roadmap implementiert Umbenennen/Verschieben in Sprint 2, Protokoll/Undo erst in Sprint 5.
+- **Entscheidung:** Neue Reihenfolge (siehe README → Roadmap): S1 Fundament · S2 DB, Roots, File Engine lesend ·
+  S3 Index & Watcher · S4 Suche & Navigation · S5 Operations & Safety (alle Schreiboperationen) ·
+  S6 nexusd, IPC, MCP, Rechte, Freigaben · S7 AI Gateway ausgehend · S8 Qualität & Release.
+- **Begründung:** Keine Schreiboperation ohne Protokoll/Undo/Snapshot; DB vor Roots, weil Roots gespeichert werden;
+  MCP braucht nexusd; ausgehende KI ist am wenigsten kritisch.
+- **Konsequenzen:** Ein Sprint mehr; dafür kein Umbau von Schreibcode.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-114 Zwei FTS5-Tabellen — accepted
+- **Entscheidung:** `file_name_fts` (trigram, external content) und `file_content_fts` (contentless_delete).
+- **Begründung:** Teilstring-Namenssuche < 100 ms braucht trigram; Inhalt soll nicht dupliziert werden.
+- **Konsequenzen:** Keine Snippets aus der DB; Voraussetzung SQLite ≥ 3.43 (in Task S2-01 prüfen).
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-115 SQLx ohne Compile-Zeit-Makros — accepted
+- **Entscheidung:** `sqlx::query`/`query_as` mit Laufzeitprüfung, abgesichert durch Repository-Tests.
+- **Begründung:** `query!`-Makros brauchen beim Kompilieren eine DB (`DATABASE_URL`) oder einen gepflegten
+  Offline-Cache (`cargo sqlx prepare`). Das ist eine häufige Fehlerquelle bei wechselnden
+  Entwicklungsumgebungen und portablen Pfaden.
+- **Alternativen:** Makros + `.sqlx`-Offline-Cache; `rusqlite` statt SQLx (synchron, einfacher – aber Stackwechsel).
+- **Konsequenzen:** SQL-Fehler fallen erst im Test auf → jede Abfrage braucht einen Test.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-116 Teststrategie Frontend — accepted
+Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP an WebView2.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-117 npm als Paketmanager — accepted
+- **Begründung:** In Node.js enthalten, ein Werkzeug weniger; pnpm-Hardlinks funktionieren nicht über
+  Laufwerksgrenzen (USB ↔ C:). `package-lock.json` wird eingecheckt.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-118 cap-std evaluieren — accepted
+- **Entscheidung:** In Sprint 2 (Task S2-03) prüfen, ob `cap-std` unter Windows das Verfahren aus
+  SECURITY.md 4.2 vollständig abdeckt (Junctions, lange Pfade, Rename am Handle). Ergebnis als neuer
+  Eintrag D-1xx. Bis dahin keine eigene Implementierung beginnen.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-119 Freigegebenes UI-Design — accepted
+- **Entscheidung:** Das vom Projektinhaber in Claude Design erstellte UI ist verbindlich. Die App soll ihm so
+  genau wie möglich entsprechen. Beschreibung: `docs/ui/UI_SPEC.md`, Bilder: `docs/ui/screens/`,
+  Werte: `design/tokens.json`, Icons: `design/icons/`.
+- **Regeln für Rot:** nur aktiver Navigationsindikator (mit Glow), Fokusrahmen, Primärknopf, Badges für
+  ausstehende Freigaben; Auswahl ist neutral; Fehler/Löschen nie nur über Farbe.
+- **Konsequenzen:** Die frühere, aus Referenzbildern abgeleitete Token-Version (0.x) ist ersetzt.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-125 AI Workspace darf Änderungen vorschlagen, nie ausführen — accepted
+- **Kontext:** ARCHITECTURE.md 8.2 sah vor, dass das interne Modell nur Text liefert. Das Design zeigt Vorschläge
+  („Proposed: move 6 assets … sent to Activity for your approval“).
+- **Entscheidung:** Antworten des internen Modells dürfen strukturierte **Vorschläge** enthalten. Der Core legt
+  daraus eine Operation mit Principal `ai:workspace` und Status `pending_approval` an. Ausgeführt wird erst nach
+  Freigabe im Activity-Bereich – genau wie bei externen Agenten. Löschen ist auch hier ausgeschlossen.
+- **Begründung:** Gleicher sicherer Weg wie bei MCP-Agenten; keine zweite Ausführungslogik.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04 (über das freigegebene Design).
+
+### D-126 Eigene Titelleiste — accepted
+- **Entscheidung:** Tauri-Fenster ohne Systemrahmen (`decorations: false`), eigene Titelleiste mit Ziehbereich
+  und Windows-Fensterknöpfen (UI_SPEC.md 2). Fenster-Schatten/runde Ecken per Windows-11-Stil.
+- **Konsequenzen:** Doppelklick (Maximieren), Andocken (Snap Layouts beim Hover auf Maximieren, soweit Tauri es
+  unterstützt) und Tastatur (Alt+F4) müssen getestet werden.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04 (über das freigegebene Design).
+
+### D-127 Agentenrechte in der UI als drei Stufen — accepted
+- **Entscheidung:** Die UI zeigt pro Ordner und Agent **No access | Read | Read + propose changes**. Abbildung auf
+  Grants (SECURITY.md 3.1): *No access* = keine Zeile; *Read* = `read`+`search` `allow`;
+  *Read + propose changes* = zusätzlich `create`, `modify`, `move` mit `approval_required` sowie Tag-Änderungen
+  mit Freigabe. Feinere Rechte bleiben über die API möglich, werden in v0.1 aber nicht angezeigt.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04 (über das freigegebene Design).
+
+### D-128 Zusätzliche UI-Daten — accepted
+- **Entscheidung:** Neue Tabellen für Ordnerfarben, angeheftete Ordner und zuletzt geöffnete Ordner
+  (DATABASE.md 6.20, Migration in Sprint 4); Einstellung `user.display_name` für die Begrüßung.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04 (über das freigegebene Design).
+
+### D-120 BLAKE3 als Hash — accepted
+- **Begründung:** deutlich schneller als SHA-256 bei großen Dateien; nur für Integrität/Konflikterkennung,
+  nicht für Kryptografie gegenüber Dritten. Format nach außen `blake3:<hex>`, damit später wechselbar.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+---
+
+## Offene technische Fragen
+
+| ID | Frage | Optionen / Empfehlung | Wird gebraucht bis |
+|---|---|---|---|
+| O-01 | Akzentfarbe | **entschieden: Rot** (D-119) | – |
+| O-02 | Welche KI-Anbieter in v0.1? | Empfehlung: nur „OpenAI-kompatibel“ (deckt Ollama/LM Studio + viele Clouds) | Sprint 7 |
+| O-03 | Code-Signing für Installer | ohne Signatur warnt SmartScreen; Zertifikat kostet Geld | Sprint 8 |
+| O-05 | nexusd bei Windows-Anmeldung starten? | aus (Start bei Bedarf) / an (Index immer aktuell) | Sprint 6 |
+| O-06 | Netzlaufwerke als Root | Empfehlung: nicht in v0.1 | – |
+| O-07 | **Lizenz** | Ohne Lizenzdatei gilt „alle Rechte vorbehalten“: Code ist sichtbar, darf aber nicht genutzt werden. Optionen: MIT, Apache-2.0, GPL-3.0, keine Lizenz | **vor dem ersten Push auf GitHub** |
+| O-08 | Telemetrie | Empfehlung: keine | – |
+| O-10 | Name/Branding (Logo, Icon) | — | Sprint 8 |
+| O-11 | Sprache der öffentlichen Doku | README englisch (umgesetzt); Architektur-Docs vorerst deutsch, Übersetzung empfohlen, sobald sie stabil sind (nach Sprint 2) | nach Sprint 2 |

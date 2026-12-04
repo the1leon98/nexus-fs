@@ -1,0 +1,221 @@
+---
+title: NEXUS FS – Sicherheitsarchitektur
+version: 0.1-draft
+---
+
+# Sicherheit
+
+Priorität 1 laut Brief. Jede Regel hier ist **verbindlich**, sobald die zugehörige Entscheidung
+in DECISIONS.md `accepted` ist. Abweichungen nur über DECISIONS.md.
+
+## 1. Schutzziele
+
+1. Keine Datei außerhalb freigegebener Roots wird gelesen oder verändert.
+2. Keine Änderung ohne nachvollziehbaren Eintrag (wer, was, wann).
+3. Keine inhaltliche Änderung ohne Rückweg (Snapshot oder Papierkorb).
+4. Keine Dateiinhalte und keine Secrets verlassen den Rechner ohne ausdrückliche Freigabe.
+5. KI-Agenten können nur mit definierten Werkzeugen und ihren Rechten arbeiten.
+
+## 2. Bedrohungsmodell
+
+| Akteur | Vertrauen | Beispielhafte Gefahr |
+|---|---|---|
+| Mensch über Desktop/CLI | vertrauenswürdig, kann sich irren | versehentliches Überschreiben |
+| KI-Agent über MCP | **nicht vertrauenswürdig** | Fehlbedienung, Halluzination, Prompt-Injection aus gelesenen Dateien |
+| Internes KI-Modell (AI Workspace) | nicht vertrauenswürdig | Antwort enthält schädliche Vorschläge |
+| Cloud-Anbieter | eingeschränkt | Datenabfluss, Aufbewahrung beim Anbieter |
+| Dateiinhalte | **nicht vertrauenswürdig** | Dateien mit eingebetteten Anweisungen, präparierte Junctions |
+| Andere Windows-Benutzer | nicht vertrauenswürdig | Zugriff auf Pipe |
+| Schadsoftware als derselbe Benutzer | **außerhalb des Modells** | hätte ohnehin Vollzugriff auf alle Benutzerdateien |
+
+**Ausdrückliche Grenze:** Ein Prozess, der als derselbe Windows-Benutzer läuft, kann sich gegenüber
+`nexusd` als Desktop ausgeben. NEXUS verhindert das nicht und behauptet das auch nicht.
+Der Schutz richtet sich gegen Fehlverhalten **über die NEXUS-Werkzeuge**, nicht gegen kompromittierte
+Benutzerkonten.
+
+Vertrauensgrenzen: (1) Pipe zwischen Clients und nexusd, (2) MCP-stdio zwischen Agent und `nexus-mcp`,
+(3) Dateisystem (Inhalt und Struktur), (4) Netzwerk zu KI-Anbietern, (5) WebView ↔ Tauri-Host.
+
+## 3. Rechte- und Freigabemodell
+
+Rechte (Brief 9): `filesystem.read`, `.search`, `.create`, `.modify`, `.move`, `.delete`.
+Gebunden an **(Principal, Root)**, Modus `allow` oder `approval_required` (DATABASE.md 6.13).
+
+Standardrechte beim Anlegen eines Agentenprofils (änderbar nur durch Mensch in der Desktop-App):
+
+| Recht | Standard für `agent:*` |
+|---|---|
+| read, search | `allow` – aber nur für ausdrücklich zugewiesene Roots |
+| create | `approval_required` |
+| modify | `approval_required` |
+| move | `approval_required` |
+| delete | **nicht vergebbar in v0.1** [D-107] |
+
+### 3.1 Darstellung in der UI (D-127)
+| UI-Stufe | Grants je Root |
+|---|---|
+| No access | keine |
+| Read | `read`, `search` = `allow` |
+| Read + propose changes | `read`, `search` = `allow`; `create`, `modify`, `move` = `approval_required`; Tag-Änderungen nur mit Freigabe |
+
+Weitere Regeln:
+- Ohne Grant kein Zugriff, auch nicht lesend (Deny by default).
+- Rate-Limit pro Profil (Standard 120 Aufrufe/Minute), Lesegröße pro Aufruf (Standard 1 MiB).
+- Freigaben laufen nach 24 h ab. Freigeben kann nur `user:desktop` (nicht CLI, damit ein Agent mit
+  Shell-Zugriff nicht über `nexus approvals …` sich selbst freigeben kann – es gibt diesen CLI-Befehl nicht).
+- Die Freigabeansicht zeigt: Agent, Operation, betroffene Pfade, bei Textänderungen einen Diff,
+  Größenänderung, Risiko-Einstufung.
+- Risiko `high`: > 20 Dateien betroffen, Ziel außerhalb des Quellroots, Datei mit `link_count > 1`,
+  ausführbare Dateien (`.exe`, `.dll`, `.ps1`, `.bat`, `.cmd`, `.vbs`, `.js` außerhalb von Projektordnern).
+
+**Schutzliste (sensible Dateien):** Für Agenten und Cloud-Übertragung standardmäßig gesperrt,
+Fehler `SENSITIVE_FILE`: `.env`, `.env.*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `id_rsa*`, `id_ed25519*`,
+`*.kdbx`, `credentials*`, `*.sqlite`/`*.db` in `%APPDATA%`, Browser-Profile, `.git\config`.
+Erweiterbar in den Einstellungen; Ausnahmen nur pro Datei durch Menschen.
+
+## 4. Pfadsicherheit
+
+### 4.1 Validierung (vor jedem Zugriff, in `nexus-filesystem::NormalizedPath::parse`)
+Ablehnen mit `PATH_INVALID`:
+- Relative Pfade, wenn kein Root-Kontext angegeben ist.
+- Gerätepfade und Sonderformen: `\\.\…`, `\\?\GLOBALROOT…`, `\\?\Volume{…}` von außen, `\??\`.
+- UNC-Pfade `\\server\share` (v0.1, Annahme A-02).
+- Alternate Data Streams: `:` außer nach dem Laufwerksbuchstaben.
+- Reservierte Namen in jeder Komponente (auch mit Endung): `CON PRN AUX NUL COM1–COM9 LPT1–LPT9`
+  sowie `COM¹²³`/`LPT¹²³`.
+- Komponenten mit Punkt oder Leerzeichen am Ende (beim **Anlegen**; vorhandene Dateien dürfen gelesen werden).
+- Steuerzeichen (U+0000–U+001F) und `< > " | ? *`.
+- 8.3-Kurznamen (`PROGRA~1`) werden **nicht** als Schutzmechanismus vertraut – Prüfung erfolgt am finalen
+  Pfad (4.2).
+
+Lexikalische Normalisierung: `/` → `\`, doppelte Trenner entfernen, `.` entfernen, `..` auflösen.
+Ein `..`, das über den Root hinausführt → `PATH_OUTSIDE_ROOT`.
+
+### 4.2 Auflösung gegen den Root (Path Traversal, Links, TOCTOU)
+Lexikalische Prüfung allein reicht **nicht**, weil Junctions/Symlinks aus dem Root herauszeigen können
+und sich der Zustand zwischen Prüfen und Benutzen ändern kann (TOCTOU). Verbindliches Verfahren:
+
+1. Root-Ordner als Handle öffnen (`FILE_FLAG_BACKUP_SEMANTICS`).
+2. Pfad **komponentenweise** ab dem Root öffnen, jeweils mit `FILE_FLAG_OPEN_REPARSE_POINT`
+   (dem Link wird **nicht** gefolgt).
+3. Ist eine Komponente ein Reparse Point:
+   - **Schreibend:** abbrechen mit `REPARSE_POINT_DENIED`.
+   - **Lesend:** nur wenn `storage_roots.follow_reparse_points = 1` **und** das aufgelöste Ziel
+     (per `GetFinalPathNameByHandleW` am geöffneten Ziel-Handle) innerhalb **eines** Roots liegt,
+     für den der Principal dasselbe Recht hat.
+   - OneDrive-Platzhalter (Cloud-Files-Reparse-Tags) sind normale Dateien, kein Link – aber Lesen kann
+     einen Download auslösen. Lesen erlaubt, Inhaltsindizierung für nicht lokal vorhandene Dateien aus.
+4. Die eigentliche Operation wird **am Handle** ausgeführt (`SetFileInformationByHandle` mit
+   `FileRenameInfoEx`, `FileDispositionInfoEx` usw.), nicht erneut über den Pfadstring.
+5. Nach dem Öffnen: `GetFinalPathNameByHandleW` + Volume-Vergleich als zweite Sicherung.
+
+`cap-std` implementiert genau dieses Muster (fähigkeitsbasierter Verzeichniszugriff) und wird in
+Sprint 2 evaluiert [D-118]. Ergebnis: entweder `cap-std` verwenden oder das Verfahren selbst in
+`nexus-filesystem` umsetzen. **Nicht** beides mischen.
+
+### 4.3 Hardlinks
+Hat eine Datei `link_count > 1`, kann ein anderer Name (auch außerhalb des Roots) auf denselben Inhalt
+zeigen. Schreiben durch Agenten → Risiko `high`, immer Freigabe, Hinweis im Dialog.
+Das atomare Schreiben (temp + replace) bricht den Hardlink auf – das ist hier **gewünscht** und wird
+in der Freigabe erwähnt.
+
+## 5. Schreib-, Lösch- und Überschreiboperationen
+
+- **Atomar schreiben:** Inhalt in `<ziel>.nexus-tmp-<zufall>` im **selben Ordner** schreiben → `FlushFileBuffers`
+  → `ReplaceFileW` (bestehend) bzw. `MoveFileExW(MOVEFILE_WRITE_THROUGH)` (neu). Nie direkt in die Zieldatei.
+  Temp-Dateien, die beim Start älter als 1 h sind und zu keiner laufenden Operation gehören, werden entfernt.
+- **Überschreiben:** Standard-Konfliktstrategie `fail`. `replace` nur durch `user:*` und nur mit Snapshot.
+  Agenten können nicht `replace` wählen.
+- **Löschen:** ausschließlich in den Windows-Papierkorb [D-109]. Kein endgültiges Löschen in v0.1.
+  Wechseldatenträger ohne Papierkorb: Löschen nur nach Bestätigung „endgültig“ und mit vorherigem
+  Snapshot, wenn ≤ Snapshot-Limit, sonst ablehnen.
+- **Gesperrte Dateien** (von anderem Programm geöffnet): `LOCKED`, kein erzwungenes Schließen.
+- **Massenoperationen:** > 1000 Elemente pro Operation werden abgelehnt (`TOO_LARGE`); UI teilt auf.
+
+## 6. Race Conditions und parallele Zugriffe
+
+- Pfadsperren im Core (ARCHITECTURE.md 5): eine ändernde Operation pro Pfad zur selben Zeit;
+  Verschieben sperrt Quelle, Ziel und beide Elternordner.
+- Optimistische Sperre über `expected_hash` für alle Inhaltsänderungen.
+- Vor der Ausführung einer **freigegebenen** Operation wird der Ist-Zustand erneut gegen den Zustand
+  bei der Freigabe geprüft. Abweichung → `CONFLICT`, neue Freigabe nötig.
+- Undo prüft, dass der aktuelle Zustand dem `post_*`-Zustand entspricht. Sonst `UNDO_NOT_POSSIBLE`.
+- Externe Programme können jederzeit ändern – NEXUS garantiert nur Konsistenz der **eigenen** Schritte
+  und erkennt Abweichungen.
+
+## 7. Geheimnisse
+
+- API-Schlüssel ausschließlich im **Windows Credential Manager** (Crate `keyring`, Windows-Backend),
+  Zielname `NEXUS/ai-provider/<provider_id>`. In SQLite nur dieser Verweis (`secret_ref`).
+- Der Credential Manager ist pro Windows-Benutzer per DPAPI geschützt. Grenze: Jeder Prozess desselben
+  Benutzers kann ihn lesen (siehe 2).
+- Secrets werden: nie geloggt (Log-Filter ersetzt `Authorization`-Header), nie an Clients zurückgegeben
+  (`ai.providers.list` liefert nur `has_secret: bool`), nie in Fehlermeldungen übernommen.
+- Im Repository: keine Secrets. `.gitignore` enthält `.env*`, `*.pem`, `*.key`.
+  Empfehlung: Pre-Commit-Prüfung mit `gitleaks` (optional, O-09).
+
+## 8. Cloud-Datenübertragung
+
+Drei Schlüssel, alle müssen offen sein (ARCHITECTURE.md 8.2):
+1. Anbieter: `allow_file_content = 1` (Standard 0).
+2. Root jeder betroffenen Datei: `ai_cloud_allowed = 1` (Standard 0).
+3. Mensch bestätigt die konkrete Anfrage mit sichtbarer Liste (Dateien, Bytes, Anbieter).
+
+Zusätzlich: Schutzliste (3) gilt immer. Pro Anfrage max. 200 KB Dateiinhalt (Einstellung).
+Audit-Event `cloud_transfer` mit Dateiliste, Hashes, Bytes, Anbieter, Modell.
+Lokale Anbieter (`locality=local` **und** Loopback-URL) brauchen nur Schlüssel 3 nicht.
+
+## 9. Wiederherstellungsstrategie (Undo ist kein Backup)
+
+| Ebene | Schützt vor | Grenzen |
+|---|---|---|
+| 1 Operationsprotokoll + Undo | Fehlbedienung bei Umbenennen/Verschieben/Anlegen | wirkt nur auf NEXUS-Operationen |
+| 2 Snapshots vor Inhaltsänderung | Überschreiben/Bearbeiten durch NEXUS (Mensch oder Agent) | gleicher Datenträger; 30 Tage / 5 GB; Dateien > 512 MB ohne Snapshot → Änderung braucht ausdrückliche Bestätigung |
+| 3 Windows-Papierkorb | Löschen | Papierkorb kann geleert werden; Wechseldatenträger oft ohne |
+| 4 DB-Sicherung (täglich, `VACUUM INTO`, 7 Stück) | Verlust von Historie, Tags, Projekten, Rechten | enthält keine Dateien |
+| 5 Externes Backup (Windows-Dateiversionsverlauf, externe Platte, Cloud) | Hardwareausfall, Ransomware, alles andere | **nicht Teil von NEXUS** |
+
+NEXUS zeigt in den Einstellungen an, welche Ebenen aktiv sind, und weist darauf hin, dass Ebene 5
+nur durch ein echtes Backup abgedeckt wird. Snapshots liegen in `%LOCALAPPDATA%` und sind **kein**
+Ersatz dafür.
+
+Wiederherstellungstest (TESTING.md): mindestens einmal pro Release Snapshot → Wiederherstellung,
+Papierkorb → Undo, DB-Sicherung → Rückspielen.
+
+## 10. Audit-Logging
+
+Protokolliert wird (DATABASE.md 6.14): jeder Agenten-Werkzeugaufruf (Werkzeug, Parameter ohne Inhalt,
+Ergebnis-Code), jede ausgeführte/fehlgeschlagene Operation, jede Ablehnung wegen Rechten, jede
+Freigabeentscheidung, jede Änderung an Rechten, Einstellungen, Roots, Anbietern, jede KI-Anfrage.
+Nicht protokolliert: Dateiinhalte, Secrets, Prompt-Texte (nur Länge + Hash).
+Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-App (Sprint 8).
+
+## 11. Tauri / WebView
+
+- Keine Plugins mit System-Zugriff im Frontend (`fs`, `shell`, `http`, `process`).
+- Capability-Datei erlaubt nur das eigene Kommando `nexus_call` und das Event `nexus://event`.
+- CSP: `default-src 'self'; img-src 'self' data: asset:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost` (genaue Werte bei S1-06 gegen Tauri-2-Doku prüfen).
+- Keine entfernten Inhalte, keine CDN-Schriften (Inter wird lokal gebündelt).
+- DevTools nur in Debug-Builds.
+- Dateivorschauen: HTML/SVG aus Benutzerdateien **niemals** im App-Kontext rendern (Skriptausführung);
+  nur als Text oder in isoliertem `iframe sandbox` ohne Skripte (Sprint 4 Entscheidung).
+
+## 12. Named Pipe
+
+- Name: `\\.\pipe\nexus-v1-<Benutzer-SID>`.
+- Security Descriptor: Vollzugriff nur aktueller Benutzer-SID; keine anderen Einträge.
+- `FILE_FLAG_FIRST_PIPE_INSTANCE` (Schutz vor Pipe-Squatting), `PIPE_REJECT_REMOTE_CLIENTS`.
+- Client prüft per `GetNamedPipeServerProcessId`, dass der Server-Prozess `nexusd.exe` aus dem
+  Installationsordner ist.
+- Nachrichtenlimit 16 MiB, Zeitlimit für `session.hello` 5 s.
+
+## 13. Sicherheits-Checkliste für Code-Reviews
+
+- [ ] Neuer Dateizugriff läuft über `ScopedPath`/Handle-Verfahren (4.2)?
+- [ ] Keine direkten `std::fs`-Aufrufe außerhalb `nexus-filesystem`?
+- [ ] Ändernde Methode erzeugt Operation + Items (Write-Ahead) + Audit?
+- [ ] Rechteprüfung **vor** jeder Wirkung, auch bei `dry_run`?
+- [ ] Keine Secrets/Inhalte in Logs, Fehlern, Audit?
+- [ ] Neue `unsafe`-Blöcke mit `// SAFETY:`?
+- [ ] Neue Tauri-Capabilities/Plugins? (ablehnen ohne DECISIONS-Eintrag)
+- [ ] Tests für Fehlerfälle (Traversal, Junction, Konflikt), nicht nur Erfolgsfall?

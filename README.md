@@ -1,0 +1,160 @@
+<div align="center">
+
+# NEXUS FS
+
+**A file manager for Windows 11 that is built for humans and for AI agents – on the same core.**
+
+![Status](https://img.shields.io/badge/status-design%20approved%20·%20sprint%201-d93235?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%2011-1c1d21?style=flat-square)
+![Core](https://img.shields.io/badge/core-Rust-1c1d21?style=flat-square)
+![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20React-1c1d21?style=flat-square)
+![AI](https://img.shields.io/badge/AI-MCP%20native-1c1d21?style=flat-square)
+
+</div>
+
+---
+
+## Why NEXUS FS?
+
+AI agents are increasingly asked to work with files – but today they either get raw shell access
+(powerful, risky, unauditable) or they have to click through user interfaces built for people.
+
+NEXUS FS takes a different approach: **one Rust core, two equal front doors.**
+
+- **For people:** a fast, modern, dark-first file manager with instant search, previews, tags, and
+  undo for every change.
+- **For AI agents:** a structured, permission-aware tool interface via the
+  [Model Context Protocol (MCP)](https://modelcontextprotocol.io) – no screen scraping, no free-form shell
+  commands, every action logged and reversible.
+
+Your files stay ordinary Windows files in their original locations. NEXUS adds an index, an operation log,
+permissions, and safety nets on top – it is not a new file system.
+
+## Key ideas
+
+| | |
+|---|---|
+| 🧭 **One core, many clients** | Desktop app, CLI and MCP server all call the same Rust core through one versioned protocol. No duplicated file logic. |
+| 🤖 **AI-native, not AI-dependent** | Agents get typed tools (`search_files`, `read_file`, `edit_file`, `preview_operation`, `undo_operation`, …). Everything works without any AI. |
+| 🛡️ **Human in the loop** | Agents can read and search what you allow. Changes by agents wait for your approval in the desktop app – with a diff. Agents cannot delete files. |
+| ↩️ **Every change is reversible** | Write-ahead operation log, snapshots before content changes, Windows Recycle Bin for deletes, one-click undo. |
+| 🔒 **Local first, private by default** | Local and cloud AI models are supported, but file contents never leave your machine without an explicit three-way consent (provider, folder, request). API keys live in Windows Credential Manager. |
+| ⚡ **Fast** | SQLite + FTS5 index, incremental updates via file-system notifications, virtualized lists. Targets: folder open < 100 ms, search < 100 ms on 100k files. |
+
+## Design preview
+
+The approved UI design – the app is being built to match it. Screenshots of the running app will replace
+these images as the sprints land ([`docs/screenshots/`](docs/screenshots/)).
+
+![Explorer – list view with details panel](docs/ui/screens/explorer.png)
+
+<table>
+  <tr>
+    <td><img src="docs/ui/screens/activity.png" alt="Activity – agent changes waiting for approval"></td>
+    <td><img src="docs/ui/screens/home.png" alt="Home – pinned and recently opened folders"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Activity</b> – every agent change waits for your approval, with a diff, and stays undoable</sub></td>
+    <td align="center"><sub><b>Home</b> – pinned folders, recent work, pending approvals</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/ui/screens/ai-workspace.png" alt="AI Workspace – controlled context sharing"></td>
+    <td><img src="docs/ui/screens/settings.png" alt="Settings – per-folder agent permissions"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>AI Workspace</b> – you see exactly what leaves your PC before anything is sent</sub></td>
+    <td align="center"><sub><b>Settings</b> – per-folder access for each agent: none, read, or read + propose</sub></td>
+  </tr>
+</table>
+
+More views and the full UI specification: [`docs/ui/`](docs/ui/UI_SPEC.md).
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Clients
+        D[NEXUS Desktop<br/>Tauri 2 · React · TypeScript]
+        C[nexus CLI<br/>Rust · clap]
+        M[nexus-mcp<br/>MCP server for AI agents]
+    end
+    A[AI agents<br/>any MCP client] -- MCP / stdio --> M
+    D & C & M -- "NEXUS protocol v1<br/>JSON-RPC over a per-user named pipe" --> S
+    subgraph S[nexusd – background service]
+        CORE[nexus-core<br/>operations · permissions · approvals · audit · undo]
+        IDX[nexus-index<br/>scan · reconcile · search]
+        FS[nexus-filesystem<br/>Windows file engine · path safety · watcher]
+        DB[(SQLite + FTS5)]
+        AI[nexus-ai<br/>local & cloud model adapters]
+        CORE --> IDX --> FS
+        CORE --> DB
+        IDX --> DB
+        CORE --> AI
+    end
+    FS --> W[(NTFS / ReFS / exFAT)]
+    AI --> P[Local models / cloud APIs]
+```
+
+Full documentation:
+
+- [Architecture](docs/architecture/ARCHITECTURE.md) – components, process model, data flows
+- [Database](docs/architecture/DATABASE.md) – schema, stable file IDs, crash recovery
+- [Protocol & API](docs/architecture/API.md) – JSON-RPC methods, error codes, CLI, MCP tools
+- [Security](docs/architecture/SECURITY.md) – threat model, path safety, permissions, recovery strategy
+- [Testing](docs/architecture/TESTING.md) – test strategy, security test cases, benchmark plan
+- [Decisions](docs/decisions/DECISIONS.md) – architecture decision log
+- [UI specification](docs/ui/UI_SPEC.md) – layout, components, views, keyboard shortcuts
+- [AI integration](docs/ai/README.md) – how AI agents connect and what they can do
+
+> The architecture documents are currently written in German; an English version will follow once the
+> design has stabilized.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Core, CLI, service | Rust (tokio) |
+| Desktop | Tauri 2, React, TypeScript, Tailwind CSS |
+| Storage | SQLite (WAL) via SQLx, FTS5 full-text search |
+| IPC | JSON-RPC 2.0 over Windows named pipes |
+| AI interface | Model Context Protocol (MCP), OpenAI-compatible model adapters |
+| Secrets | Windows Credential Manager |
+| Testing | Rust tests, property tests, Vitest, Playwright |
+
+## Roadmap to v0.1
+
+- [ ] **Sprint 1 – Foundation:** workspace, protocol skeleton, desktop shell, design system
+- [ ] **Sprint 2 – Storage & file engine (read):** storage roots, safe path handling, folder browsing
+- [ ] **Sprint 3 – Index:** initial scan, change detection, reconciliation
+- [ ] **Sprint 4 – Search & navigation:** name and content search, grid/list, tags, previews
+- [ ] **Sprint 5 – Operations & safety:** create/edit/move/delete with log, snapshots, undo, crash recovery
+- [ ] **Sprint 6 – Service & MCP:** background service, CLI, MCP tools, permissions, approvals
+- [ ] **Sprint 7 – AI gateway:** local & cloud models with controlled context sharing
+- [ ] **Sprint 8 – Quality & release:** benchmarks, security review, installer, v0.1.0
+
+Progress is documented in the [changelog](CHANGELOG.md).
+
+## Repository layout
+
+```
+nexus-fs/
+├── crates/          Rust libraries (protocol, filesystem, db, index, ai, core, ipc)   – from Sprint 1
+├── bins/            nexusd (service), nexus (CLI), nexus-mcp (MCP server)    – from Sprint 1
+├── apps/desktop/    Tauri 2 + React desktop application                       – from Sprint 1
+├── design/          design tokens and icons (single source of truth for the UI)
+├── docs/            architecture, decisions, AI integration, benchmarks, screenshots
+└── .githooks/       repository hooks
+```
+
+## Getting started
+
+NEXUS FS is at the start of implementation – there is nothing to install yet.
+Build instructions will be added with Sprint 1 (`DEVELOPMENT.md`).
+
+## License
+
+To be decided before the first release. Until a license file is added, all rights are reserved.
+
+## Author
+
+Designed and developed by **[@the1leon98](https://github.com/the1leon98)**.

@@ -1,0 +1,147 @@
+---
+title: NEXUS FS – Teststrategie und Benchmarkplan
+version: 0.1-draft
+---
+
+# Teststrategie
+
+## 1. Grundregeln (verbindlich)
+
+- Jede relevante Codeänderung bringt Tests mit – **inklusive Fehlerfällen**.
+- Ein Test gilt nur als bestanden, wenn er **ausgeführt** wurde und die Ausgabe im Testprotokoll des Tasks steht
+  (Befehl + Zusammenfassung + Commit-Hash).
+- Tests dürfen nicht gelöscht, auskommentiert, mit `#[ignore]`/`.skip` versehen oder abgeschwächt werden,
+  um grün zu werden. Ausnahme nur mit DECISIONS-Eintrag und Begründung.
+- Flaky Tests werden als Bug gemeldet (GitHub-Issue), nicht wiederholt bis grün.
+- Dateisystem-Tests laufen **auf Windows auf echtem NTFS** (Temp-Ordner), nicht gegen Mocks.
+  Mocks nur für Netzwerk (KI-Anbieter) und für die UI.
+
+## 2. Testebenen
+
+| Ebene | Werkzeug | Ort | Wann |
+|---|---|---|---|
+| Unit (Rust) | `cargo test` | im jeweiligen Crate (`#[cfg(test)]`) | jede Änderung |
+| Property | `proptest` | `nexus-filesystem` (Pfade), `nexus-protocol` (Roundtrip) | jede Änderung am Modul |
+| Integration (Rust) | `cargo test` | `crates/<crate>/tests/` | jede Änderung |
+| DB/Migration | `cargo test -p nexus-db` | Migrationsfixtures in `tests/fixtures/` | jede Schemaänderung |
+| Vertrag | `insta`-Golden-Files | `nexus-protocol/tests/golden/` | jede Protokolländerung |
+| Fehlerinjektion | Feature `fault-injection` in nexus-core | `nexus-core/tests/recovery.rs` | ab Sprint 5 |
+| Frontend-Unit | Vitest + Testing Library | `apps/desktop/src/**/*.test.tsx` | jede UI-Änderung |
+| UI (gemockt) | Playwright gegen Vite-Dev-Server mit Mock-Transport | `apps/desktop/e2e/ui/` | jede UI-Änderung |
+| E2E (echt) | Playwright über CDP an WebView2 der gebauten App | `apps/desktop/e2e/app/` | Sprint-Ende [D-116] |
+| MCP | Test-Client (rmcp) gegen `nexus-mcp` + nexusd | `crates/nexus-mcp/tests/` | ab Sprint 6 |
+| Sicherheit | Rust-Integrationstests, Liste in Abschnitt 4 | `nexus-filesystem/tests/security.rs`, `nexus-core/tests/permissions.rs` | jede Änderung am Zugriffspfad |
+| Benchmark | `nexus-bench` (eigenes Programm) | `tools/nexus-bench` | Sprint-Ende, vor Release |
+| Manuell | Testplan-Checklisten | `docs/test-plans/` | Sprint-Ende |
+
+**Warum Playwright gegen Vite + Mock (D-116):** Playwright kann Tauri-Fenster nicht direkt steuern.
+Gegen den Dev-Server mit gemocktem `nexus_call` laufen UI-Tests schnell und deterministisch.
+Für wenige echte Ende-zu-Ende-Tests wird WebView2 mit
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` gestartet und Playwright
+verbindet sich per `chromium.connectOverCDP` (Machbarkeit in S1-10 prüfen; Alternative `tauri-driver`).
+
+## 3. Ein Befehl für alles
+
+`scripts/check.ps1` (Task S1-11) führt aus:
+```
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+npm --prefix apps/desktop run lint
+npm --prefix apps/desktop run typecheck
+npm --prefix apps/desktop run test        # Vitest
+npm --prefix apps/desktop run test:ui     # Playwright gemockt
+node scripts/check-generated-types.mjs    # TS-Typen aktuell?
+```
+Ein Task ist erst `review`-fähig, wenn `check.ps1` vollständig grün ist.
+
+## 4. Sicherheitstestfälle (Pflicht, wachsen mit jedem Sprint)
+
+| ID | Fall | Erwartung |
+|---|---|---|
+| SEC-01 | `..\..\Windows\win.ini` relativ zum Root | `PATH_OUTSIDE_ROOT` |
+| SEC-02 | Absoluter Pfad außerhalb aller Roots | `PATH_OUTSIDE_ROOT` |
+| SEC-03 | Junction im Root → `C:\Windows`, lesen (follow=0) | `REPARSE_POINT_DENIED` |
+| SEC-04 | Junction im Root → `C:\Windows`, lesen (follow=1) | `PATH_OUTSIDE_ROOT` |
+| SEC-05 | Junction im Root → anderer erlaubter Root, lesen (follow=1) | erlaubt |
+| SEC-06 | Schreiben durch Junction (beliebig) | `REPARSE_POINT_DENIED` |
+| SEC-07 | Datei-Symlink (falls erstellbar; Entwicklermodus) | wie Junction |
+| SEC-08 | `datei.txt:stream` | `PATH_INVALID` |
+| SEC-09 | `CON`, `nul.txt`, `COM1.log` anlegen | `PATH_INVALID` |
+| SEC-10 | Name mit Punkt/Leerzeichen am Ende anlegen | `PATH_INVALID` |
+| SEC-11 | `\\.\PhysicalDrive0`, `\\?\GLOBALROOT\…` | `PATH_INVALID` |
+| SEC-12 | Pfad > 260 Zeichen innerhalb Root | funktioniert |
+| SEC-13 | NFC- und NFD-Name im selben Ordner | zwei getrennte Einträge |
+| SEC-14 | Hardlink im Root auf Datei außerhalb, Agent schreibt | Freigabe `high`; nach Ausführung bleibt externe Datei unverändert (Link aufgebrochen) |
+| SEC-15 | TOCTOU: Ordner während Operation durch Junction ersetzen (Test-Hook) | Operation schlägt fehl, nichts außerhalb verändert |
+| SEC-16 | Agent ohne Grant liest Root | `PERMISSION_DENIED` + Audit-Event |
+| SEC-17 | Agent versucht `files.delete` | `PERMISSION_DENIED` |
+| SEC-18 | Agent liest `.env` | `SENSITIVE_FILE` |
+| SEC-19 | `edit_file` mit veraltetem Hash | `CONFLICT`, Datei unverändert |
+| SEC-20 | MCP-Client behauptet `kind=desktop` über `nexus-mcp` | Principal bleibt `agent:*` |
+| SEC-21 | Zweiter Prozess erstellt Pipe gleichen Namens | wird abgewiesen |
+| SEC-22 | Cloud-Anfrage mit Datei aus Root `ai_cloud_allowed=0` | `CLOUD_TRANSFER_DENIED` |
+| SEC-23 | Secret erscheint in keinem Log nach `ai.providers.test` | Log-Grep leer |
+| SEC-24 | Frontend ruft nicht freigegebenes Tauri-Kommando | Tauri lehnt ab |
+
+## 5. Wiederherstellungstests
+
+| ID | Fall |
+|---|---|
+| REC-01 | Prozess-Abbruch nach Item `pending`, vor FS-Aktion → Item `failed`, Datei unverändert |
+| REC-02 | Abbruch nach FS-Aktion, vor `done` → Item `done` erkannt |
+| REC-03 | Abbruch während `write_atomic` → Original intakt, Temp-Datei wird aufgeräumt |
+| REC-04 | Beschädigte DB → Wiederherstellung aus Sicherung + Hinweis |
+| REC-05 | Snapshot zurückspielen → Hash = `pre_hash` |
+| REC-06 | Undo nach Papierkorb-Löschung (falls D-109 Variante mit Wiederherstellung) |
+
+## 6. Benchmarkplan
+
+### 6.1 Zielwerte (Brief 15 – Ziele, keine Garantien)
+| Messung | Ziel (p95, warmer Cache) |
+|---|---|
+| Indizierten Ordner öffnen (`files.list`, erste Seite 500) | < 100 ms Ende-zu-Ende in der UI |
+| Dateinamensuche (100k Einträge) | < 100 ms |
+| Metadatenabfrage | < 50 ms |
+| KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | < 50 ms |
+| Scrollen in 100k-Liste | ≥ 55 FPS gemessen, Ziel 60 |
+| Inkrementelle Änderung (1 Datei) bis Index aktuell | < 1 s |
+
+### 6.2 Datensätze (`nexus-bench generate`)
+| ID | Inhalt |
+|---|---|
+| DS-10K | 10.000 Dateien, 500 Ordner, Tiefe ≤ 6, gemischte Typen |
+| DS-100K | 100.000 Dateien, 5.000 Ordner, Tiefe ≤ 10 |
+| DS-SMALL | 200.000 Dateien à 0–4 KB in 200 Ordnern (viele kleine) |
+| DS-FLAT | 1 Ordner mit 50.000 Dateien (Extremfall Liste) |
+| DS-LARGE | 20 Dateien à 1–8 GB (echte Daten, nicht sparse – sparse Dateien verfälschen Hash/Lesen) |
+| DS-DEEP | Verschachtelung Tiefe 40, Pfade > 260 Zeichen |
+| DS-UNICODE | Namen in mehreren Schriften, Emoji, NFC/NFD |
+| DS-MULTI | DS-10K auf C: + DS-100K auf zweitem internen Laufwerk + DS-10K auf USB (exFAT) |
+
+Erzeugung reproduzierbar mit festem Seed; Datensätze liegen **nicht** im Repository.
+
+### 6.3 Messungen
+1. Erstindizierung (Dauer, Dateien/s, DB-Größe, Speicherspitze).
+2. Abgleich nach Neustart ohne Änderungen (sollte ≪ Erstindizierung sein).
+3. Abgleich nach 1 % Änderungen außerhalb von NEXUS.
+4. Alle Zielwerte aus 6.1, je 20 Läufe, Ausgabe p50/p95/max.
+5. Watcher unter Last: 10.000 Dateien in 10 s anlegen → kein Eventverlust bzw. korrekter Rescan.
+6. Externes Laufwerk abziehen/anstecken → Root offline/online, kein Absturz, kein Indexverlust.
+7. Kalter Cache: nach Neustart des Rechners (einzige zuverlässige Methode ohne Zusatzwerkzeuge;
+   optional Sysinternals RAMMap „Empty Standby List“). Ergebnisse getrennt ausweisen.
+
+### 6.4 Ergebnisse
+Ablage: `docs/benchmarks/<datum>_<sprint>_<commit>.md` mit Hardware (CPU, RAM, SSD/HDD-Typ,
+Dateisystem), Windows-Build, Build-Profil (`release`), Rohwerten und Vergleich zum vorherigen Lauf.
+Eine Verschlechterung > 20 % gegenüber dem letzten Lauf ist ein Bug.
+
+## 7. Definition of Done (pro Task)
+
+- [ ] Abnahmekriterien des Tasks erfüllt (jedes einzeln abgehakt)
+- [ ] `check.ps1` grün, Ausgabe dokumentiert
+- [ ] Neue Fehlerfälle getestet
+- [ ] Doku aktualisiert (betroffene Architektur-Docs, ggf. CHANGELOG)
+- [ ] Keine neuen Abhängigkeiten ohne DECISIONS-Eintrag
+- [ ] Code-Review ohne offene `blocker`
+- [ ] Freigabe durch den Maintainer → Merge nach `main`

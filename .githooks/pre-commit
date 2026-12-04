@@ -1,0 +1,24 @@
+#!/bin/sh
+# Single-author policy: author and committer must match the maintainer identity
+# configured in this repository (git config nexus.authorEmail).
+# Activate once per clone:  git config core.hooksPath .githooks
+
+expected="$(git config --get nexus.authorEmail)"
+if [ -z "$expected" ]; then
+  echo "pre-commit: nexus.authorEmail is not configured for this repository." >&2
+  echo "            Run: git config nexus.authorEmail <your-github-noreply-address>" >&2
+  exit 1
+fi
+
+author_email="$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')"
+committer_email="$(git var GIT_COMMITTER_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')"
+
+if [ "$author_email" != "$expected" ] || [ "$committer_email" != "$expected" ]; then
+  echo "pre-commit: commit identity does not match the maintainer identity." >&2
+  echo "            expected: $expected" >&2
+  echo "            author:   $author_email" >&2
+  echo "            committer: $committer_email" >&2
+  exit 1
+fi
+
+exit 0
