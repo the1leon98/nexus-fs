@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Pinned toolchain for reproducible builds: `rust-toolchain.toml` (Rust 1.100.1, rustfmt, clippy),
+  `.nvmrc` (Node.js 26.14.0 LTS) and `scripts/dev-env.ps1`, which keeps build output outside the
+  repository.
+- `DEVELOPMENT.md` with prerequisites, installation steps, removable-media workflow and troubleshooting.
+
 ### Documentation
 - Architecture foundation: system architecture, database schema, protocol & API contract,
   security model, test strategy and benchmark plan, architecture decision log.

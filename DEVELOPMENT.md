@@ -1,0 +1,164 @@
+# Entwicklungsumgebung
+
+Dieses Dokument beschreibt die Werkzeuge, Versionen und Arbeitsabläufe für die Entwicklung von NEXUS FS
+unter Windows 11. Ziel ist, dass Mensch und Automatisierung mit **identischen Werkzeugversionen** bauen.
+
+Stand: 2026-12-04
+
+## 1. Gepinnte Versionen
+
+Die Versionen stehen an genau einer Stelle im Repository und werden von den Werkzeugen automatisch gelesen:
+
+| Werkzeug | Version | Gepinnt in | Zweck |
+|---|---|---|---|
+| Rust (stable) | **1.100.1** (veröffentlicht 2026-11-27) | `rust-toolchain.toml` | Compiler für Core, CLI und Dienst |
+| rustfmt | mit Rust 1.100.1 | `rust-toolchain.toml` (`components`) | Formatprüfung |
+| Clippy | mit Rust 1.100.1 | `rust-toolchain.toml` (`components`) | Lint-Prüfung |
+| Zielplattform | `x86_64-pc-windows-msvc` | `rust-toolchain.toml` (`targets`) | Windows-11-Build mit MSVC |
+| Node.js | **26.14.0** (LTS) | `.nvmrc` | Frontend-Build und Testwerkzeuge |
+| npm | mit Node.js 26.14.0 | – | Paketverwaltung |
+
+Rust wird über `rustup` verwaltet. Sobald im Repository ein `cargo`-Befehl läuft, verwendet `rustup`
+automatisch die Version aus `rust-toolchain.toml` und installiert sie bei Bedarf nach.
+
+## 2. Voraussetzungen
+
+Erforderlich:
+
+- **Windows 11** (x64)
+- **rustup** mit der gepinnten Rust-Toolchain (siehe Abschnitt 3)
+- **Visual Studio Build Tools 2022** mit der Workload **„Desktop-Entwicklung mit C++“**
+  (MSVC-v143-Compiler, Windows SDK, Linker). Ohne diese Workload schlägt jeder Rust-Build mit
+  `link.exe not found` fehl.
+- **Node.js 26.14.0 LTS** (npm ist enthalten)
+- **Git** für Windows
+- **WebView2-Runtime** – auf Windows 11 vorinstalliert; nur auf älteren Systemen nachinstallieren
+- **PowerShell 7** (`pwsh`) empfohlen; Windows PowerShell 5.1 funktioniert ebenfalls
+
+Optional:
+
+- **nvm-windows**, wenn mehrere Node-Versionen parallel gepflegt werden. `.nvmrc` enthält die
+  Projektversion; `nvm use` schaltet sie um.
+
+## 3. Installation
+
+Alle Befehle in einer PowerShell ausführen. `winget` ist auf Windows 11 vorhanden.
+
+```powershell
+# Rust-Toolchain-Verwaltung
+winget install --id Rustlang.Rustup -e
+
+# MSVC-Compiler, Windows SDK und Linker
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+
+# Node.js LTS
+winget install --id OpenJS.NodeJS.LTS -e
+
+# Git
+winget install --id Git.Git -e
+```
+
+Nach der Installation das Terminal neu öffnen, damit `PATH` aktualisiert ist.
+
+Anschließend die gepinnte Rust-Toolchain einmalig installieren:
+
+```powershell
+rustup toolchain install 1.100.1
+```
+
+Für die exakte Node-Version gibt es zwei Wege:
+
+- **nvm-windows:** `winget install --id CoreyButler.NVMforWindows -e`, dann
+  `nvm install 26.14.0` und `nvm use 26.14.0`. Eine bereits per Installer vorhandene
+  Node-Installation muss vorher deinstalliert werden, damit nvm-windows die Verwaltung übernimmt.
+- **Offizieller Installer:** die Version 26.14.0 von <https://nodejs.org/dist/> installieren.
+
+Der `winget`-Befehl aus dem Block oben installiert jeweils die neueste LTS-Version und kann deshalb
+eine neuere Patch-Version als 26.14.0 liefern. Für reproduzierbare Builds die Version aus `.nvmrc`
+verwenden.
+
+WebView2 ist auf Windows 11 bereits vorhanden. Falls die App später mit einem WebView2-Fehler startet,
+die **Evergreen Runtime** von <https://developer.microsoft.com/microsoft-edge/webview2/> installieren.
+
+## 4. Einrichtung nach dem Klonen
+
+```powershell
+cd nexus-fs
+. .\scripts\dev-env.ps1
+```
+
+`dev-env.ps1` gilt für die **aktuelle** Sitzung und muss deshalb mit einem vorangestellten Punkt
+(dot-sourced) geladen werden. Es
+
+- setzt `CARGO_TARGET_DIR` auf `%LOCALAPPDATA%\NEXUS_dev\target` (außerhalb des Repositories),
+- legt das Zielverzeichnis bei Bedarf an,
+- gibt die Versionen von `rustc`, `cargo`, `node` und `npm` aus,
+- warnt, wenn das Repository auf einem Wechseldatenträger liegt.
+
+Fehlende Werkzeuge werden gemeldet, aber nicht automatisch installiert.
+
+## 5. Arbeitsablauf und Build-Ausgaben
+
+**Grundsatz:** Der Quellcode darf überall liegen; gebaut wird in einer lokalen Arbeitskopie.
+Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträger.
+
+- **Rust:** `CARGO_TARGET_DIR` zeigt auf `%LOCALAPPDATA%\NEXUS_dev\target`. Das Verzeichnis kann
+  jederzeit gelöscht werden; es wird beim nächsten Build neu erzeugt. Ohne `dev-env.ps1` würde Cargo
+  `target/` im Repository anlegen.
+- **Node.js:** `node_modules` wird pro Anwendung unter `apps/desktop/node_modules` angelegt und ist über
+  `.gitignore` ausgeschlossen. `npm install` nur in der lokalen Arbeitskopie ausführen.
+- **Wechseldatenträger:** Liegt der Quellordner auf einem USB-Stick o. Ä., den Ordner zum Bauen auf die
+  lokale Platte klonen oder kopieren. `target/` und `node_modules` niemals auf den Datenträger schreiben:
+  Builds sind dort sehr langsam, und exFAT bietet weder Journaling noch Symlink-Unterstützung.
+  Änderungen werden über Git (Commit/Pull) transportiert, nicht durch Kopieren von Build-Ordnern.
+- **Ein Terminal pro Sitzung:** `dev-env.ps1` nach jedem neuen Terminal erneut laden.
+
+## 6. Installation prüfen
+
+```powershell
+. .\scripts\dev-env.ps1
+rustup show
+rustc --version
+cargo --version
+node --version
+npm --version
+$env:CARGO_TARGET_DIR
+```
+
+Erwartete Ausgabe (Auszug):
+
+```
+  CARGO_TARGET_DIR: C:\Users\<name>\AppData\Local\NEXUS_dev\target
+  rustc  1.100.1 (...)
+  cargo  1.100.1 (...)
+  node   v26.14.0
+  npm    11.x
+```
+
+`rustup show` muss im Abschnitt „active toolchain“ die Version **1.100.1** und das Target
+`x86_64-pc-windows-msvc` nennen. Der Pfad in `CARGO_TARGET_DIR` muss **außerhalb** des
+Repository-Ordners liegen.
+
+## 7. Häufige Fehler
+
+| Symptom | Ursache | Lösung |
+|---|---|---|
+| `error: linker 'link.exe' not found` | Visual-Studio-C++-Workload fehlt | Build Tools mit „Desktop-Entwicklung mit C++“ installieren, Terminal neu öffnen |
+| `toolchain '1.100.1-x86_64-pc-windows-msvc' is not installed` | Toolchain noch nicht geladen | `rustup toolchain install 1.100.1` im Repository ausführen |
+| `rustup` oder `cargo` nicht gefunden | `PATH` nach der Installation nicht aktualisiert | Terminal neu öffnen bzw. ab- und anmelden |
+| `... kann nicht geladen werden, da die Ausführung von Skripts ... deaktiviert ist` | PowerShell-Execution-Policy | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` (nur für diese Sitzung) |
+| `npm ERR! EPERM` oder sehr langsame Installation | Projekt liegt auf Wechseldatenträger, Netzlaufwerk oder in einem synchronisierten Ordner | Lokale Arbeitskopie verwenden |
+| Build füllt das Laufwerk | `CARGO_TARGET_DIR` nicht gesetzt | `. .\scripts\dev-env.ps1` laden und Pfad prüfen |
+| WebView2-Fehler beim App-Start | Runtime fehlt (ältere Windows-Version) | Evergreen Runtime installieren |
+| Pfad-zu-lang-Fehler | Windows-Langpfade deaktiviert oder sehr tiefer Projektpfad | Projekt näher am Laufwerkswurzel ablegen bzw. Langpfade aktivieren |
+
+## 8. Versionen aktualisieren
+
+Rust erscheint etwa alle sechs Wochen als neue stabile Version, Node.js einmal jährlich als neue LTS-Reihe.
+Beim Aktualisieren immer gemeinsam ändern:
+
+1. `rust-toolchain.toml` (`channel`, bei Bedarf `components`/`targets`),
+2. `.nvmrc`,
+3. die Tabelle in Abschnitt 1 dieses Dokuments.
+
+Danach `rustup show` und `node --version` prüfen und die Änderung als eigenen Commit einchecken.
