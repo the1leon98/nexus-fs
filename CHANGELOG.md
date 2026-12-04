@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Rust workspace with seven library crates (`nexus-protocol`, `nexus-filesystem`, `nexus-db`,
+  `nexus-index`, `nexus-ai`, `nexus-core`, `nexus-ipc`) and three programs (`nexusd`, `nexus-cli`,
+  `nexus-mcp`), wired exactly to the approved dependency graph in `docs/architecture/ARCHITECTURE.md` 3.1.
+  Workspace lints deny `unsafe_code` (explicitly allowed only in the two platform crates) and warn on
+  `unwrap`.
+- `scripts/check-deps.ps1` verifies the crate dependency graph against the allowed edges and supports an
+  offline self-test and saved `cargo metadata` input.
 - Pinned toolchain for reproducible builds: `rust-toolchain.toml` (Rust 1.100.1, rustfmt, clippy),
   `.nvmrc` (Node.js 26.14.0 LTS) and `scripts/dev-env.ps1`, which keeps build output outside the
   repository.
