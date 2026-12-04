@@ -211,7 +211,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
 
 ### D-119 Freigegebenes UI-Design — accepted
-- **Entscheidung:** Das vom Projektinhaber in Claude Design erstellte UI ist verbindlich. Die App soll ihm so
+- **Entscheidung:** Das vom Projektinhaber erstellte UI-Design ist verbindlich. Die App soll ihm so
   genau wie möglich entsprechen. Beschreibung: `docs/ui/UI_SPEC.md`, Bilder: `docs/ui/screens/`,
   Werte: `design/tokens.json`, Icons: `design/icons/`.
 - **Regeln für Rot:** nur aktiver Navigationsindikator (mit Glow), Fokusrahmen, Primärknopf, Badges für
