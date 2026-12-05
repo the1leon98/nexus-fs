@@ -2,7 +2,7 @@
 //!
 //! The context is set by the transport (or host) and never parsed from client JSON. It records
 //! who is calling, which session the call belongs to, and which client software is connected.
-//! `Principal` values match the names in API.md 3 and PROJECT_OVERVIEW.md (glossary).
+//! `Principal` values match the names in API.md 3.
 //!
 //! These types are deliberately not part of [`crate::Request`] or [`crate::RpcRequest`] and
 //! implement no `serde` traits: only the transport/host constructs them. A client cannot claim a
@@ -92,6 +92,26 @@ impl RequestContext {
             principal,
             session_id,
             client,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Principal;
+
+    #[test]
+    fn principal_wire_names_are_stable() {
+        let cases = [
+            (Principal::UserDesktop, "user:desktop"),
+            (Principal::UserCli, "user:cli"),
+            (Principal::Agent("coding".to_owned()), "agent:coding"),
+            (Principal::AiWorkspace, "ai:workspace"),
+        ];
+
+        for (principal, expected) in cases {
+            assert_eq!(principal.as_wire_name(), expected, "{principal:?}");
+            assert_eq!(principal.to_string(), expected, "{principal:?}");
         }
     }
 }
