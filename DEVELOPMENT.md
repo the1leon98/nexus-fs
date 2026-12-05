@@ -112,6 +112,11 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   Builds sind dort sehr langsam, und exFAT bietet weder Journaling noch Symlink-Unterstützung.
   Änderungen werden über Git (Commit/Pull) transportiert, nicht durch Kopieren von Build-Ordnern.
 - **Ein Terminal pro Sitzung:** `dev-env.ps1` nach jedem neuen Terminal erneut laden.
+- **Generierte Protokolltypen:** `npm --prefix apps/desktop run gen:types` exportiert die JSON-Schemas
+  aus `nexus-protocol` über das Rust-Programm `tools/schema-export` nach `generated/schema/` und
+  erzeugt daraus `apps/desktop/src/generated/protocol.ts`. Beide Ablagen sind eingecheckt und dürfen
+  nicht von Hand geändert werden. `node scripts/check-generated-types.mjs` prüft die Aktualität; liegt
+  `cargo` nicht im `PATH`, die Umgebungsvariable `CARGO` auf den vollständigen Pfad zu `cargo.exe` setzen.
 
 ## 6. Installation prüfen
 

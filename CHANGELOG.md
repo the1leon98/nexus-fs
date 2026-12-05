@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Generated TypeScript protocol types (D-110): `tools/schema-export` writes one JSON schema per
+  public `nexus-protocol` type to `generated/schema/`, and `npm run gen:types` turns them into
+  `apps/desktop/src/generated/protocol.ts` with `json-schema-to-typescript`. `src/lib/nexus.ts` now
+  derives its request and response types from the generated contract, so frontend types cannot drift
+  from the Rust types.
+- `scripts/check-generated-types.mjs` re-exports the schemas and regenerates the TypeScript types in
+  a temporary directory and fails when the checked-in `generated/schema/` files or
+  `protocol.ts` are missing or outdated. `scripts/check-deps.ps1` enforces the allowed edge
+  `schema-export -> nexus-protocol`.
+- Rust tests for the schema exporter (file set, deterministic output, removal of stale schemas,
+  invalid output path) and Vitest tests for the TypeScript generator.
 - Static Home, Explorer and Activity views backed by demo data. Home shows the date, a
   time-of-day greeting, pinned and recently opened folder cards, and the activity overview.
   Explorer offers a list/grid switch, four folder cards, a sortable file table with checkbox,

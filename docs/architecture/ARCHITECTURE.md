@@ -347,7 +347,11 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
   den `CoreHandler`-Adapter mit `InProcessTransport` und setzt den Principal fest auf
   `user:desktop`. `nexus_call` nimmt die JSON-RPC-Hülle aus API.md 2 entgegen, deserialisiert den
   inneren `Request` und liefert bei ungültigen Anfragen `INVALID_ARGUMENT`.
-- Typen kommen generiert aus `nexus-protocol` (JSON-Schema → TypeScript) [D-110].
+- Typen kommen generiert aus `nexus-protocol` (JSON-Schema → TypeScript) [D-110]. Die Kette ist
+  `tools/schema-export` (schemars-Schemas → `generated/schema/*.json`),
+  `apps/desktop/scripts/gen-types.mjs` (`npm run gen:types` → `src/generated/protocol.ts`) und
+  `scripts/check-generated-types.mjs` (Export in einen Temp-Ordner, Vergleich mit dem Arbeitsbaum).
+  Beide generierten Ablagen sind eingecheckt; handgeschriebene Protokolltypen sind unzulässig.
 - Zustand: Server-Daten über TanStack Query (Cache, Neuladen bei Events), UI-Zustand lokal/zustand.
 - Listen > 200 Einträge immer virtualisiert (TanStack Virtual) – Voraussetzung für 60 FPS.
 - Designsystem: CSS-Variablen aus `design/tokens.json`, in Tailwind gemappt.

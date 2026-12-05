@@ -11,8 +11,8 @@ interface CoreConnection {
 }
 
 function loadProtocolVersion(): Promise<string> {
-  return nexusCall<Record<string, unknown>>({ method: "system.status" }).then((result) =>
-    typeof result["protocol_version"] === "string" ? result["protocol_version"] : "unknown",
+  return nexusCall({ method: "system.status", params: {} }).then(
+    (result) => result.protocol_version,
   );
 }
 
