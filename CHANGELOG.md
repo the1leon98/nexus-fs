@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Design-token pipeline for the desktop app: `scripts/build-tokens.mjs` reads `design/tokens.json`
+  and generates `src/styles/tokens.css` with `--nx-*` custom properties and a Tailwind v4
+  `@theme inline` mapping for colours, typography, spacing, radii, shadows and easing.
+  `npm run tokens` also copies the approved file-type and app icons into `public/icons/`;
+  `predev`/`prebuild` run it automatically.
+- Locally bundled Inter variable font (weights 400-700, `cv11`/`ss01`) in `public/fonts/` with its
+  SIL OFL licence. No external font or CDN request is made at runtime.
+- `npm run lint:colors` fails when a component, TypeScript file or non-generated stylesheet uses a
+  literal hex, `rgb()` or `hsl()` colour instead of a design token.
+- Vitest test for the token generator covering flattening, generated CSS, Tailwind namespace
+  mapping and the effect of a changed token value.
 - Tauri 2 desktop scaffold in `apps/desktop` (React 19, TypeScript strict, Vite 8, Tailwind 4).
   The host owns one `Core` as Tauri state and exposes the single command `nexus_call`, which
   accepts the JSON-RPC envelope from API.md 2, deserializes the request, and forwards it through

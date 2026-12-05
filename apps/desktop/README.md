@@ -18,12 +18,27 @@ npm run tauri dev
 
 ```powershell
 npm run typecheck
+npm run test
+npm run lint:colors
 npm run build
 npm run tauri build -- --debug
 ```
 
 The Rust host is part of the Cargo workspace, so `cargo test -p nexus-desktop` runs the
 `nexus_call` tests alongside the workspace suite.
+
+## Design tokens
+
+`design/tokens.json` is the single source of truth. `npm run tokens` generates
+`src/styles/tokens.css` (CSS variables `--nx-*` plus a Tailwind v4 `@theme inline` mapping) and
+copies the file-type and app icons from `design/icons/` into `public/icons/`. The `predev` and
+`prebuild` scripts run the generator automatically; changing a token value and regenerating is
+enough to restyle the app.
+
+Components use the generated Tailwind classes (for example `bg-surface-card`, `text-text-muted`,
+`rounded-xl`, `h-titlebar`) and never literal colours. `npm run lint:colors` fails on hex, `rgb()`
+or `hsl()` values in `src/`. Inter is bundled locally from `public/fonts/` with its OFL licence;
+no external font or CDN request is made.
 
 ## Security boundaries
 
