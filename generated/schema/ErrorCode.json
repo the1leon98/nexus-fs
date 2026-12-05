@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A stable NEXUS error code.\n\nThe wire representation is `SCREAMING_SNAKE_CASE` and matches the table in API.md 4.",
+  "oneOf": [
+    {
+      "const": "INVALID_ARGUMENT",
+      "description": "A parameter is missing, invalid, or unknown.",
+      "type": "string"
+    },
+    {
+      "const": "UNSUPPORTED_VERSION",
+      "description": "The requested protocol version is not supported.",
+      "type": "string"
+    },
+    {
+      "const": "NOT_FOUND",
+      "description": "A file, root, or operation does not exist.",
+      "type": "string"
+    },
+    {
+      "const": "ALREADY_EXISTS",
+      "description": "The target exists and the conflict policy is `fail`.",
+      "type": "string"
+    },
+    {
+      "const": "CONFLICT",
+      "description": "`expected_hash` does not match the current file content.",
+      "type": "string"
+    },
+    {
+      "const": "PATH_INVALID",
+      "description": "The path is syntactically invalid (reserved name, ADS, device path, ...).",
+      "type": "string"
+    },
+    {
+      "const": "PATH_OUTSIDE_ROOT",
+      "description": "The path is outside every allowed root, also after resolving links.",
+      "type": "string"
+    },
+    {
+      "const": "REPARSE_POINT_DENIED",
+      "description": "The operation would follow a link or junction.",
+      "type": "string"
+    },
+    {
+      "const": "PERMISSION_DENIED",
+      "description": "The principal does not hold the required permission.",
+      "type": "string"
+    },
+    {
+      "const": "APPROVAL_REQUIRED",
+      "description": "The operation needs human approval before it may run.",
+      "type": "string"
+    },
+    {
+      "const": "APPROVAL_REJECTED",
+      "description": "A human rejected the operation.",
+      "type": "string"
+    },
+    {
+      "const": "APPROVAL_EXPIRED",
+      "description": "The approval expired before a human decided.",
+      "type": "string"
+    },
+    {
+      "const": "RATE_LIMITED",
+      "description": "Too many calls in a short period.",
+      "type": "string"
+    },
+    {
+      "const": "LOCKED",
+      "description": "The file is locked by another program or operation.",
+      "type": "string"
+    },
+    {
+      "const": "TOO_LARGE",
+      "description": "The file or response exceeds a configured limit.",
+      "type": "string"
+    },
+    {
+      "const": "BINARY_CONTENT",
+      "description": "A text operation was requested for binary content.",
+      "type": "string"
+    },
+    {
+      "const": "SENSITIVE_FILE",
+      "description": "The file matches the sensitive-file protection list.",
+      "type": "string"
+    },
+    {
+      "const": "ROOT_OFFLINE",
+      "description": "The root's volume is not available.",
+      "type": "string"
+    },
+    {
+      "const": "IO_ERROR",
+      "description": "A Windows I/O error occurred; the Win32 code is logged by the server.",
+      "type": "string"
+    },
+    {
+      "const": "UNDO_NOT_POSSIBLE",
+      "description": "The state changed since the operation, or a snapshot is missing.",
+      "type": "string"
+    },
+    {
+      "const": "CLOUD_TRANSFER_DENIED",
+      "description": "File content may not be sent to a cloud provider.",
+      "type": "string"
+    },
+    {
+      "const": "PROVIDER_ERROR",
+      "description": "An AI provider returned an error.",
+      "type": "string"
+    },
+    {
+      "const": "SCHEMA_TOO_NEW",
+      "description": "The database schema is newer than this NEXUS version.",
+      "type": "string"
+    },
+    {
+      "const": "SHUTTING_DOWN",
+      "description": "The server is shutting down.",
+      "type": "string"
+    },
+    {
+      "const": "INTERNAL",
+      "description": "An unexpected internal error (a bug).",
+      "type": "string"
+    }
+  ],
+  "title": "ErrorCode"
+}

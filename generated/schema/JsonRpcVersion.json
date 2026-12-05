@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The JSON-RPC protocol version carried by every envelope (API.md 2).",
+  "oneOf": [
+    {
+      "const": "2.0",
+      "description": "JSON-RPC 2.0.",
+      "type": "string"
+    }
+  ],
+  "title": "JsonRpcVersion"
+}

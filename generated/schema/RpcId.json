@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "description": "Numeric identifier.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    {
+      "description": "Text identifier.",
+      "type": "string"
+    }
+  ],
+  "description": "A JSON-RPC request identifier: a number or a string (API.md 2).",
+  "title": "RpcId"
+}

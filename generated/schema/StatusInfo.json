@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `system.status`: version, uptime, and root availability.",
+  "properties": {
+    "protocol_version": {
+      "description": "Protocol version in `\"MAJOR.MINOR\"` form.",
+      "type": "string"
+    },
+    "roots_online": {
+      "description": "Number of roots that are currently online.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "roots_total": {
+      "description": "Total number of configured roots.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "server_version": {
+      "description": "Version of the running NEXUS server.",
+      "type": "string"
+    },
+    "uptime_ms": {
+      "description": "Server uptime in milliseconds.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "server_version",
+    "protocol_version",
+    "uptime_ms",
+    "roots_online",
+    "roots_total"
+  ],
+  "title": "StatusInfo",
+  "type": "object"
+}

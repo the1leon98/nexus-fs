@@ -1,0 +1,97 @@
+{
+  "$defs": {
+    "JsonRpcVersion": {
+      "description": "The JSON-RPC protocol version carried by every envelope (API.md 2).",
+      "oneOf": [
+        {
+          "const": "2.0",
+          "description": "JSON-RPC 2.0.",
+          "type": "string"
+        }
+      ]
+    },
+    "RpcId": {
+      "anyOf": [
+        {
+          "description": "Numeric identifier.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "Text identifier.",
+          "type": "string"
+        }
+      ],
+      "description": "A JSON-RPC request identifier: a number or a string (API.md 2)."
+    },
+    "StatusInfo": {
+      "description": "Result of `system.status`: version, uptime, and root availability.",
+      "properties": {
+        "protocol_version": {
+          "description": "Protocol version in `\"MAJOR.MINOR\"` form.",
+          "type": "string"
+        },
+        "roots_online": {
+          "description": "Number of roots that are currently online.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "roots_total": {
+          "description": "Total number of configured roots.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "server_version": {
+          "description": "Version of the running NEXUS server.",
+          "type": "string"
+        },
+        "uptime_ms": {
+          "description": "Server uptime in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "server_version",
+        "protocol_version",
+        "uptime_ms",
+        "roots_online",
+        "roots_total"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A successful JSON-RPC response envelope.\n\nSerialized form: `{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {...}}`. `result` contains only the\nmethod-specific payload (for `system.status` that is [`StatusInfo`]); the method is implied by\nthe request. `id` is `null` when the request could not be read.",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RpcId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Correlation identifier copied from the request, or `null` if it was unreadable."
+    },
+    "jsonrpc": {
+      "$ref": "#/$defs/JsonRpcVersion",
+      "description": "The JSON-RPC protocol version."
+    },
+    "result": {
+      "$ref": "#/$defs/StatusInfo",
+      "description": "The method-specific result payload."
+    }
+  },
+  "required": [
+    "jsonrpc",
+    "result"
+  ],
+  "title": "RpcResponse",
+  "type": "object"
+}

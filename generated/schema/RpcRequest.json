@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "JsonRpcVersion": {
+      "description": "The JSON-RPC protocol version carried by every envelope (API.md 2).",
+      "oneOf": [
+        {
+          "const": "2.0",
+          "description": "JSON-RPC 2.0.",
+          "type": "string"
+        }
+      ]
+    },
+    "RpcId": {
+      "anyOf": [
+        {
+          "description": "Numeric identifier.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "Text identifier.",
+          "type": "string"
+        }
+      ],
+      "description": "A JSON-RPC request identifier: a number or a string (API.md 2)."
+    },
+    "SystemStatusParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `system.status`. The method takes no parameters.",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A JSON-RPC request envelope.\n\nSerialized form: `{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"system.status\", \"params\": {}}`.",
+  "oneOf": [
+    {
+      "description": "`system.status`: server version, uptime, and root status.",
+      "properties": {
+        "method": {
+          "const": "system.status",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SystemStatusParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    }
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/RpcId",
+      "description": "Correlation identifier chosen by the client."
+    },
+    "jsonrpc": {
+      "$ref": "#/$defs/JsonRpcVersion",
+      "description": "The JSON-RPC protocol version."
+    }
+  },
+  "required": [
+    "jsonrpc",
+    "id"
+  ],
+  "title": "RpcRequest",
+  "type": "object",
+  "unevaluatedProperties": false
+}

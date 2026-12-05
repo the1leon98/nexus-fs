@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Identifier of a file or folder entry.",
+  "title": "FileId",
+  "type": "string"
+}

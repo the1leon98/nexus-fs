@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "SystemStatusParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `system.status`. The method takes no parameters.",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A protocol request, tagged by its method name.\n\nSerialized form: `{\"method\": \"system.status\", \"params\": {}}`.",
+  "oneOf": [
+    {
+      "description": "`system.status`: server version, uptime, and root status.",
+      "properties": {
+        "method": {
+          "const": "system.status",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SystemStatusParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Request"
+}

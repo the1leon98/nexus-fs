@@ -1,0 +1,17 @@
+[package]
+name = "schema-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Exports the NEXUS protocol JSON schemas for TypeScript type generation (D-110)."
+
+[[bin]]
+name = "schema-export"
+path = "src/main.rs"
+
+[dependencies]
+nexus-protocol = { path = "../../crates/nexus-protocol" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

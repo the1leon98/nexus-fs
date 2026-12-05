@@ -46,6 +46,8 @@ $allowedEdges = @{
     'nexus-mcp'        = @('nexus-ipc', 'nexus-protocol')
     # Sprint 1-5: the desktop host also owns the core and runs it in-process (ARCHITECTURE.md 3.1, 4.3).
     'nexus-desktop'    = @('nexus-core', 'nexus-ipc', 'nexus-protocol')
+    # Build-time helper: exports the protocol JSON schemas for TypeScript generation (S1-09).
+    'schema-export'    = @('nexus-protocol')
 }
 
 function Get-ForbiddenEdges {
