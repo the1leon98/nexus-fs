@@ -77,7 +77,7 @@ export function FileGrid({
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
                     selected
-                      ? "border-accent-default bg-accent-button text-text-strong"
+                      ? "border-text-subtle bg-surface-hover-strong text-text-primary"
                       : "border-border-strong bg-transparent"
                   }`}
                 >
