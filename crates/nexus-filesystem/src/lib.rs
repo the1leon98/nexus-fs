@@ -5,7 +5,9 @@
 //! handle-based rename and move, the recycle bin, BLAKE3 hashing, and change notifications.
 //! It is the only crate that talks to the Windows filesystem directly.
 
-#![allow(unsafe_code)] // Win32 APIs need unsafe; every unsafe block carries a // SAFETY: comment.
+#![allow(unsafe_code)]
+// Unsafe code is allowed only in this crate (Windows API). Every unsafe block needs a // SAFETY: comment.
+//  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 #[cfg(test)]

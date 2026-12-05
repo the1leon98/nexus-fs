@@ -4,7 +4,9 @@
 //! server and client used from Sprint 6. It knows the protocol but not the core; the host
 //! passes in a handler.
 
-#![allow(unsafe_code)] // Win32 named-pipe APIs need unsafe; every unsafe block carries a // SAFETY: comment.
+#![allow(unsafe_code)]
+// Unsafe code is allowed only in this crate (Windows API). Every unsafe block needs a // SAFETY: comment.
+//  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 #[cfg(test)]
