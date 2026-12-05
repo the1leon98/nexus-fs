@@ -1,0 +1,38 @@
+//! JSON-schema export for every public protocol type (D-110).
+//!
+//! The schemas are the single source for generated TypeScript types and MCP tool schemas.
+
+use schemars::{Schema, schema_for};
+
+use crate::error::{ErrorCode, NexusError, NexusErrorData};
+use crate::ids::{FileId, OperationId, RootId, SessionId};
+use crate::methods::system::{StatusInfo, SystemStatusParams};
+use crate::request::Request;
+use crate::response::{
+    JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcRequest, RpcResponse,
+};
+
+/// Returns the JSON schema of every public protocol type.
+///
+/// Names are stable Rust type names and are used as file names by the schema exporter (S1-09).
+#[must_use]
+pub fn all_schemas() -> Vec<(&'static str, Schema)> {
+    vec![
+        ("ErrorCode", schema_for!(ErrorCode)),
+        ("NexusError", schema_for!(NexusError)),
+        ("NexusErrorData", schema_for!(NexusErrorData)),
+        ("RootId", schema_for!(RootId)),
+        ("FileId", schema_for!(FileId)),
+        ("OperationId", schema_for!(OperationId)),
+        ("SessionId", schema_for!(SessionId)),
+        ("SystemStatusParams", schema_for!(SystemStatusParams)),
+        ("StatusInfo", schema_for!(StatusInfo)),
+        ("Request", schema_for!(Request)),
+        ("Response", schema_for!(Response)),
+        ("JsonRpcVersion", schema_for!(JsonRpcVersion)),
+        ("RpcRequest", schema_for!(RpcRequest)),
+        ("RpcResponse", schema_for!(RpcResponse)),
+        ("RpcError", schema_for!(RpcError)),
+        ("RpcErrorResponse", schema_for!(RpcErrorResponse)),
+    ]
+}

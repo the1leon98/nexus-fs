@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 17,
+  "error": {
+    "code": -32000,
+    "message": "Path is outside of allowed roots",
+    "data": {
+      "nexus_code": "PATH_OUTSIDE_ROOT",
+      "retryable": false,
+      "details": {
+        "path": "C:\\Windows"
+      }
+    }
+  }
+}

@@ -2,11 +2,40 @@
 //!
 //! This crate defines request and response types, method names, error codes, IDs, and
 //! JSON-schema generation for the protocol. It contains no business logic.
+//!
+//! The wire format is JSON-RPC 2.0 (API.md 2). [`Request`] and [`Response`] are typed enums
+//! tagged with the method name; [`RpcRequest`], [`RpcResponse`], and [`RpcErrorResponse`] add
+//! the JSON-RPC envelope around them.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
+
+pub mod error;
+pub mod ids;
+pub mod methods;
+pub mod request;
+pub mod response;
+pub mod schema;
+pub mod version;
+
+pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+pub use ids::{FileId, OperationId, RootId, SessionId};
+pub use methods::system::{StatusInfo, SystemStatusParams};
+pub use request::Request;
+pub use response::{JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcRequest, RpcResponse};
+pub use schema::all_schemas;
+pub use version::{PROTOCOL_VERSION, PROTOCOL_VERSION_STRING, protocol_version_string};
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn it_compiles() {}
+
+    #[test]
+    fn protocol_version_string_matches_constant() {
+        assert_eq!(
+            super::protocol_version_string(),
+            super::PROTOCOL_VERSION_STRING
+        );
+        assert_eq!(super::PROTOCOL_VERSION, (1, 0));
+    }
 }
