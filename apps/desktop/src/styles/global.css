@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/*
+ * Inter is bundled locally (SIL Open Font License, see public/fonts/OFL.txt).
+ * No external font or CDN requests are made at runtime.
+ */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/InterVariable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  font-family: var(--nx-font-family-sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--nx-color-bg-window);
+  color: var(--nx-color-text-primary);
+  font-feature-settings: "cv11", "ss01";
+}
+
+:focus-visible {
+  outline: 2px solid var(--nx-color-focus-ring);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: var(--nx-color-border-strong) transparent;
+  scrollbar-width: thin;
+}
