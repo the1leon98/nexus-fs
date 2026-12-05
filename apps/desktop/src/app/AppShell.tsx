@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
 import { IconRail } from "./IconRail";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
@@ -32,10 +31,20 @@ function useWindowWidth(): number {
   return width;
 }
 
-function RouteContent({ route }: { route: RouteId }) {
+function RouteContent({
+  route,
+  detailsOpen,
+  onCloseDetails,
+  onOpenFolder,
+}: {
+  route: RouteId;
+  detailsOpen: boolean;
+  onCloseDetails: () => void;
+  onOpenFolder: () => void;
+}) {
   switch (route) {
     case "home":
-      return <HomePage />;
+      return <HomePage onOpenFolder={onOpenFolder} />;
     case "search":
       return <SearchPage />;
     case "ai":
@@ -46,33 +55,8 @@ function RouteContent({ route }: { route: RouteId }) {
       return <SettingsPage />;
     case "explorer":
     default:
-      return <ExplorerPage />;
+      return <ExplorerPage detailsOpen={detailsOpen} onCloseDetails={onCloseDetails} />;
   }
-}
-
-function DetailsPanel({ onClose }: { onClose: () => void }) {
-  return (
-    <aside
-      aria-label="Details"
-      className="flex w-details-panel flex-none flex-col border-l border-border-subtle bg-surface-panel px-[18px] py-4"
-    >
-      <div className="mb-3.5 flex items-center">
-        <span className="flex-1 text-body font-semibold">Details</span>
-        <button
-          type="button"
-          aria-label="Close details"
-          title="Close details"
-          onClick={onClose}
-          className="flex h-[26px] w-[26px] items-center justify-center rounded-sm border-0 bg-transparent text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
-        >
-          <X size={15} strokeWidth={2} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="flex flex-1 items-center justify-center px-3 py-10 text-center text-base text-text-placeholder">
-        Select a file to see its details.
-      </div>
-    </aside>
-  );
 }
 
 /**
@@ -155,10 +139,14 @@ export function AppShell() {
                 onToggleDetails={() => setDetailsOpen((open) => !open)}
               />
               <div className="flex min-h-0 flex-1">
-                <main className="min-w-0 flex-1 overflow-auto">
-                  <RouteContent route={route} />
+                <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                  <RouteContent
+                    route={route}
+                    detailsOpen={detailsVisible}
+                    onCloseDetails={() => setDetailsOpen(false)}
+                    onOpenFolder={() => navigate("explorer")}
+                  />
                 </main>
-                {detailsVisible ? <DetailsPanel onClose={() => setDetailsOpen(false)} /> : null}
               </div>
             </div>
           </div>

@@ -1,0 +1,352 @@
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Minus, MoreHorizontal } from "lucide-react";
+import type { FileEntry } from "../demo/demoData";
+import {
+  computeSelection,
+  fileTypeTextClass,
+  nextSortDirection,
+  splitFileName,
+  type SortDirection,
+  type SortKey,
+} from "../lib/fileList";
+import { FileIcon } from "./FileIcon";
+import { TagChip } from "./TagChip";
+
+/** Shared column template so the header and every row stay aligned. */
+const GRID_STYLE: CSSProperties = {
+  gridTemplateColumns: "40px minmax(0, 1fr) 150px 100px 160px 44px",
+};
+
+/** From this row count on the body is virtualized (UI_SPEC.md 3.6). */
+const VIRTUALIZE_FROM = 200;
+
+interface FileTableProps {
+  readonly files: readonly FileEntry[];
+  readonly selectedIds: readonly string[];
+  readonly anchorId: string | null;
+  readonly sortKey: SortKey;
+  readonly sortDirection: SortDirection;
+  readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
+  readonly onSortChange: (key: SortKey, direction: SortDirection) => void;
+  readonly onOpen: (file: FileEntry) => void;
+  readonly onContextMenu: (file: FileEntry, position: { x: number; y: number }) => void;
+}
+
+/** Sortable, multi-selectable file table (UI_SPEC.md 3.6). */
+export function FileTable({
+  files,
+  selectedIds,
+  anchorId,
+  sortKey,
+  sortDirection,
+  onSelectionChange,
+  onSortChange,
+  onOpen,
+  onContextMenu,
+}: FileTableProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const virtualized = files.length >= VIRTUALIZE_FROM;
+
+  const virtualizer = useVirtualizer({
+    count: files.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 42,
+    overscan: 10,
+    enabled: virtualized,
+  });
+
+  useEffect(() => {
+    if (activeIndex >= files.length) {
+      setActiveIndex(Math.max(0, files.length - 1));
+    }
+  }, [activeIndex, files.length]);
+
+  const allSelected = files.length > 0 && files.every((file) => selectedIds.includes(file.id));
+  const someSelected = !allSelected && files.some((file) => selectedIds.includes(file.id));
+
+  function selectFile(file: FileEntry, event: MouseEvent<HTMLElement>) {
+    const index = files.findIndex((entry) => entry.id === file.id);
+    if (index >= 0) {
+      setActiveIndex(index);
+    }
+    const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "single";
+    onSelectionChange(
+      computeSelection(files, selectedIds, anchorId, file.id, mode),
+      mode === "toggle" ? anchorId : file.id,
+    );
+  }
+
+  function toggleFile(file: FileEntry) {
+    onSelectionChange(computeSelection(files, selectedIds, anchorId, file.id, "toggle"), file.id);
+  }
+
+  function toggleAll() {
+    if (allSelected) {
+      onSelectionChange([], null);
+    } else {
+      onSelectionChange(
+        files.map((file) => file.id),
+        files[0]?.id ?? null,
+      );
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+
+    if (ctrl && !event.altKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      toggleAll();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (files.length === 0) {
+        return;
+      }
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const next =
+        selectedIds.length === 0
+          ? event.key === "ArrowDown"
+            ? 0
+            : files.length - 1
+          : Math.min(Math.max(activeIndex + delta, 0), files.length - 1);
+      setActiveIndex(next);
+      const file = files[next];
+      if (file) {
+        onSelectionChange([file.id], file.id);
+      }
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const file = files[activeIndex];
+      if (file) {
+        onOpen(file);
+      }
+    }
+  }
+
+  function renderRow(file: FileEntry, style?: CSSProperties) {
+    const selected = selectedIds.includes(file.id);
+    const { base, extension } = splitFileName(file.name);
+
+    return (
+      <div
+        key={file.id}
+        role="row"
+        aria-selected={selected}
+        data-file-id={file.id}
+        style={{ ...GRID_STYLE, ...style }}
+        onClick={(event) => selectFile(file, event)}
+        onDoubleClick={() => onOpen(file)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onContextMenu(file, { x: event.clientX, y: event.clientY });
+        }}
+        className={`grid h-table-row cursor-default items-center gap-2 border-b border-border-subtle px-3 last:border-b-0 ${
+          selected ? "bg-surface-selected" : "hover:bg-surface-hover"
+        }`}
+      >
+        <div role="gridcell" className="flex items-center">
+          <label
+            className="flex h-4 w-4 cursor-pointer items-center justify-center"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={selected}
+              aria-label={`Select ${file.name}`}
+              onChange={() => toggleFile(file)}
+            />
+            <span
+              className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
+                selected
+                  ? "border-accent-default bg-accent-button text-text-strong"
+                  : "border-border-strong bg-transparent"
+              }`}
+            >
+              {selected ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : null}
+            </span>
+          </label>
+        </div>
+
+        <div role="gridcell" className="flex min-w-0 items-center gap-2">
+          <FileIcon icon={file.icon} />
+          <span className="min-w-0 truncate text-text-primary" title={file.name}>
+            {base}
+            <span className={fileTypeTextClass[file.kind]}>{extension}</span>
+          </span>
+          {file.approvalAgent ? (
+            <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-default" />
+              {`${file.approvalAgent} · needs approval`}
+            </span>
+          ) : null}
+        </div>
+
+        <div role="gridcell" className="truncate text-text-secondary">
+          {file.modifiedLabel}
+        </div>
+        <div role="gridcell" className="truncate text-text-secondary">
+          {file.sizeLabel}
+        </div>
+        <div role="gridcell" className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          {file.tags.map((tag) => (
+            <TagChip key={tag.name} name={tag.name} color={tag.color} />
+          ))}
+        </div>
+        <div role="gridcell" className="flex justify-end">
+          <button
+            type="button"
+            aria-label={`Actions for ${file.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              const rect = event.currentTarget.getBoundingClientRect();
+              onContextMenu(file, { x: rect.left, y: rect.bottom + 4 });
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-text-placeholder hover:bg-surface-hover-strong hover:text-text-primary"
+          >
+            <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="grid"
+      aria-label="Files"
+      aria-rowcount={files.length + 1}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      className="overflow-hidden rounded-xl border border-border-default bg-surface-panel"
+    >
+      <div
+        role="row"
+        style={GRID_STYLE}
+        className="grid h-9 items-center gap-2 border-b border-border-default bg-surface-panel px-3 text-sm text-text-faint"
+      >
+        <div role="columnheader" className="flex items-center">
+          <button
+            type="button"
+            role="checkbox"
+            aria-label="Select all files"
+            aria-checked={allSelected ? "true" : someSelected ? "mixed" : "false"}
+            onClick={toggleAll}
+            className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
+              allSelected || someSelected
+                ? "border-accent-default bg-accent-button text-text-strong"
+                : "border-border-strong bg-transparent hover:border-text-placeholder"
+            }`}
+          >
+            {allSelected ? (
+              <Check size={11} strokeWidth={3} aria-hidden="true" />
+            ) : someSelected ? (
+              <Minus size={11} strokeWidth={3} aria-hidden="true" />
+            ) : null}
+          </button>
+        </div>
+        <SortHeader
+          label="Name"
+          column="name"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSortChange={onSortChange}
+        />
+        <SortHeader
+          label="Modified"
+          column="modified"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSortChange={onSortChange}
+        />
+        <SortHeader
+          label="Size"
+          column="size"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSortChange={onSortChange}
+        />
+        <SortHeader
+          label="Tags"
+          column="tags"
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSortChange={onSortChange}
+        />
+        <div role="columnheader" aria-label="Row actions" />
+      </div>
+
+      {virtualized ? (
+        <div ref={scrollRef} className="max-h-[560px] overflow-auto">
+          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+            {virtualizer.getVirtualItems().map((item) => {
+              const file = files[item.index];
+              if (!file) {
+                return null;
+              }
+              return renderRow(file, {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: item.size,
+                transform: `translateY(${item.start}px)`,
+              });
+            })}
+          </div>
+        </div>
+      ) : (
+        files.map((file) => renderRow(file))
+      )}
+    </div>
+  );
+}
+
+function SortHeader({
+  label,
+  column,
+  sortKey,
+  sortDirection,
+  onSortChange,
+}: {
+  label: string;
+  column: SortKey;
+  sortKey: SortKey;
+  sortDirection: SortDirection;
+  onSortChange: (key: SortKey, direction: SortDirection) => void;
+}) {
+  const active = sortKey === column;
+  return (
+    <div
+      role="columnheader"
+      aria-sort={active ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button
+        type="button"
+        onClick={() => onSortChange(column, nextSortDirection(sortKey, sortDirection, column))}
+        className="flex items-center gap-1 rounded-xs text-sm text-text-faint hover:text-text-secondary"
+      >
+        {label}
+        {active ? (
+          sortDirection === "asc" ? (
+            <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />
+          )
+        ) : (
+          <ChevronsUpDown size={12} strokeWidth={2} aria-hidden="true" className="opacity-60" />
+        )}
+      </button>
+    </div>
+  );
+}
