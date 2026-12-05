@@ -20,9 +20,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `DetailsPanel`, `ApprovalCard`, `HistoryList`, `ContextMenu`, `Toast`, `TagChip`, `Avatar` and
   `FileIcon` (approved file-type icons). Keyboard support covers arrow-key navigation, Enter,
   Ctrl+A and Escape for menus.
+- Status bar counters follow the demo state instead of fixed strings: the folder and file counts
+  derive from the demo data, the selection line shows the live count and total size
+  (e.g. "2 selected · 3.0 MB"), and the pending-approval counter drops after Approve/Reject and
+  returns on Undo. The shared state lives in `src/app/demoWorkspace.tsx`; Home and the icon rail
+  use the same approval count. Demo data only, no backend.
 - Vitest tests for sorting, selection ranges, byte formatting, the Home greeting/date, Explorer
-  views and keyboard handling, context menus and folder colours, and the Activity approve/reject/
-  Undo and history filters.
+  views and keyboard handling, context menus and folder colours, the Activity approve/reject/
+  Undo and history filters, and the live status bar counters.
 - Application shell for the desktop app following the approved design: custom title bar with drag
   region, double-click maximize and window buttons; 56 px icon rail with the red active indicator;
   248 px sidebar with storage areas, favorites, folder tree and tags from static demo data; toolbar
