@@ -58,6 +58,12 @@ fn status_info_roundtrip() {
 }
 
 #[test]
+fn params_and_version_roundtrip() {
+    roundtrip(&SystemStatusParams {});
+    roundtrip(&JsonRpcVersion::V2);
+}
+
+#[test]
 fn json_rpc_envelope_roundtrip() {
     let request = RpcRequest {
         jsonrpc: JsonRpcVersion::V2,
