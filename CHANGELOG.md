@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Application shell for the desktop app following the approved design: custom title bar with drag
+  region, double-click maximize and window buttons; 56 px icon rail with the red active indicator;
+  248 px sidebar with storage areas, favorites, folder tree and tags from static demo data; toolbar
+  with route history, breadcrumbs, search field and details toggle; status bar with demo counters
+  and the protocol version from `system.status`. The sidebar collapse state is kept in
+  `localStorage`, and all six areas (Home, Explorer, Search, AI Workspace, Activity, Settings) are
+  reachable by mouse and keyboard.
+- Keyboard shortcuts in the shell: Ctrl+K focuses the search field, Ctrl+B toggles the sidebar,
+  Alt+Left/Alt+Right walk the route history.
+- Vitest component tests for the shell (rendering, navigation and history, sidebar persistence,
+  Ctrl+K focus, responsive layout, Activity from the approval counter) using Testing Library and
+  jsdom; `lucide-react` provides the UI icons.
 - Design-token pipeline for the desktop app: `scripts/build-tokens.mjs` reads `design/tokens.json`
   and generates `src/styles/tokens.css` with `--nx-*` custom properties and a Tailwind v4
   `@theme inline` mapping for colours, typography, spacing, radii, shadows and easing.
@@ -62,6 +74,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `.nvmrc` (Node.js 26.14.0 LTS) and `scripts/dev-env.ps1`, which keeps build output outside the
   repository.
 - `DEVELOPMENT.md` with prerequisites, installation steps, removable-media workflow and troubleshooting.
+
+### Changed
+- The desktop window now opens the application shell instead of the standalone `system.status`
+  panel; the protocol version from the core is shown unobtrusively in the status bar.
 
 ### Documentation
 - `nexus-ipc/README.md` documents the transport traits and the host-side `CoreHandler` adapter

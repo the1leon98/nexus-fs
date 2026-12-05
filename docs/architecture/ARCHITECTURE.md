@@ -352,6 +352,10 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 - Listen > 200 Einträge immer virtualisiert (TanStack Virtual) – Voraussetzung für 60 FPS.
 - Designsystem: CSS-Variablen aus `design/tokens.json`, in Tailwind gemappt.
   Komponenten verwenden **nur** Token, keine Hex-Werte.
+- Sprint 1: Die App-Shell liegt in `apps/desktop/src/app/` (`AppShell`, `TitleBar`, `IconRail`,
+  `Sidebar`, `Toolbar`, `StatusBar`, `routes.tsx`); statische Demodaten für Seitenleiste und
+  Statusleiste stehen in `src/demo/demoData.ts`. Die sechs Bereiche sind lokal geroutet und
+  zeigen Platzhalterseiten, bis die File Engine echte Daten liefert.
 - Bereiche (Routen): Home, Explorer, Search, AI Workspace, Activity (Operationen/Freigaben), Settings.
 - **Verbindliches Aussehen:** `docs/ui/UI_SPEC.md` + `docs/ui/screens/` (D-119). Eigene Titelleiste (D-126).
 

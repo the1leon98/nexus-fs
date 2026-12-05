@@ -12,7 +12,30 @@ npm run tauri dev
 ```
 
 `npm run tauri dev` starts Vite on port 1420 and opens the desktop window. The window reports
-`system.status` from the core (protocol version, server version, uptime, root counts).
+`system.status` from the core in the status bar (protocol version); the rest of the shell runs on
+static demo data until the file engine is connected.
+
+## Application shell
+
+`src/app/AppShell.tsx` builds the layout from `docs/ui/UI_SPEC.md` sections 2-3: custom title bar,
+56 px icon rail, 248 px sidebar, toolbar, content area, optional details panel and the status bar.
+The six areas (Home, Explorer, Search, AI Workspace, Activity, Settings) are routed locally in
+`src/app/routes.tsx`; each area currently renders a placeholder page. Demo values for the sidebar
+and status bar live in `src/demo/demoData.ts`.
+
+Keyboard and pointer behaviour of the shell:
+
+| Input | Action |
+|---|---|
+| Ctrl+K | Focus the search field |
+| Ctrl+B | Show or hide the sidebar |
+| Alt+Left / Alt+Right | Back / forward through the route history |
+| Double click on the title bar | Maximize or restore the window |
+| Sidebar toggle, details toggle in the toolbar | Show or hide the respective panel |
+
+The sidebar state is stored in `localStorage` (`nexus.sidebar.open`) and survives a restart. Below
+1040 px the sidebar is hidden automatically; below 1200 px the details panel closes. All UI icons
+except the two activity icons come from `lucide-react` (stroke width 1.75, 18-20 px).
 
 ## Checks
 
