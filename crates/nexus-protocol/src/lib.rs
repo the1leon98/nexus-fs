@@ -10,6 +10,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod context;
 pub mod error;
 pub mod ids;
 pub mod methods;
@@ -18,6 +19,7 @@ pub mod response;
 pub mod schema;
 pub mod version;
 
+pub use context::{ClientInfo, Principal, RequestContext};
 pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use ids::{FileId, OperationId, RootId, SessionId};
 pub use methods::system::{StatusInfo, SystemStatusParams};
