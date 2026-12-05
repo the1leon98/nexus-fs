@@ -9,7 +9,7 @@ use crate::ids::{FileId, OperationId, RootId, SessionId};
 use crate::methods::system::{StatusInfo, SystemStatusParams};
 use crate::request::Request;
 use crate::response::{
-    JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcRequest, RpcResponse,
+    JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse,
 };
 
 /// Returns the JSON schema of every public protocol type.
@@ -30,8 +30,9 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),
+        ("RpcId", schema_for!(RpcId)),
         ("RpcRequest", schema_for!(RpcRequest)),
-        ("RpcResponse", schema_for!(RpcResponse)),
+        ("RpcResponse", schema_for!(RpcResponse<StatusInfo>)),
         ("RpcError", schema_for!(RpcError)),
         ("RpcErrorResponse", schema_for!(RpcErrorResponse)),
     ]

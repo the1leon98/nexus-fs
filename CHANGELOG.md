@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `nexus-protocol` protocol foundation: `PROTOCOL_VERSION` (1.0), UUIDv7 identifier newtypes
   (`RootId`, `FileId`, `OperationId`, `SessionId`), all error codes from API.md 4, typed
   `system.status` parameters and result, typed `Request`/`Response` enums, the JSON-RPC 2.0
-  envelope, and JSON-schema export through `all_schemas()`.
+  envelope (numeric or string request IDs, `null` IDs on unreadable requests, result-only success
+  payloads), and JSON-schema export through `all_schemas()`.
 - Contract tests for `nexus-protocol`: round-trips for every public type, a property test for
   identifier round-trips, negative tests for unknown parameters/methods, and golden files for the
   `system.status` request, response, and error example.

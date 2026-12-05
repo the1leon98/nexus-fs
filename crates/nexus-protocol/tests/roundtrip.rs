@@ -5,8 +5,8 @@ use std::fmt::Debug;
 
 use nexus_protocol::{
     ErrorCode, FileId, JsonRpcVersion, NEXUS_ERROR_CODE, NexusError, NexusErrorData, OperationId,
-    Request, Response, RootId, RpcError, RpcErrorResponse, RpcRequest, RpcResponse, SessionId,
-    StatusInfo, SystemStatusParams, all_schemas,
+    Request, Response, RootId, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse,
+    SessionId, StatusInfo, SystemStatusParams, all_schemas,
 };
 use proptest::prelude::*;
 use serde::Serialize;
@@ -67,13 +67,13 @@ fn params_and_version_roundtrip() {
 fn json_rpc_envelope_roundtrip() {
     let request = RpcRequest {
         jsonrpc: JsonRpcVersion::V2,
-        id: 1,
+        id: RpcId::Number(1),
         request: Request::SystemStatus(SystemStatusParams {}),
     };
     let response = RpcResponse {
         jsonrpc: JsonRpcVersion::V2,
-        id: 1,
-        response: Response::SystemStatus(status_info()),
+        id: Some(RpcId::Number(1)),
+        result: status_info(),
     };
     let error = NexusError::new(
         ErrorCode::PathOutsideRoot,
@@ -82,7 +82,7 @@ fn json_rpc_envelope_roundtrip() {
     .with_details(json!({ "path": "C:\\Windows" }));
     let error_response = RpcErrorResponse {
         jsonrpc: JsonRpcVersion::V2,
-        id: 17,
+        id: Some(RpcId::Number(17)),
         error: RpcError::from(error.clone()),
     };
 
@@ -92,6 +92,51 @@ fn json_rpc_envelope_roundtrip() {
     roundtrip(&NexusErrorData::from(&error));
     roundtrip(&RpcError::from(error));
     roundtrip(&error_response);
+}
+
+#[test]
+fn rpc_ids_roundtrip_as_number_and_string() {
+    roundtrip(&RpcId::Number(42));
+    roundtrip(&RpcId::String("request-42".to_owned()));
+
+    let request = RpcRequest {
+        jsonrpc: JsonRpcVersion::V2,
+        id: RpcId::String("request-42".to_owned()),
+        request: Request::SystemStatus(SystemStatusParams {}),
+    };
+    let encoded = roundtrip(&request);
+    assert_eq!(encoded["id"], json!("request-42"));
+}
+
+#[test]
+fn rpc_response_null_id_serializes_as_null() {
+    let response = RpcResponse {
+        jsonrpc: JsonRpcVersion::V2,
+        id: None,
+        result: status_info(),
+    };
+
+    let encoded = roundtrip(&response);
+    assert_eq!(encoded["id"], Value::Null);
+    assert!(encoded.get("method").is_none());
+    assert!(encoded.get("result").is_some());
+}
+
+#[test]
+fn rpc_success_response_has_no_method_member() {
+    let response = RpcResponse {
+        jsonrpc: JsonRpcVersion::V2,
+        id: Some(RpcId::String("request-42".to_owned())),
+        result: status_info(),
+    };
+
+    let encoded = roundtrip(&response);
+    assert!(encoded.get("method").is_none());
+    assert_eq!(encoded["id"], json!("request-42"));
+    assert_eq!(
+        encoded["result"],
+        serde_json::to_value(status_info()).expect("status")
+    );
 }
 
 #[test]

@@ -6,10 +6,10 @@ use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::system::StatusInfo;
 use crate::request::Request;
 
-/// A successful protocol response, tagged by the method it answers.
+/// An internal, typed successful protocol response.
 ///
-/// Serialized form: `{"method": "system.status", "result": {...}}`. The `method` member makes a
-/// response self-describing; JSON-RPC clients may ignore it.
+/// The wire envelope ([`RpcResponse`]) serializes only the variant payload in `result`; the
+/// method tag never appears on the wire.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "method", content = "result")]
 pub enum Response {
@@ -29,6 +29,34 @@ pub enum JsonRpcVersion {
     V2,
 }
 
+/// A JSON-RPC request identifier: a number or a string (API.md 2).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum RpcId {
+    /// Numeric identifier.
+    Number(u64),
+    /// Text identifier.
+    String(String),
+}
+
+impl From<u64> for RpcId {
+    fn from(value: u64) -> Self {
+        Self::Number(value)
+    }
+}
+
+impl From<String> for RpcId {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<&str> for RpcId {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
 /// A JSON-RPC request envelope.
 ///
 /// Serialized form: `{"jsonrpc": "2.0", "id": 1, "method": "system.status", "params": {}}`.
@@ -37,7 +65,7 @@ pub struct RpcRequest {
     /// The JSON-RPC protocol version.
     pub jsonrpc: JsonRpcVersion,
     /// Correlation identifier chosen by the client.
-    pub id: u64,
+    pub id: RpcId,
     /// The typed request.
     #[serde(flatten)]
     pub request: Request,
@@ -45,16 +73,17 @@ pub struct RpcRequest {
 
 /// A successful JSON-RPC response envelope.
 ///
-/// Serialized form: `{"jsonrpc": "2.0", "id": 1, "method": "system.status", "result": {...}}`.
+/// Serialized form: `{"jsonrpc": "2.0", "id": 1, "result": {...}}`. `result` contains only the
+/// method-specific payload (for `system.status` that is [`StatusInfo`]); the method is implied by
+/// the request. `id` is `null` when the request could not be read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct RpcResponse {
+pub struct RpcResponse<T> {
     /// The JSON-RPC protocol version.
     pub jsonrpc: JsonRpcVersion,
-    /// Correlation identifier copied from the request.
-    pub id: u64,
-    /// The typed response.
-    #[serde(flatten)]
-    pub response: Response,
+    /// Correlation identifier copied from the request, or `null` if it was unreadable.
+    pub id: Option<RpcId>,
+    /// The method-specific result payload.
+    pub result: T,
 }
 
 /// A JSON-RPC error object (API.md 2 and 4).
@@ -82,13 +111,14 @@ impl From<NexusError> for RpcError {
 
 /// A JSON-RPC error response envelope.
 ///
-/// Serialized form: `{"jsonrpc": "2.0", "id": 17, "error": {...}}`.
+/// Serialized form: `{"jsonrpc": "2.0", "id": 17, "error": {...}}`. `id` is `null` when the
+/// request could not be read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RpcErrorResponse {
     /// The JSON-RPC protocol version.
     pub jsonrpc: JsonRpcVersion,
-    /// Correlation identifier copied from the request.
-    pub id: u64,
+    /// Correlation identifier copied from the request, or `null` if it was unreadable.
+    pub id: Option<RpcId>,
     /// The error object.
     pub error: RpcError,
 }

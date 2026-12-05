@@ -3,9 +3,10 @@
 //! This crate defines request and response types, method names, error codes, IDs, and
 //! JSON-schema generation for the protocol. It contains no business logic.
 //!
-//! The wire format is JSON-RPC 2.0 (API.md 2). [`Request`] and [`Response`] are typed enums
-//! tagged with the method name; [`RpcRequest`], [`RpcResponse`], and [`RpcErrorResponse`] add
-//! the JSON-RPC envelope around them.
+//! The wire format is JSON-RPC 2.0 (API.md 2). [`Request`] is a typed enum tagged with the
+//! method name; [`Response`] is the internal typed result. [`RpcRequest`], [`RpcResponse`], and
+//! [`RpcErrorResponse`] form the wire envelope. A success response carries only the
+//! method-specific result payload and never a `method` member.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
@@ -21,7 +22,9 @@ pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use ids::{FileId, OperationId, RootId, SessionId};
 pub use methods::system::{StatusInfo, SystemStatusParams};
 pub use request::Request;
-pub use response::{JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcRequest, RpcResponse};
+pub use response::{
+    JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse,
+};
 pub use schema::all_schemas;
 pub use version::{PROTOCOL_VERSION, PROTOCOL_VERSION_STRING, protocol_version_string};
 

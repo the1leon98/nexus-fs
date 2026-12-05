@@ -34,6 +34,12 @@ Fehler:
 { "jsonrpc": "2.0", "id": 17, "error": { "code": -32000, "message": "Path is outside of allowed roots",
   "data": { "nexus_code": "PATH_OUTSIDE_ROOT", "retryable": false, "details": { "path": "C:\\Windows" } } } }
 ```
+Präzisierung (S1-04):
+- Erfolgsantworten enthalten **kein** `method`-Feld; `result` enthält ausschließlich den
+  methodenspezifischen Inhalt (z. B. `StatusInfo` bei `system.status`). Das interne `Response`-Enum
+  in `nexus-protocol` bleibt typisiert und erscheint nicht als Ganzes auf der Leitung.
+- `id` ist eine Zahl **oder** ein String. Ist die Anfrage nicht lesbar (z. B. ungültiges JSON), ist
+  `id` in der Antwort `null`.
 Server-Ereignis (Notification, ohne `id`):
 ```json
 { "jsonrpc": "2.0", "method": "event", "params": { "type": "op.status_changed", "op_id": "…", "status": "succeeded" } }
