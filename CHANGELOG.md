@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `nexus-core` dispatcher: `Core::start(CoreConfig)` and `Core::handle(&RequestContext, Request)`
+  route `system.status` and report the configured server version, protocol version, uptime, and
+  root counts. Caller-context types (`Principal`, `ClientInfo`, `RequestContext`) are defined in
+  `nexus-protocol` so transports and the core share them without a dependency between the crates.
+- `nexus-ipc` transport layer with object-safe `Handler`/`Transport` traits and
+  `InProcessTransport`, which forwards the bound caller context to the handler. No new runtime
+  dependency was added to either crate; `tokio` is used only in tests.
+- Integration test in `nexusd` covering the full in-process path
+  `InProcessTransport` -> `CoreHandler` adapter -> `Core::handle` -> `system.status`.
 - `nexus-protocol` protocol foundation: `PROTOCOL_VERSION` (1.0), UUIDv7 identifier newtypes
   (`RootId`, `FileId`, `OperationId`, `SessionId`), all error codes from API.md 4, typed
   `system.status` parameters and result, typed `Request`/`Response` enums, the JSON-RPC 2.0
@@ -28,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `DEVELOPMENT.md` with prerequisites, installation steps, removable-media workflow and troubleshooting.
 
 ### Documentation
+- `nexus-ipc/README.md` documents the transport traits and the host-side `CoreHandler` adapter
+  pattern that keeps the core and transport crates independent.
 - Architecture foundation: system architecture, database schema, protocol & API contract,
   security model, test strategy and benchmark plan, architecture decision log.
 - AI integration overview (MCP tools, permission model, outbound model adapters).
