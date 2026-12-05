@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+/*
+ * Temporary token values for the S1-06 desktop scaffold, copied from design/tokens.json.
+ * S1-07 replaces this block with the generated token stylesheet; components must not
+ * introduce additional literal colours.
+ */
+:root {
+  color-scheme: dark;
+  --nx-color-bg-window: #0e0e0e;
+  --nx-color-bg-chrome: #0b0b0b;
+  --nx-color-surface-card: #131313;
+  --nx-color-border-subtle: #1c1c1c;
+  --nx-color-border-default: #1e1e1e;
+  --nx-color-text-primary: #ededed;
+  --nx-color-text-muted: #9a9a9a;
+  --nx-color-text-danger: #f07173;
+  --nx-color-accent: #e5383b;
+  --nx-color-accent-close-hover: #c42b1c;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--nx-color-bg-window);
+  color: var(--nx-color-text-primary);
+}
+
+.app-frame {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.titlebar {
+  display: flex;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--nx-color-border-subtle);
+  background-color: var(--nx-color-bg-chrome);
+  user-select: none;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.brand-mark {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--nx-color-accent);
+  border-radius: 2px;
+  background-color: var(--nx-color-accent);
+}
+
+.window-controls {
+  display: flex;
+  height: 100%;
+}
+
+.window-control {
+  display: grid;
+  width: 46px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--nx-color-text-primary);
+  cursor: default;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.window-control:hover {
+  background-color: var(--nx-color-border-default);
+}
+
+.window-control-close:hover {
+  background-color: var(--nx-color-accent-close-hover);
+}
+
+.status-view {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 56px 24px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--nx-color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.status-view h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.lede {
+  margin: 12px 0 28px;
+  max-width: 60ch;
+  color: var(--nx-color-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.status-card {
+  border: 1px solid var(--nx-color-border-default);
+  border-radius: 12px;
+  background-color: var(--nx-color-surface-card);
+  padding: 24px;
+}
+
+.status-message {
+  margin: 0;
+  color: var(--nx-color-text-muted);
+}
+
+.status-error {
+  color: var(--nx-color-text-danger);
+}
+
+.status-error p {
+  margin: 6px 0 0;
+}
+
+.status-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--nx-color-accent);
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0;
+}
+
+.status-grid dt {
+  color: var(--nx-color-text-muted);
+  font-size: 12px;
+}
+
+.status-grid dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}

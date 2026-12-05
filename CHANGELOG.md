@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Tauri 2 desktop scaffold in `apps/desktop` (React 19, TypeScript strict, Vite 8, Tailwind 4).
+  The host owns one `Core` as Tauri state and exposes the single command `nexus_call`, which
+  accepts the JSON-RPC envelope from API.md 2, deserializes the request, and forwards it through
+  `InProcessTransport` with the fixed `user:desktop` principal. Invalid requests return
+  `INVALID_ARGUMENT`; the React view shows `system.status` (protocol version, server version,
+  uptime, root counts) and provides a minimal custom title bar for the undecorated window.
+  The window is 1440x900 (minimum 960x600) with the `#0E0E0E` background applied at setup, and
+  the capability file grants only the window permissions needed by the title bar.
+- Rust tests for `nexus_call` covering a valid `system.status` request, an unknown method, unknown
+  parameters, and a broken JSON-RPC envelope (all error cases map to `INVALID_ARGUMENT`).
+- The desktop host is a Cargo workspace member; `scripts/check-deps.ps1` now enforces its allowed
+  edges (`nexus-desktop -> nexus-core, nexus-ipc, nexus-protocol`).
 - `nexus-core` dispatcher: `Core::start(CoreConfig)` and `Core::handle(&RequestContext, Request)`
   route `system.status` and report the configured server version, protocol version, uptime, and
   root counts. Caller-context types (`Principal`, `ClientInfo`, `RequestContext`) are defined in

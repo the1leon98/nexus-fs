@@ -343,6 +343,10 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 
 - **Kein direkter Dateisystemzugriff** im Frontend. Keine Tauri-Plugins `fs`, `shell`, `http`.
   Einziges Tauri-Kommando: `nexus_call(request) -> response`, plus Event-Kanal `nexus://event`.
+- Sprint 1: Der Tauri-Host (`apps/desktop/src-tauri`) hält den `Core` als State, verbindet ihn über
+  den `CoreHandler`-Adapter mit `InProcessTransport` und setzt den Principal fest auf
+  `user:desktop`. `nexus_call` nimmt die JSON-RPC-Hülle aus API.md 2 entgegen, deserialisiert den
+  inneren `Request` und liefert bei ungültigen Anfragen `INVALID_ARGUMENT`.
 - Typen kommen generiert aus `nexus-protocol` (JSON-Schema → TypeScript) [D-110].
 - Zustand: Server-Daten über TanStack Query (Cache, Neuladen bei Events), UI-Zustand lokal/zustand.
 - Listen > 200 Einträge immer virtualisiert (TanStack Virtual) – Voraussetzung für 60 FPS.

@@ -17,6 +17,7 @@ members = [
     "bins/nexusd",
     "bins/nexus-cli",
     "bins/nexus-mcp",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]

@@ -44,6 +44,8 @@ $allowedEdges = @{
     'nexusd'           = @('nexus-core', 'nexus-ipc')
     'nexus-cli'        = @('nexus-ipc', 'nexus-protocol')
     'nexus-mcp'        = @('nexus-ipc', 'nexus-protocol')
+    # Sprint 1-5: the desktop host also owns the core and runs it in-process (ARCHITECTURE.md 3.1, 4.3).
+    'nexus-desktop'    = @('nexus-core', 'nexus-ipc', 'nexus-protocol')
 }
 
 function Get-ForbiddenEdges {
