@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Undo2 } from "lucide-react";
 import type { ApprovalData, HistoryEntry } from "../demo/demoData";
-import { demoApprovals, demoHistory } from "../demo/demoData";
+import { demoHistory } from "../demo/demoData";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { HistoryList, type HistoryFilter } from "../components/HistoryList";
 import { Toast } from "../components/Toast";
+import { useDemoWorkspace } from "../app/demoWorkspace";
 
 interface ToastState {
   readonly message: string;
@@ -37,7 +38,7 @@ function historyTextFor(approval: ApprovalData): string {
 
 /** Activity with pending approvals, local approve/reject flow and history (UI_SPEC.md 4.5). */
 export function ActivityPage() {
-  const [approvals, setApprovals] = useState<readonly ApprovalData[]>(demoApprovals);
+  const { approvals, setApprovals } = useDemoWorkspace();
   const [history, setHistory] = useState<readonly HistoryEntry[]>(demoHistory);
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [toast, setToast] = useState<ToastState | null>(null);

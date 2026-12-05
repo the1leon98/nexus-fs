@@ -50,6 +50,14 @@ export function formatBytes(bytes: number): string {
   return `${rounded} ${units[unit]}`;
 }
 
+/**
+ * Formats a selection total the way the design shows it ("2 selected · 3.0 MB"): whole MB/GB
+ * values keep one decimal, while the per-file labels stay compact ("3 MB").
+ */
+export function formatSelectionBytes(bytes: number): string {
+  return formatBytes(bytes).replace(/^(\d+) (MB|GB|TB)$/, "$1.0 $2");
+}
+
 function tagSortValue(file: FileEntry): string {
   return file.tags.map((tag) => tag.name).join(" ");
 }

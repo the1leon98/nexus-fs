@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
@@ -10,8 +10,15 @@ import { FileGrid } from "../components/FileGrid";
 import { FileTable } from "../components/FileTable";
 import { FolderCard } from "../components/FolderCard";
 import { Toast } from "../components/Toast";
+import { useDemoWorkspace } from "../app/demoWorkspace";
 
 type ViewMode = "list" | "grid";
+
+/**
+ * The approved Explorer screen starts with two files selected ("2 selected · 3.0 MB",
+ * UI_SPEC.md 3.4 and `explorer.png`), so the demo does the same on first load.
+ */
+const initialSelectionIds = ["file-brand-guidelines", "file-copy-deck"] as const;
 
 interface ToastState {
   readonly message: string;
@@ -35,12 +42,15 @@ interface ExplorerPageProps {
 
 /** Explorer with list/grid views, selection, details panel and context menus (UI_SPEC.md 4.2). */
 export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps) {
+  const { setSelectedFiles } = useDemoWorkspace();
   const [view, setView] = useState<ViewMode>("list");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [anchorId, setAnchorId] = useState<string | null>(null);
-  const [detailFileId, setDetailFileId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>(initialSelectionIds);
+  const [anchorId, setAnchorId] = useState<string | null>(initialSelectionIds[0]);
+  const [detailFileId, setDetailFileId] = useState<string | null>(
+    initialSelectionIds[initialSelectionIds.length - 1] ?? null,
+  );
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [folderColors, setFolderColors] = useState<Record<string, FolderColor>>(() =>
@@ -52,9 +62,19 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     [sortKey, sortDirection],
   );
 
-  const selectedFiles = sortedFiles.filter((file) => selectedIds.includes(file.id));
+  const selectedFiles = useMemo(
+    () => sortedFiles.filter((file) => selectedIds.includes(file.id)),
+    [sortedFiles, selectedIds],
+  );
   const selectedSizeBytes = selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
   const detailFile = selectedFiles.find((file) => file.id === detailFileId) ?? null;
+
+  useEffect(() => {
+    setSelectedFiles(selectedFiles);
+  }, [selectedFiles, setSelectedFiles]);
+
+  // Leaving the Explorer clears the selection shown in the status bar.
+  useEffect(() => () => setSelectedFiles([]), [setSelectedFiles]);
 
   function handleSelection(ids: string[], anchor: string | null) {
     setSelectedIds(ids);

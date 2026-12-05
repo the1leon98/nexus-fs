@@ -7,6 +7,7 @@ import { Toolbar } from "./Toolbar";
 import { useRouteHistory, type RouteId } from "./routes";
 import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
 import { demoBreadcrumb } from "../demo/demoData";
+import { DemoWorkspaceProvider } from "./demoWorkspace";
 import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
@@ -116,43 +117,45 @@ export function AppShell() {
   const detailsVisible = detailsOpen && width >= DETAILS_MIN_WIDTH;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg-window text-body text-text-primary">
-      <TitleBar />
-      <div className="flex min-h-0 flex-1">
-        <IconRail active={route} onNavigate={navigate} />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1">
-            {sidebarVisible ? <Sidebar onOpenExplorer={() => navigate("explorer")} /> : null}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <Toolbar
-                sidebarOpen={sidebarOpen}
-                onToggleSidebar={toggleSidebar}
-                onBack={back}
-                canGoBack={canGoBack}
-                onForward={forward}
-                canGoForward={canGoForward}
-                breadcrumb={demoBreadcrumb}
-                onBreadcrumb={() => navigate("explorer")}
-                searchRef={searchRef}
-                onSearchSubmit={() => navigate("search")}
-                detailsOpen={detailsOpen}
-                onToggleDetails={() => setDetailsOpen((open) => !open)}
-              />
-              <div className="flex min-h-0 flex-1">
-                <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                  <RouteContent
-                    route={route}
-                    detailsOpen={detailsVisible}
-                    onCloseDetails={() => setDetailsOpen(false)}
-                    onOpenFolder={() => navigate("explorer")}
-                  />
-                </main>
+    <DemoWorkspaceProvider>
+      <div className="flex h-full flex-col overflow-hidden bg-bg-window text-body text-text-primary">
+        <TitleBar />
+        <div className="flex min-h-0 flex-1">
+          <IconRail active={route} onNavigate={navigate} />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1">
+              {sidebarVisible ? <Sidebar onOpenExplorer={() => navigate("explorer")} /> : null}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <Toolbar
+                  sidebarOpen={sidebarOpen}
+                  onToggleSidebar={toggleSidebar}
+                  onBack={back}
+                  canGoBack={canGoBack}
+                  onForward={forward}
+                  canGoForward={canGoForward}
+                  breadcrumb={demoBreadcrumb}
+                  onBreadcrumb={() => navigate("explorer")}
+                  searchRef={searchRef}
+                  onSearchSubmit={() => navigate("search")}
+                  detailsOpen={detailsOpen}
+                  onToggleDetails={() => setDetailsOpen((open) => !open)}
+                />
+                <div className="flex min-h-0 flex-1">
+                  <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                    <RouteContent
+                      route={route}
+                      detailsOpen={detailsVisible}
+                      onCloseDetails={() => setDetailsOpen(false)}
+                      onOpenFolder={() => navigate("explorer")}
+                    />
+                  </main>
+                </div>
               </div>
             </div>
+            <StatusBar onShowActivity={() => navigate("activity")} />
           </div>
-          <StatusBar onShowActivity={() => navigate("activity")} />
         </div>
       </div>
-    </div>
+    </DemoWorkspaceProvider>
   );
 }

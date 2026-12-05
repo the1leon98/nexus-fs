@@ -3,11 +3,11 @@ import {
   demoHistory,
   demoPinnedFolders,
   demoRecentFolders,
-  demoStatus,
   demoUserName,
 } from "../demo/demoData";
 import { Avatar } from "../components/Avatar";
 import { FolderCard } from "../components/FolderCard";
+import { useDemoWorkspace } from "../app/demoWorkspace";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
 export function greetingForHour(hour: number): string {
@@ -38,8 +38,10 @@ interface HomePageProps {
 
 /** Home with pinned folders, recent work and the activity overview (UI_SPEC.md 4.1). */
 export function HomePage({ onOpenFolder }: HomePageProps) {
+  const { approvals } = useDemoWorkspace();
   const now = new Date();
   const recent = demoHistory.slice(0, 3);
+  const pendingAgents = approvals.map((approval) => approval.agent).join(", ");
 
   return (
     <div className="h-full overflow-y-auto px-7 py-6">
@@ -70,10 +72,10 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-default" />
             Waiting for approval
           </span>
-          <span className="text-3xl font-semibold text-text-primary">
-            {demoStatus.pendingApprovals}
+          <span className="text-3xl font-semibold text-text-primary">{approvals.length}</span>
+          <span className="text-base text-text-faint">
+            {approvals.length === 0 ? "Nothing pending" : `From ${pendingAgents}`}
           </span>
-          <span className="text-base text-text-faint">From Scribe, Ledger, Curator</span>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-border-default bg-surface-panel">

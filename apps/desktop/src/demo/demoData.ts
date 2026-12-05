@@ -194,15 +194,15 @@ export const demoFolder = {
   meta: "40 files in total — 14 here, 26 in 4 subfolders · Shared with 3 agents",
 } as const;
 
-/** Counters and connection state shown in the status bar. */
+/**
+ * Static connection facts for the status bar. Folder, file, selection and approval counts are
+ * derived live from the demo workspace state; only `filesTotal` stays illustrative because the
+ * 26 files inside the subfolders are not modelled yet.
+ */
 export const demoStatus = {
-  folders: 4,
-  filesHere: 14,
   filesTotal: 40,
-  selection: "2 selected · 3.0 MB",
   index: "184,212 files",
   agentsConnected: 3,
-  pendingApprovals: 3,
 } as const;
 
 /** Pinned folders on Home (UI_SPEC.md 4.1). */

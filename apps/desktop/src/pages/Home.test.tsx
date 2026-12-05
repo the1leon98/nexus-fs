@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithWorkspace } from "../test/workspace";
 import { HomePage, formatHomeDate, greetingForHour } from "./Home";
 
 describe("greetingForHour", () => {
@@ -22,7 +23,7 @@ describe("formatHomeDate", () => {
 
 describe("HomePage", () => {
   it("renders pinned, recent and activity sections with demo data", () => {
-    render(<HomePage onOpenFolder={vi.fn()} />);
+    renderWithWorkspace(<HomePage onOpenFolder={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Pinned" })).toBeTruthy();
@@ -36,7 +37,7 @@ describe("HomePage", () => {
 
   it("opens the Explorer when a folder card is activated", () => {
     const onOpenFolder = vi.fn();
-    render(<HomePage onOpenFolder={onOpenFolder} />);
+    renderWithWorkspace(<HomePage onOpenFolder={onOpenFolder} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Finance 2026/ }));
     expect(onOpenFolder).toHaveBeenCalledTimes(1);

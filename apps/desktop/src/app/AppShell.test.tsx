@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
 import { SIDEBAR_STORAGE_KEY } from "./sidebarState";
@@ -132,5 +132,34 @@ describe("AppShell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "3 awaiting approval" }));
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
+  });
+
+  it("keeps the folder, selection and approval counters in sync with the demo state", async () => {
+    await renderShell();
+
+    expect(screen.getByText("4 folders · 14 files here · 40 in total")).toBeTruthy();
+    expect(await screen.findByText("2 selected · 3.0 MB")).toBeTruthy();
+
+    const campaign = screen.getByTitle("Campaign Brief Q1.pdf").closest<HTMLElement>('[role="row"]');
+    if (!campaign) {
+      throw new Error("Campaign Brief row missing");
+    }
+    fireEvent.click(campaign);
+    expect(screen.getByText("1 selected · 1.1 MB")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+    expect(screen.queryByText("1 selected · 1.1 MB")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve Scribe/ }));
+    expect(screen.getByRole("button", { name: "2 awaiting approval" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reject Ledger/ }));
+    expect(screen.getByRole("button", { name: "1 awaiting approval" })).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: /Undo/ }));
+    expect(screen.getByRole("button", { name: "2 awaiting approval" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Explorer" }));
+    expect(screen.getByText("2 selected · 3.0 MB")).toBeTruthy();
   });
 });

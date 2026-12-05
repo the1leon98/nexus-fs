@@ -3,6 +3,7 @@ import type { FileEntry } from "../demo/demoData";
 import {
   computeSelection,
   formatBytes,
+  formatSelectionBytes,
   nextSortDirection,
   sortFiles,
   splitFileName,
@@ -100,6 +101,14 @@ describe("formatBytes", () => {
     expect(formatBytes(640 * 1024)).toBe("640 KB");
     expect(formatBytes(2.4 * 1024 * 1024)).toBe("2.4 MB");
     expect(formatBytes(0)).toBe("0 KB");
+  });
+});
+
+describe("formatSelectionBytes", () => {
+  it("keeps one decimal for whole MB values like the design", () => {
+    expect(formatSelectionBytes(3_171_942)).toBe("3.0 MB");
+    expect(formatSelectionBytes(1_153_434)).toBe("1.1 MB");
+    expect(formatSelectionBytes(640 * 1024)).toBe("640 KB");
   });
 });
 

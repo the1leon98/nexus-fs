@@ -1,7 +1,7 @@
 import { Plus, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { demoAgentAccess } from "../demo/demoData";
-import { formatBytes } from "../lib/fileList";
+import { formatSelectionBytes } from "../lib/fileList";
 import { Avatar } from "./Avatar";
 import { FileIcon } from "./FileIcon";
 import { TagChip } from "./TagChip";
@@ -69,7 +69,7 @@ export function DetailsPanel({
             </span>
             {selectedCount > 1 ? (
               <span className="text-base text-text-faint">
-                {`${selectedCount} files selected · ${formatBytes(selectedSizeBytes)} total — showing the last one.`}
+                {`${selectedCount} files selected · ${formatSelectionBytes(selectedSizeBytes)} total — showing the last one.`}
               </span>
             ) : null}
           </div>

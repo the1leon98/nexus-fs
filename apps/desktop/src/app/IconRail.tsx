@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Folder, Home, Search, Settings, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { RouteId } from "./routes";
-import { demoStatus } from "../demo/demoData";
+import { useDemoWorkspace } from "./demoWorkspace";
 
 interface IconRailProps {
   readonly active: RouteId;
@@ -16,16 +16,16 @@ const mainItems: readonly { id: RouteId; label: string; icon: LucideIcon; toolti
   { id: "ai", label: "AI Workspace", icon: Sparkles, tooltip: "AI Workspace" },
 ];
 
-const pendingTooltip = `${demoStatus.pendingApprovals} awaiting approval`;
-
 /**
  * Icon rail with the primary areas (UI_SPEC.md 3.1).
  *
  * The active entry gets the red bar with glow; Activity switches to the approved filled icon
- * when demo data contains open approvals.
+ * while approvals are pending.
  */
 export function IconRail({ active, onNavigate }: IconRailProps) {
-  const pending = demoStatus.pendingApprovals > 0;
+  const { approvals } = useDemoWorkspace();
+  const pending = approvals.length > 0;
+  const pendingTooltip = `${approvals.length} awaiting approval`;
 
   return (
     <nav

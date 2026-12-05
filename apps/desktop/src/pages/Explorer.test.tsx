@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithWorkspace } from "../test/workspace";
 import { ExplorerPage } from "./Explorer";
 
 function renderExplorer() {
   const onCloseDetails = vi.fn();
-  render(<ExplorerPage detailsOpen onCloseDetails={onCloseDetails} />);
+  renderWithWorkspace(<ExplorerPage detailsOpen onCloseDetails={onCloseDetails} />);
   return { onCloseDetails };
 }
 
@@ -27,6 +28,15 @@ describe("ExplorerPage", () => {
     expect(screen.getByRole("grid", { name: "Files" })).toBeTruthy();
     expect(screen.getAllByRole("row")).toHaveLength(15);
     expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+  });
+
+  it("starts with the two-file selection shown in the approved screen", () => {
+    renderExplorer();
+    const details = screen.getByRole("complementary", { name: "Details" });
+
+    expect(rowFor("Brand Guidelines v4.docx").getAttribute("aria-selected")).toBe("true");
+    expect(rowFor("Copy Deck Website.docx").getAttribute("aria-selected")).toBe("true");
+    expect(within(details).getByText(/2 files selected · 3\.0 MB total/)).toBeTruthy();
   });
 
   it("switches between list and grid views", () => {
@@ -70,8 +80,11 @@ describe("ExplorerPage", () => {
     renderExplorer();
     const grid = screen.getByRole("grid", { name: "Files" });
 
+    // The table opens with the two-file selection from the approved screen; two presses move
+    // the active row from the first entry to Budget Overview.xlsx.
     fireEvent.keyDown(grid, { key: "ArrowDown" });
-    expect(rowFor("Brand Book.pdf").getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(rowFor("Budget Overview.xlsx").getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(grid, { key: "Enter" });
     expect(screen.getByRole("status").textContent).toContain("Available in a later version");

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { renderWithWorkspace } from "../test/workspace";
 import { ActivityPage } from "./Activity";
 
 describe("ActivityPage", () => {
   it("renders three pending approvals and the history", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
 
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Waiting for your approval" })).toBeTruthy();
@@ -15,7 +16,7 @@ describe("ActivityPage", () => {
   });
 
   it("approves a change: card disappears, history entry is added and Undo restores both", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
     const scribe = screen
       .getAllByRole("article")
       .find((card) => card.textContent?.includes("Scribe"));
@@ -39,7 +40,7 @@ describe("ActivityPage", () => {
   });
 
   it("rejects a change and records it in the history", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
     const ledger = screen
       .getAllByRole("article")
       .find((card) => card.textContent?.includes("Ledger"));
@@ -55,7 +56,7 @@ describe("ActivityPage", () => {
   });
 
   it("undoes the last decision with Ctrl+Z", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
     const curator = screen
       .getAllByRole("article")
       .find((card) => card.textContent?.includes("Curator"));
@@ -71,7 +72,7 @@ describe("ActivityPage", () => {
   });
 
   it("filters the history by actor", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
     const history = screen.getByRole("region", { name: "History" });
 
     fireEvent.click(within(history).getByRole("button", { name: "Agents" }));
@@ -84,7 +85,7 @@ describe("ActivityPage", () => {
   });
 
   it("reports unavailable history undo instead of faking a success", () => {
-    render(<ActivityPage />);
+    renderWithWorkspace(<ActivityPage />);
     const history = screen.getByRole("region", { name: "History" });
     fireEvent.click(within(history).getByRole("button", { name: /Undo You edited/ }));
     expect(screen.getByRole("status").textContent).toContain("Available in a later version");
