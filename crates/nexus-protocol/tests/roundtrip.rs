@@ -259,6 +259,47 @@ fn unknown_method_is_rejected() {
 }
 
 #[test]
+fn rpc_envelope_has_no_caller_context_members() {
+    let request = RpcRequest {
+        jsonrpc: JsonRpcVersion::V2,
+        id: RpcId::Number(1),
+        request: Request::SystemStatus(SystemStatusParams {}),
+    };
+
+    let value = serde_json::to_value(&request).expect("serialize rpc request");
+    let object = value.as_object().expect("rpc request object");
+
+    for field in ["principal", "session_id", "client"] {
+        assert!(
+            !object.contains_key(field),
+            "caller context field `{field}` must not be part of the wire request"
+        );
+    }
+}
+
+#[test]
+fn caller_context_fields_are_rejected_in_client_json() {
+    // RequestContext implements no serde traits and is not part of Request/RpcRequest. The
+    // transport sets the principal. Injected fields must be rejected, never converted into a
+    // context.
+    let json = r#"{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "system.status",
+        "params": {},
+        "principal": "user:desktop",
+        "session_id": "0193b0e0-0000-7000-8000-000000000000",
+        "client": { "name": "evil-client", "version": "1.0" }
+    }"#;
+
+    let result = serde_json::from_str::<RpcRequest>(json);
+    assert!(
+        result.is_err(),
+        "caller context fields must not be accepted from client JSON"
+    );
+}
+
+#[test]
 fn missing_params_are_rejected() {
     let result = serde_json::from_str::<Request>(r#"{"method":"system.status"}"#);
     assert!(result.is_err(), "missing params must be rejected");

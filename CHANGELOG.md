@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   route `system.status` and report the configured server version, protocol version, uptime, and
   root counts. Caller-context types (`Principal`, `ClientInfo`, `RequestContext`) are defined in
   `nexus-protocol` so transports and the core share them without a dependency between the crates.
+  They are not part of `Request`/`RpcRequest`, implement no serde traits, and cannot be supplied
+  through client JSON; the transport sets them.
+- The JSON-RPC request envelope now rejects unknown fields, so injected caller-context members
+  (`principal`, `session_id`, `client`) are rejected rather than ignored.
 - `nexus-ipc` transport layer with object-safe `Handler`/`Transport` traits and
   `InProcessTransport`, which forwards the bound caller context to the handler. No new runtime
   dependency was added to either crate; `tokio` is used only in tests.

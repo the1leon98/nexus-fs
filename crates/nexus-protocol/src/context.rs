@@ -4,6 +4,10 @@
 //! who is calling, which session the call belongs to, and which client software is connected.
 //! `Principal` values match the names in API.md 3 and PROJECT_OVERVIEW.md (glossary).
 //!
+//! These types are deliberately not part of [`crate::Request`] or [`crate::RpcRequest`] and
+//! implement no `serde` traits: only the transport/host constructs them. A client cannot claim a
+//! principal.
+//!
 //! These types live in the protocol crate so that `nexus-ipc` can pass a context to its handler
 //! without depending on `nexus-core` (ARCHITECTURE.md 3.1).
 

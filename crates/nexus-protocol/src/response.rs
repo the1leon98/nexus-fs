@@ -61,6 +61,7 @@ impl From<&str> for RpcId {
 ///
 /// Serialized form: `{"jsonrpc": "2.0", "id": 1, "method": "system.status", "params": {}}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RpcRequest {
     /// The JSON-RPC protocol version.
     pub jsonrpc: JsonRpcVersion,

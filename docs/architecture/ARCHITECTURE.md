@@ -100,6 +100,9 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
   `Response`, `NexusError { code: ErrorCode, message, details }`, DTOs (`FileEntryDto`, `RootDto`,
   `OperationDto`, …), ID-Typen (`FileId`, `RootId`, `OperationId` als Newtypes um UUIDv7),
   `fn json_schemas() -> Vec<(name, Schema)>`.
+  Zusätzlich der Aufruferkontext `Principal`, `ClientInfo` und `RequestContext` (gesetzt vom
+  Transport/Host, **nie** aus Client-JSON deserialisiert; nicht Teil von `Request`/`RpcRequest`).
+  Die JSON-RPC-Hülle `RpcRequest` lehnt unbekannte Felder ab.
 - **Abhängigkeiten:** serde, serde_json, schemars, uuid, thiserror.
 - **Verboten:** alle anderen nexus-Crates, tokio, windows, sqlx.
 - **Tests:** Serialisierungs-Roundtrip jedes Typs; Golden-Files (gespeichertes JSON darf sich nur
