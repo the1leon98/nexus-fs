@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `nexus-protocol` protocol foundation: `PROTOCOL_VERSION` (1.0), UUIDv7 identifier newtypes
+  (`RootId`, `FileId`, `OperationId`, `SessionId`), all error codes from API.md 4, typed
+  `system.status` parameters and result, typed `Request`/`Response` enums, the JSON-RPC 2.0
+  envelope, and JSON-schema export through `all_schemas()`.
+- Contract tests for `nexus-protocol`: round-trips for every public type, a property test for
+  identifier round-trips, negative tests for unknown parameters/methods, and golden files for the
+  `system.status` request, response, and error example.
 - Rust workspace with seven library crates (`nexus-protocol`, `nexus-filesystem`, `nexus-db`,
   `nexus-index`, `nexus-ai`, `nexus-core`, `nexus-ipc`) and three programs (`nexusd`, `nexus-cli`,
   `nexus-mcp`), wired exactly to the approved dependency graph in `docs/architecture/ARCHITECTURE.md` 3.1.
