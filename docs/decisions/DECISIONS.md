@@ -263,7 +263,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 | O-03 | Code-Signing für Installer | ohne Signatur warnt SmartScreen; Zertifikat kostet Geld | Sprint 8 |
 | O-05 | nexusd bei Windows-Anmeldung starten? | aus (Start bei Bedarf) / an (Index immer aktuell) | Sprint 6 |
 | O-06 | Netzlaufwerke als Root | Empfehlung: nicht in v0.1 | – |
-| O-07 | **Lizenz** | Ohne Lizenzdatei gilt „alle Rechte vorbehalten“: Code ist sichtbar, darf aber nicht genutzt werden. Optionen: MIT, Apache-2.0, GPL-3.0, keine Lizenz | **vor dem ersten Push auf GitHub** |
+| O-07 | **Lizenz** | entschieden: vorerst keine Lizenz (alle Rechte vorbehalten); MIT später möglich – Projektinhaber, 2026-12-05 | – |
 | O-08 | Telemetrie | Empfehlung: keine | – |
 | O-10 | Name/Branding (Logo, Icon) | — | Sprint 8 |
 | O-11 | Sprache der öffentlichen Doku | README englisch (umgesetzt); Architektur-Docs vorerst deutsch, Übersetzung empfohlen, sobald sie stabil sind (nach Sprint 2) | nach Sprint 2 |
