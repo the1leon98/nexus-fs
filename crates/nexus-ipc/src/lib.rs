@@ -9,8 +9,103 @@
 //  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod in_process;
+pub mod transport;
+
+pub use in_process::InProcessTransport;
+pub use nexus_protocol::{Request, RequestContext, Response};
+pub use transport::{Handler, ResponseFuture, Transport};
+
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use nexus_protocol::{
+        ClientInfo, Principal, Request, RequestContext, Response, SessionId, StatusInfo,
+        SystemStatusParams,
+    };
+
+    use super::*;
+
+    #[derive(Default)]
+    struct RecordingHandler {
+        seen: Mutex<Vec<(Principal, String)>>,
+    }
+
+    impl Handler for RecordingHandler {
+        fn handle<'a>(
+            &'a self,
+            context: &'a RequestContext,
+            request: Request,
+        ) -> ResponseFuture<'a> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push((context.principal.clone(), context.client.name.clone()));
+
+            let response = match request {
+                Request::SystemStatus(_) => Response::SystemStatus(StatusInfo {
+                    server_version: "mock-server".to_owned(),
+                    protocol_version: "1.0".to_owned(),
+                    uptime_ms: 1,
+                    roots_online: 0,
+                    roots_total: 0,
+                }),
+            };
+
+            Box::pin(std::future::ready(response))
+        }
+    }
+
+    fn context() -> RequestContext {
+        RequestContext::new(
+            Principal::UserCli,
+            SessionId::new(),
+            ClientInfo::new("ipc-test", "0.0.0"),
+        )
+    }
+
+    #[tokio::test]
+    async fn forwards_context_and_returns_handler_response() {
+        let handler = Arc::new(RecordingHandler::default());
+        let transport = InProcessTransport::new(handler.clone(), context());
+
+        let response = transport
+            .call(Request::SystemStatus(SystemStatusParams {}))
+            .await;
+
+        match response {
+            Response::SystemStatus(info) => assert_eq!(info.server_version, "mock-server"),
+        }
+        let seen = handler.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, Principal::UserCli);
+        assert_eq!(seen[0].1, "ipc-test");
+    }
+
+    #[tokio::test]
+    async fn transport_can_be_reused() {
+        let handler = Arc::new(RecordingHandler::default());
+        let transport = InProcessTransport::new(handler.clone(), context());
+
+        let _ = transport
+            .call(Request::SystemStatus(SystemStatusParams {}))
+            .await;
+        let _ = transport
+            .call(Request::SystemStatus(SystemStatusParams {}))
+            .await;
+
+        assert_eq!(handler.seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn exposes_bound_context() {
+        let handler = Arc::new(RecordingHandler::default());
+        let transport = InProcessTransport::new(handler, context());
+
+        assert_eq!(transport.context().client.name, "ipc-test");
+    }
+
     #[test]
     fn it_compiles() {}
 }

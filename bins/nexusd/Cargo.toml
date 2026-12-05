@@ -8,5 +8,8 @@ license.workspace = true
 nexus-core = { path = "../../crates/nexus-core" }
 nexus-ipc = { path = "../../crates/nexus-ipc" }
 
+[dev-dependencies]
+tokio = { workspace = true }
+
 [lints]
 workspace = true

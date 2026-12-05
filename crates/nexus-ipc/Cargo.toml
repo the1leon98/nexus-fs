@@ -7,5 +7,8 @@ license.workspace = true
 [dependencies]
 nexus-protocol = { path = "../nexus-protocol" }
 
+[dev-dependencies]
+tokio = { workspace = true }
+
 [lints]
 workspace = true
