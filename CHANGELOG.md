@@ -6,7 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0-dev.1] - 2026-12-06
+
+Sprint 1 – project foundation: the desktop app starts with the approved shell and reads `system.status`
+through the in-process transport, protocol types are generated from the Rust contract, the frontend
+tests run against a fixture transport, and `./scripts/check.ps1` is the single quality gate.
+
 ### Added
+- `scripts/check.ps1` runs every quality gate in one command: `cargo fmt`, `cargo clippy`,
+  `cargo test`, frontend lint, typecheck, Vitest and mocked Playwright, the generated protocol types,
+  the crate dependency graph, the generated design tokens and icons, the window background colour and
+  the production build (including the mock bundle check). It stops at the first failing step, prints a
+  summary with the result and duration of every step, and exits with code 1 on failure.
+  `npm run lint` is now an alias for `npm run lint:colors`.
 - Frontend test baseline (D-116): `npm run test:ui` starts Vite with `VITE_NEXUS_MOCK=1` and runs
   Playwright against the fixture-backed transport (`src/lib/nexus.mock.ts`,
   `e2e/fixtures/system-status.json`). The UI suite loads the shell, walks all six areas and checks
