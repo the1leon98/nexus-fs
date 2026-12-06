@@ -44,17 +44,29 @@ Google Chrome: vor dem ersten Lauf einmalig `npm --prefix apps/desktop run test:
 
 ## 3. Ein Befehl für alles
 
-`scripts/check.ps1` (Task S1-11) führt aus:
+`scripts/check.ps1` lädt zuerst `scripts/dev-env.ps1` und führt dann aus:
 ```
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-npm --prefix apps/desktop run lint
+npm --prefix apps/desktop run lint         # Alias für lint:colors
 npm --prefix apps/desktop run typecheck
 npm --prefix apps/desktop run test        # Vitest
 npm --prefix apps/desktop run test:ui     # Playwright gemockt
 node scripts/check-generated-types.mjs    # TS-Typen aktuell?
+scripts/check-deps.ps1                    # Abhängigkeitskanten (ARCHITECTURE.md 3.1)
+npm --prefix apps/desktop run build       # Produktionsbuild inkl. Bundle-Prüfung
 ```
+
+Das Skript bricht beim ersten Fehler ab, gibt am Ende eine Zusammenfassung mit Schritt, Ergebnis
+(OK/FEHLER/übersprungen) und Dauer aus und endet bei einem Fehler mit Exit-Code 1. Vor den
+Compile-Schritten prüft es zusätzlich zwei Dinge: `npm run tokens` erzeugt
+`apps/desktop/src/styles/tokens.css` und `apps/desktop/public/icons/` neu und vergleicht sie mit dem
+Arbeitsbaum (beide bleiben eingecheckt, Abweichung = Fehler), und `backgroundColor` in
+`apps/desktop/src-tauri/tauri.conf.json` muss `color.bg.window` aus `design/tokens.json` entsprechen
+(kein Generator, reiner Abgleich). Fehlt `cargo` im `PATH`, nutzt das Skript die rustup-Installation
+unter `%USERPROFILE%\.cargo\bin`; es installiert nichts.
+
 Ein Task ist erst `review`-fähig, wenn `check.ps1` vollständig grün ist. Der Fixture-Transport ist
 nur bei `VITE_NEXUS_MOCK=1` aktiv und wird per dynamischem Import geladen; `npm --prefix apps/desktop
 run build` prüft mit `scripts/check-mock-bundle.mjs`, dass er nicht im Produktionsbundle landet.

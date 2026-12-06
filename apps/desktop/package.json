@@ -15,6 +15,7 @@
     "test:ui:install": "playwright install chromium",
     "check:bundle": "node scripts/check-mock-bundle.mjs",
     "gen:types": "node scripts/gen-types.mjs",
+    "lint": "npm run lint:colors",
     "lint:colors": "node scripts/check-colors.mjs",
     "preview": "vite preview",
     "tauri": "tauri"

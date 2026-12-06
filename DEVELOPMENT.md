@@ -130,6 +130,12 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   `npm --prefix apps/desktop run build` prüft danach mit `scripts/check-mock-bundle.mjs`, dass weder
   Transport noch Fixtures im Produktionsbundle landen. Die Skript-Ausgaben `test-results/` und
   `playwright-report/` sind nicht eingecheckt.
+- **Ein Befehl für alle Prüfungen:** `./scripts/check.ps1` lädt `dev-env.ps1` und führt die Schritte aus
+  `docs/architecture/TESTING.md` 3, die Abhängigkeitskanten, die Aktualität der generierten
+  Design-Artefakte (Tokens und Icons) sowie den Produktionsbuild aus. Das Skript bricht beim ersten
+  Fehler ab, druckt eine Zusammenfassung mit Dauer je Schritt und endet bei einem Fehler mit
+  Exit-Code 1. Es installiert nichts; fehlt `cargo` im `PATH`, nutzt es die rustup-Installation unter
+  `%USERPROFILE%\.cargo\bin`.
 
 ## 6. Installation prüfen
 
