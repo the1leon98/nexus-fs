@@ -91,7 +91,7 @@ try {
 
     <#
         Regenerates the design-token stylesheet and the icon copies (`npm run tokens`) and compares
-        the result with the working tree. Both outputs stay checked in (S1-11 owner note 1).
+        the result with the working tree. Both outputs stay checked in (S1-11).
     #>
     function Test-GeneratedDesignAssets {
         $paths = @(
@@ -140,7 +140,7 @@ try {
 
     <#
         Compares every window background in tauri.conf.json with `color.bg.window` from
-        design/tokens.json. There is intentionally no generator (S1-11 owner note 2).
+        design/tokens.json. There is intentionally no generator (S1-11).
     #>
     function Test-WindowBackgroundColour {
         $tokensPath = Join-Path $root 'design/tokens.json'
