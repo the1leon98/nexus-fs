@@ -357,7 +357,11 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 - Designsystem: CSS-Variablen aus `design/tokens.json`, in Tailwind gemappt.
   Komponenten verwenden **nur** Token, keine Hex-Werte.
 - UI-Tests laufen mit Playwright gegen den Vite-Dev-Server; `VITE_NEXUS_MOCK=1` schaltet
-  `src/lib/nexus.mock.ts` ein, das `nexus_call` aus `e2e/fixtures/*.json` beantwortet. Die gebaute
+  `src/lib/nexus.mock.ts` ein, das `nexus_call` aus `e2e/fixtures/*.json` beantwortet. Der
+  Fixture-Transport wird per dynamischem Import nur bei gesetztem Schalter geladen, sodass er im
+  Produktionsbundle fehlt; `apps/desktop/scripts/check-mock-bundle.mjs` (Teil von `npm run build`)
+  bricht ab, wenn ein Fixture-Marker in `dist/` auftaucht. Playwright nutzt den mitgelieferten
+  Chromium (`npm run test:ui:install`), nicht das installierte Chrome. Die gebaute
   App lässt sich per WebView2-CDP prüfen (`e2e/app/spike.mjs`, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`).
 - Sprint 1: Die App-Shell liegt in `apps/desktop/src/app/` (`AppShell`, `TitleBar`, `IconRail`,
   `Sidebar`, `Toolbar`, `StatusBar`, `routes.tsx`); statische Demodaten für Seitenleiste und

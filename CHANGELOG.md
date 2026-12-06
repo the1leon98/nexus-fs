@@ -12,7 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `e2e/fixtures/system-status.json`). The UI suite loads the shell, walks all six areas and checks
   the mocked protocol version and the live approval counter. `e2e/app/spike.mjs` connects to the
   built desktop window over WebView2 remote debugging and reads its title. Playwright uses the
-  installed Google Chrome, so no browser bundle is downloaded.
+  Chromium build it ships with (`npm run test:ui:install`), so no Google Chrome is required and
+  renders stay reproducible. The fixture transport is loaded through a dynamic import behind the
+  `VITE_NEXUS_MOCK=1` flag and is therefore absent from production builds;
+  `scripts/check-mock-bundle.mjs` (run by `npm run build`) fails when a fixture marker leaks into
+  `dist/`.
 - Generated TypeScript protocol types (D-110): `tools/schema-export` writes one JSON schema per
   public `nexus-protocol` type to `generated/schema/`, and `npm run gen:types` turns them into
   `apps/desktop/src/generated/protocol.ts` with `json-schema-to-typescript`. `src/lib/nexus.ts` now

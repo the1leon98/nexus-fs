@@ -39,8 +39,10 @@ Optional:
 
 - **nvm-windows**, wenn mehrere Node-Versionen parallel gepflegt werden. `.nvmrc` enthält die
   Projektversion; `nvm use` schaltet sie um.
-- **Google Chrome**, für die Playwright-UI-Tests (`npm run test:ui`). Die Tests verwenden den
-  installierten Chrome (`channel: "chrome"`); es wird kein Browser-Paket von Playwright geladen.
+- **Playwright Chromium**, sobald die UI-Tests laufen sollen. Der Browser wird einmalig mit
+  `npm --prefix apps/desktop run test:ui:install` installiert. Die Tests verwenden ausschließlich
+  diesen mitgelieferten Chromium, damit Screenshots und Testläufe auf jedem Rechner identisch sind;
+  eine Google-Chrome-Installation ist nicht erforderlich.
 
 ## 3. Installation
 
@@ -119,10 +121,15 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   erzeugt daraus `apps/desktop/src/generated/protocol.ts`. Beide Ablagen sind eingecheckt und dürfen
   nicht von Hand geändert werden. `node scripts/check-generated-types.mjs` prüft die Aktualität; liegt
   `cargo` nicht im `PATH`, die Umgebungsvariable `CARGO` auf den vollständigen Pfad zu `cargo.exe` setzen.
-- **Frontend-Tests:** `npm --prefix apps/desktop run test` führt Vitest aus;
-  `npm --prefix apps/desktop run test:ui` startet Vite mit `VITE_NEXUS_MOCK=1` auf Port 1422 und führt
-  die Playwright-Tests gegen den Fixture-Transport (`e2e/fixtures/*.json`) aus. Die Skript-Ausgaben
-  `test-results/` und `playwright-report/` sind nicht eingecheckt.
+- **Frontend-Tests:** `npm --prefix apps/desktop run test` führt Vitest aus. Vor dem ersten
+  `npm --prefix apps/desktop run test:ui` einmalig `npm --prefix apps/desktop run test:ui:install`
+  ausführen; das lädt den Chromium-Build, den Playwright selbst mitbringt (kein Google Chrome nötig).
+  `test:ui` startet Vite mit `VITE_NEXUS_MOCK=1` auf Port 1422 und führt die Playwright-Tests gegen
+  den Fixture-Transport (`e2e/fixtures/*.json`) aus. `VITE_NEXUS_MOCK=1` gilt nur für Entwicklung und
+  Tests: `nexus.ts` lädt den Fixture-Transport per dynamischem Import nur bei gesetztem Schalter, und
+  `npm --prefix apps/desktop run build` prüft danach mit `scripts/check-mock-bundle.mjs`, dass weder
+  Transport noch Fixtures im Produktionsbundle landen. Die Skript-Ausgaben `test-results/` und
+  `playwright-report/` sind nicht eingecheckt.
 
 ## 6. Installation prüfen
 
@@ -161,7 +168,7 @@ Repository-Ordners liegen.
 | `npm ERR! EPERM` oder sehr langsame Installation | Projekt liegt auf Wechseldatenträger, Netzlaufwerk oder in einem synchronisierten Ordner | Lokale Arbeitskopie verwenden |
 | Build füllt das Laufwerk | `CARGO_TARGET_DIR` nicht gesetzt | `. .\scripts\dev-env.ps1` laden und Pfad prüfen |
 | WebView2-Fehler beim App-Start | Runtime fehlt (ältere Windows-Version) | Evergreen Runtime installieren |
-| `npm run test:ui` meldet, dass Chrome nicht startet | Google Chrome fehlt oder liegt nicht am Standardpfad | Chrome installieren (siehe Abschnitt 2) |
+| `npm run test:ui` meldet, dass der Browser fehlt | Playwright Chromium wurde noch nicht installiert | `npm --prefix apps/desktop run test:ui:install` ausführen (Google Chrome ist nicht nötig) |
 | Pfad-zu-lang-Fehler | Windows-Langpfade deaktiviert oder sehr tiefer Projektpfad | Projekt näher am Laufwerkswurzel ablegen bzw. Langpfade aktivieren |
 
 ## 8. Versionen aktualisieren

@@ -52,8 +52,15 @@ npm run tauri build -- --debug
 tests. `npm run test:ui` runs the Playwright tests in `e2e/ui/`: it starts Vite on port 1422 with
 `VITE_NEXUS_MOCK=1`, and `src/lib/nexus.mock.ts` then answers every `nexus_call` envelope from
 `e2e/fixtures/*.json`, so the real React app is exercised in a browser without a Tauri host (D-116).
-The tests use the installed Google Chrome (`channel: "chrome"`); no Playwright browser bundle is
-downloaded. Reports and traces go to `test-results/`, which is not committed.
+Playwright uses its own Chromium build; install it once with `npm run test:ui:install`. No Google
+Chrome installation is required, which keeps runs and screenshots reproducible. Reports and traces
+go to `test-results/`, which is not committed.
+
+The fixture transport is imported dynamically and only behind the `VITE_NEXUS_MOCK=1` build flag, so
+Rollup removes it from a production build. `npm run build` therefore ends with
+`node scripts/check-mock-bundle.mjs`, which fails if a fixture marker (`0.1.0-mock`, the mock error
+message) appears anywhere in `dist/`. `npm run check:bundle` runs the same check against an existing
+build.
 
 The CDP spike helper `e2e/app/spike.mjs` connects to a running desktop window over WebView2 remote
 debugging and prints its title:

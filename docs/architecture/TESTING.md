@@ -38,7 +38,9 @@ version: 0.1-draft
 Gegen den Dev-Server mit gemocktem `nexus_call` laufen UI-Tests schnell und deterministisch.
 Für wenige echte Ende-zu-Ende-Tests wird WebView2 mit
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` gestartet und Playwright
-verbindet sich per `chromium.connectOverCDP` (Machbarkeit in S1-10 prüfen; Alternative `tauri-driver`).
+verbindet sich per `chromium.connectOverCDP` (Machbarkeit in S1-10 geprüft; Alternative `tauri-driver`).
+Die gemockten UI-Tests nutzen den von Playwright mitgelieferten Chromium, nicht das installierte
+Google Chrome: vor dem ersten Lauf einmalig `npm --prefix apps/desktop run test:ui:install`.
 
 ## 3. Ein Befehl für alles
 
@@ -53,7 +55,9 @@ npm --prefix apps/desktop run test        # Vitest
 npm --prefix apps/desktop run test:ui     # Playwright gemockt
 node scripts/check-generated-types.mjs    # TS-Typen aktuell?
 ```
-Ein Task ist erst `review`-fähig, wenn `check.ps1` vollständig grün ist.
+Ein Task ist erst `review`-fähig, wenn `check.ps1` vollständig grün ist. Der Fixture-Transport ist
+nur bei `VITE_NEXUS_MOCK=1` aktiv und wird per dynamischem Import geladen; `npm --prefix apps/desktop
+run build` prüft mit `scripts/check-mock-bundle.mjs`, dass er nicht im Produktionsbundle landet.
 
 ## 4. Sicherheitstestfälle (Pflicht, wachsen mit jedem Sprint)
 

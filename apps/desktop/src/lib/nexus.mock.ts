@@ -8,6 +8,10 @@ import systemStatus from "../../e2e/fixtures/system-status.json";
  * the Vite dev server runs with `VITE_NEXUS_MOCK=1` (see `playwright.config.ts`), `nexus.ts` sends
  * its envelopes here instead. Every method answers from `e2e/fixtures/*.json`, so UI tests see the
  * same response shape the core produces.
+ *
+ * `nexus.ts` loads this module with a dynamic `import()` behind the build-time switch, so Rollup
+ * drops the module and the fixtures from a production build (enforced by
+ * `scripts/check-mock-bundle.mjs`).
  */
 export const isMockTransportEnabled = import.meta.env.VITE_NEXUS_MOCK === "1";
 
