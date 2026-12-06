@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { RpcRequest, Request, Response } from "../generated/protocol";
+import { isMockTransportEnabled, mockNexusCall } from "./nexus.mock";
 
 /**
  * The only supported way for the frontend to reach the NEXUS core.
  *
  * The desktop host exposes one Tauri command, `nexus_call`, which accepts the JSON-RPC
  * envelope from API.md 2. This module wraps the envelope so components describe only the
- * method and its parameters.
+ * method and its parameters. With `VITE_NEXUS_MOCK=1` the envelope goes to the fixture
+ * transport in `nexus.mock.ts` instead, which is how the Playwright UI tests run in a browser.
  *
  * All protocol types come from `src/generated/protocol.ts`, generated from the JSON schemas of
  * `nexus-protocol` (`npm run gen:types`). Never declare protocol types by hand here.
@@ -53,7 +55,9 @@ export async function nexusCall<R extends Request>(
     ...request,
   };
 
-  const response = await invoke<unknown>("nexus_call", { request: envelope });
+  const response = isMockTransportEnabled
+    ? await mockNexusCall(envelope)
+    : await invoke<unknown>("nexus_call", { request: envelope });
 
   if (!isRecord(response)) {
     throw new NexusCallError("INTERNAL", "The desktop host returned a malformed response.");

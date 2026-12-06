@@ -42,9 +42,26 @@ except the two activity icons come from `lucide-react` (stroke width 1.75, 18-20
 ```powershell
 npm run typecheck
 npm run test
+npm run test:ui
 npm run lint:colors
 npm run build
 npm run tauri build -- --debug
+```
+
+`npm run test` runs the Vitest unit and Testing Library suites in `src/` plus the generator script
+tests. `npm run test:ui` runs the Playwright tests in `e2e/ui/`: it starts Vite on port 1422 with
+`VITE_NEXUS_MOCK=1`, and `src/lib/nexus.mock.ts` then answers every `nexus_call` envelope from
+`e2e/fixtures/*.json`, so the real React app is exercised in a browser without a Tauri host (D-116).
+The tests use the installed Google Chrome (`channel: "chrome"`); no Playwright browser bundle is
+downloaded. Reports and traces go to `test-results/`, which is not committed.
+
+The CDP spike helper `e2e/app/spike.mjs` connects to a running desktop window over WebView2 remote
+debugging and prints its title:
+
+```powershell
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+# start the built nexus-desktop.exe, then:
+node e2e/app/spike.mjs
 ```
 
 The Rust host is part of the Cargo workspace, so `cargo test -p nexus-desktop` runs the
