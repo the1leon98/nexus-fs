@@ -39,6 +39,8 @@ Optional:
 
 - **nvm-windows**, wenn mehrere Node-Versionen parallel gepflegt werden. `.nvmrc` enthält die
   Projektversion; `nvm use` schaltet sie um.
+- **Google Chrome**, für die Playwright-UI-Tests (`npm run test:ui`). Die Tests verwenden den
+  installierten Chrome (`channel: "chrome"`); es wird kein Browser-Paket von Playwright geladen.
 
 ## 3. Installation
 
@@ -117,6 +119,10 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   erzeugt daraus `apps/desktop/src/generated/protocol.ts`. Beide Ablagen sind eingecheckt und dürfen
   nicht von Hand geändert werden. `node scripts/check-generated-types.mjs` prüft die Aktualität; liegt
   `cargo` nicht im `PATH`, die Umgebungsvariable `CARGO` auf den vollständigen Pfad zu `cargo.exe` setzen.
+- **Frontend-Tests:** `npm --prefix apps/desktop run test` führt Vitest aus;
+  `npm --prefix apps/desktop run test:ui` startet Vite mit `VITE_NEXUS_MOCK=1` auf Port 1422 und führt
+  die Playwright-Tests gegen den Fixture-Transport (`e2e/fixtures/*.json`) aus. Die Skript-Ausgaben
+  `test-results/` und `playwright-report/` sind nicht eingecheckt.
 
 ## 6. Installation prüfen
 
@@ -155,6 +161,7 @@ Repository-Ordners liegen.
 | `npm ERR! EPERM` oder sehr langsame Installation | Projekt liegt auf Wechseldatenträger, Netzlaufwerk oder in einem synchronisierten Ordner | Lokale Arbeitskopie verwenden |
 | Build füllt das Laufwerk | `CARGO_TARGET_DIR` nicht gesetzt | `. .\scripts\dev-env.ps1` laden und Pfad prüfen |
 | WebView2-Fehler beim App-Start | Runtime fehlt (ältere Windows-Version) | Evergreen Runtime installieren |
+| `npm run test:ui` meldet, dass Chrome nicht startet | Google Chrome fehlt oder liegt nicht am Standardpfad | Chrome installieren (siehe Abschnitt 2) |
 | Pfad-zu-lang-Fehler | Windows-Langpfade deaktiviert oder sehr tiefer Projektpfad | Projekt näher am Laufwerkswurzel ablegen bzw. Langpfade aktivieren |
 
 ## 8. Versionen aktualisieren

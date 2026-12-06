@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Frontend test baseline (D-116): `npm run test:ui` starts Vite with `VITE_NEXUS_MOCK=1` and runs
+  Playwright against the fixture-backed transport (`src/lib/nexus.mock.ts`,
+  `e2e/fixtures/system-status.json`). The UI suite loads the shell, walks all six areas and checks
+  the mocked protocol version and the live approval counter. `e2e/app/spike.mjs` connects to the
+  built desktop window over WebView2 remote debugging and reads its title. Playwright uses the
+  installed Google Chrome, so no browser bundle is downloaded.
 - Generated TypeScript protocol types (D-110): `tools/schema-export` writes one JSON schema per
   public `nexus-protocol` type to `generated/schema/`, and `npm run gen:types` turns them into
   `apps/desktop/src/generated/protocol.ts` with `json-schema-to-typescript`. `src/lib/nexus.ts` now

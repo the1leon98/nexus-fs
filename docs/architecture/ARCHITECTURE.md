@@ -356,6 +356,9 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 - Listen > 200 Einträge immer virtualisiert (TanStack Virtual) – Voraussetzung für 60 FPS.
 - Designsystem: CSS-Variablen aus `design/tokens.json`, in Tailwind gemappt.
   Komponenten verwenden **nur** Token, keine Hex-Werte.
+- UI-Tests laufen mit Playwright gegen den Vite-Dev-Server; `VITE_NEXUS_MOCK=1` schaltet
+  `src/lib/nexus.mock.ts` ein, das `nexus_call` aus `e2e/fixtures/*.json` beantwortet. Die gebaute
+  App lässt sich per WebView2-CDP prüfen (`e2e/app/spike.mjs`, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`).
 - Sprint 1: Die App-Shell liegt in `apps/desktop/src/app/` (`AppShell`, `TitleBar`, `IconRail`,
   `Sidebar`, `Toolbar`, `StatusBar`, `routes.tsx`); statische Demodaten für Seitenleiste und
   Statusleiste stehen in `src/demo/demoData.ts`. Die sechs Bereiche sind lokal geroutet und
