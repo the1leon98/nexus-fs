@@ -117,6 +117,18 @@ Gemeinsame Typen:
 `overlaps_root` (beide mit `root_id` des vorhandenen Roots), `system_folder` oder `nexus_data`. Ein fehlender Ordner ist
 `NOT_FOUND`. Solange es keine Freigaben für Agenten gibt, ist `roots.list` für sie leer.
 
+Lesende Dateimethoden (S2-07):
+- Alle außer `files.list` haben ein Feld `target` vom Typ `PathRef`. `file_id` braucht den Index und ergibt bis dahin
+  `INVALID_ARGUMENT`.
+- `files.list`: Ordner stehen immer zuerst, `folders` und `files` zählen über alle Seiten, `filter.ext` betrifft nur Dateien.
+  Der Cursor merkt sich den letzten Eintrag statt einer Nummer. Änderungen zwischen zwei Seiten führen deshalb nicht dazu,
+  dass unveränderte Einträge doppelt erscheinen oder fehlen.
+- `files.get_metadata` berechnet `content_hash` nur mit `include_hash: true`, weil dafür die ganze Datei gelesen wird.
+- `files.read` liest 1 MiB, auf Wunsch bis 8 MiB (sonst `TOO_LARGE`). Weiterlesen ab `next_offset`; Zeichen werden nie
+  zerschnitten. `hash` gehört genau zum gelieferten Inhalt und ist nur gesetzt, wenn die ganze Datei gelesen wurde.
+- `files.open_external` lehnt Programme, Skripte und Verknüpfungen ab (`details.reason = blocked_type`).
+- Aufrufer ohne Recht erhalten `PERMISSION_DENIED`, auch für Dateien und Roots, die es nicht gibt.
+
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
 | `session.hello` | Handshake | – | S6 (In-Process: implizit) |

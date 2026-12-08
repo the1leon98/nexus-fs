@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   changes; unplugged drives are reported as offline. Overlapping roots, system folders and the data folder of
   NEXUS are rejected, removing a root never touches files, and every change is written to the audit log.
   The user interface does not use these methods yet.
+- Files can be read through the core: `files.list` sorts, filters and pages folders, `files.get_metadata` returns
+  properties and the content hash, `files.read` returns text (UTF-8, UTF-16) or Base64 in parts, and
+  `files.open_external` starts the default program. Links are listed but not followed, and agents have no access
+  as long as there are no grants.
 
 ### Changed
 - The app opens its database in `%LOCALAPPDATA%\NEXUS` when it starts. `NEXUS_DATA_DIR` selects another folder.
