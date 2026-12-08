@@ -1,5 +1,269 @@
 {
   "$defs": {
+    "FileFilter": {
+      "additionalProperties": false,
+      "description": "Restricts a listing.",
+      "properties": {
+        "ext": {
+          "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only entries of this kind."
+        }
+      },
+      "type": "object"
+    },
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileSort": {
+      "description": "Property by which a folder is sorted. Folders always come first.",
+      "oneOf": [
+        {
+          "const": "name",
+          "description": "Name, ignoring case.",
+          "type": "string"
+        },
+        {
+          "const": "modified",
+          "description": "Time of the last change.",
+          "type": "string"
+        },
+        {
+          "const": "size",
+          "description": "Size.",
+          "type": "string"
+        },
+        {
+          "const": "kind",
+          "description": "File name extension.",
+          "type": "string"
+        }
+      ]
+    },
+    "FilesGetMetadataParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.get_metadata`.",
+      "properties": {
+        "include_hash": {
+          "default": false,
+          "description": "Whether to calculate `content_hash`, which reads the whole file.",
+          "type": "boolean"
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The file or folder."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "FilesListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.list`.",
+      "properties": {
+        "cursor": {
+          "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "filter": {
+          "$ref": "#/$defs/FileFilter",
+          "default": {},
+          "description": "Restriction of the listing."
+        },
+        "limit": {
+          "description": "Maximum number of entries, 1 to 1000. Defaults to 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "order": {
+          "$ref": "#/$defs/SortOrder",
+          "default": "asc",
+          "description": "Direction of sorting."
+        },
+        "rel_path": {
+          "default": "",
+          "description": "Folder below the root. Empty for the root itself.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root."
+        },
+        "sort": {
+          "$ref": "#/$defs/FileSort",
+          "default": "name",
+          "description": "Property to sort by."
+        }
+      },
+      "required": [
+        "root_id"
+      ],
+      "type": "object"
+    },
+    "FilesOpenExternalParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.open_external`.",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The file."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "FilesReadParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.read`.",
+      "properties": {
+        "encoding": {
+          "$ref": "#/$defs/ReadEncoding",
+          "default": "auto",
+          "description": "How to return the content."
+        },
+        "max_bytes": {
+          "description": "Maximum number of bytes, 4 bytes to 8 MiB. Defaults to 1 MiB.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": 0,
+          "description": "Position of the first byte.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The file."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "PathRef": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "By its identifier in the index. Not available before the index exists.",
+          "properties": {
+            "file_id": {
+              "$ref": "#/$defs/FileId",
+              "description": "Identifier of the entry."
+            }
+          },
+          "required": [
+            "file_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By its absolute path, which must be inside a storage root.",
+          "properties": {
+            "path": {
+              "description": "Absolute path, for example `D:\\Projects\\a.txt`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By a path relative to a storage root.",
+          "properties": {
+            "rel_path": {
+              "description": "Path below the root. Empty for the root itself.",
+              "type": "string"
+            },
+            "root_id": {
+              "$ref": "#/$defs/RootId",
+              "description": "The storage root."
+            }
+          },
+          "required": [
+            "root_id",
+            "rel_path"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Refers to a file or folder in exactly one of three ways."
+    },
+    "ReadEncoding": {
+      "description": "How `files.read` returns the content.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Text in UTF-8, or in UTF-16 with a byte order mark. Anything else is `BINARY_CONTENT`.",
+          "type": "string"
+        },
+        {
+          "const": "utf8",
+          "description": "Text in UTF-8.",
+          "type": "string"
+        },
+        {
+          "const": "base64",
+          "description": "Any content as Base64.",
+          "type": "string"
+        }
+      ]
+    },
     "RootId": {
       "description": "Identifier of a configured storage root.",
       "type": "string"
@@ -62,6 +326,21 @@
         "display_name"
       ],
       "type": "object"
+    },
+    "SortOrder": {
+      "description": "Direction of sorting.",
+      "oneOf": [
+        {
+          "const": "asc",
+          "description": "Ascending.",
+          "type": "string"
+        },
+        {
+          "const": "desc",
+          "description": "Descending.",
+          "type": "string"
+        }
+      ]
     },
     "SystemStatusParams": {
       "additionalProperties": false,
@@ -171,6 +450,74 @@
         },
         "params": {
           "$ref": "#/$defs/VolumesListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.list`: entries of a folder.",
+      "properties": {
+        "method": {
+          "const": "files.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.get_metadata`: properties of a file or folder.",
+      "properties": {
+        "method": {
+          "const": "files.get_metadata",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesGetMetadataParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.read`: content of a file.",
+      "properties": {
+        "method": {
+          "const": "files.read",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesReadParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.open_external`: open a file with its default program.",
+      "properties": {
+        "method": {
+          "const": "files.open_external",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesOpenExternalParams"
         }
       },
       "required": [

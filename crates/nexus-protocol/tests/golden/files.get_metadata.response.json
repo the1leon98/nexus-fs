@@ -1,0 +1,20 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "root_id": "01900000-0000-7000-8000-000000000001",
+    "path": "D:\\Projects\\docs\\Übersicht.txt",
+    "entry": {
+      "name": "Übersicht.txt",
+      "rel_path": "docs\\Übersicht.txt",
+      "kind": "file",
+      "size": 12,
+      "created_at": 1764832800000,
+      "modified_at": 1764832900000,
+      "hidden": false,
+      "read_only": true
+    },
+    "link_count": 1,
+    "content_hash": "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+  }
+}

@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::methods::files::{
+    FilesGetMetadataParams, FilesListParams, FilesOpenExternalParams, FilesReadParams,
+};
 use crate::methods::roots::{
     RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
@@ -32,4 +35,16 @@ pub enum Request {
     /// `volumes.list`: available volumes.
     #[serde(rename = "volumes.list")]
     VolumesList(VolumesListParams),
+    /// `files.list`: entries of a folder.
+    #[serde(rename = "files.list")]
+    FilesList(FilesListParams),
+    /// `files.get_metadata`: properties of a file or folder.
+    #[serde(rename = "files.get_metadata")]
+    FilesGetMetadata(FilesGetMetadataParams),
+    /// `files.read`: content of a file.
+    #[serde(rename = "files.read")]
+    FilesRead(FilesReadParams),
+    /// `files.open_external`: open a file with its default program.
+    #[serde(rename = "files.open_external")]
+    FilesOpenExternal(FilesOpenExternalParams),
 }

@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Restricts a listing.",
+  "properties": {
+    "ext": {
+      "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileKind"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only entries of this kind."
+    }
+  },
+  "title": "FileFilter",
+  "type": "object"
+}

@@ -22,6 +22,11 @@ pub mod version;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use ids::{FileId, OperationId, RootId, SessionId};
+pub use methods::files::{
+    ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
+    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, PathRef, ReadEncoding, SortOrder,
+};
 pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,

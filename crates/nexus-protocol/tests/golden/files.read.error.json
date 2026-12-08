@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The file is not a text file",
+    "data": {
+      "nexus_code": "BINARY_CONTENT",
+      "retryable": false
+    }
+  }
+}

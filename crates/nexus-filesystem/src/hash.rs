@@ -11,6 +11,12 @@ pub type Blake3Hash = blake3::Hash;
 
 const BUFFER_SIZE: usize = 64 * 1024;
 
+/// Calculates the BLAKE3 hash of content that was already read.
+#[must_use]
+pub fn hash_bytes(bytes: &[u8]) -> Blake3Hash {
+    blake3::hash(bytes)
+}
+
 /// Calculates the BLAKE3 hash of a file without loading it into memory.
 ///
 /// # Errors

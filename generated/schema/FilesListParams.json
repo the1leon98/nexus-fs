@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "FileFilter": {
+      "additionalProperties": false,
+      "description": "Restricts a listing.",
+      "properties": {
+        "ext": {
+          "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only entries of this kind."
+        }
+      },
+      "type": "object"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileSort": {
+      "description": "Property by which a folder is sorted. Folders always come first.",
+      "oneOf": [
+        {
+          "const": "name",
+          "description": "Name, ignoring case.",
+          "type": "string"
+        },
+        {
+          "const": "modified",
+          "description": "Time of the last change.",
+          "type": "string"
+        },
+        {
+          "const": "size",
+          "description": "Size.",
+          "type": "string"
+        },
+        {
+          "const": "kind",
+          "description": "File name extension.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "SortOrder": {
+      "description": "Direction of sorting.",
+      "oneOf": [
+        {
+          "const": "asc",
+          "description": "Ascending.",
+          "type": "string"
+        },
+        {
+          "const": "desc",
+          "description": "Descending.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `files.list`.",
+  "properties": {
+    "cursor": {
+      "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "filter": {
+      "$ref": "#/$defs/FileFilter",
+      "default": {},
+      "description": "Restriction of the listing."
+    },
+    "limit": {
+      "description": "Maximum number of entries, 1 to 1000. Defaults to 200.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "order": {
+      "$ref": "#/$defs/SortOrder",
+      "default": "asc",
+      "description": "Direction of sorting."
+    },
+    "rel_path": {
+      "default": "",
+      "description": "Folder below the root. Empty for the root itself.",
+      "type": "string"
+    },
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "The storage root."
+    },
+    "sort": {
+      "$ref": "#/$defs/FileSort",
+      "default": "name",
+      "description": "Property to sort by."
+    }
+  },
+  "required": [
+    "root_id"
+  ],
+  "title": "FilesListParams",
+  "type": "object"
+}

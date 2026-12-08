@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "files.get_metadata",
+  "params": {
+    "target": {
+      "path": "D:\\Projects\\docs\\Übersicht.txt"
+    },
+    "include_hash": true
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
+    "PathRef": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "By its identifier in the index. Not available before the index exists.",
+          "properties": {
+            "file_id": {
+              "$ref": "#/$defs/FileId",
+              "description": "Identifier of the entry."
+            }
+          },
+          "required": [
+            "file_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By its absolute path, which must be inside a storage root.",
+          "properties": {
+            "path": {
+              "description": "Absolute path, for example `D:\\Projects\\a.txt`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By a path relative to a storage root.",
+          "properties": {
+            "rel_path": {
+              "description": "Path below the root. Empty for the root itself.",
+              "type": "string"
+            },
+            "root_id": {
+              "$ref": "#/$defs/RootId",
+              "description": "The storage root."
+            }
+          },
+          "required": [
+            "root_id",
+            "rel_path"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Refers to a file or folder in exactly one of three ways."
+    },
+    "ReadEncoding": {
+      "description": "How `files.read` returns the content.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Text in UTF-8, or in UTF-16 with a byte order mark. Anything else is `BINARY_CONTENT`.",
+          "type": "string"
+        },
+        {
+          "const": "utf8",
+          "description": "Text in UTF-8.",
+          "type": "string"
+        },
+        {
+          "const": "base64",
+          "description": "Any content as Base64.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `files.read`.",
+  "properties": {
+    "encoding": {
+      "$ref": "#/$defs/ReadEncoding",
+      "default": "auto",
+      "description": "How to return the content."
+    },
+    "max_bytes": {
+      "description": "Maximum number of bytes, 4 bytes to 8 MiB. Defaults to 1 MiB.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "offset": {
+      "default": 0,
+      "description": "Position of the first byte.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "target": {
+      "$ref": "#/$defs/PathRef",
+      "description": "The file."
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "FilesReadParams",
+  "type": "object"
+}

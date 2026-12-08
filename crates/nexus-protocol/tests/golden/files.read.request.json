@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "files.read",
+  "params": {
+    "target": {
+      "root_id": "01900000-0000-7000-8000-000000000001",
+      "rel_path": "docs\\Übersicht.txt"
+    },
+    "offset": 0,
+    "max_bytes": 4096,
+    "encoding": "auto"
+  }
+}

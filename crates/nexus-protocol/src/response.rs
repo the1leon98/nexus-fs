@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+use crate::methods::files::{
+    FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult,
+};
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::system::StatusInfo;
 use crate::methods::volumes::VolumesListResult;
@@ -34,6 +37,18 @@ pub enum Response {
     /// `volumes.list`: available volumes.
     #[serde(rename = "volumes.list")]
     VolumesList(VolumesListResult),
+    /// `files.list`: entries of a folder.
+    #[serde(rename = "files.list")]
+    FilesList(FilesListResult),
+    /// `files.get_metadata`: properties of a file or folder.
+    #[serde(rename = "files.get_metadata")]
+    FilesGetMetadata(FileMetadataDto),
+    /// `files.read`: content of a file.
+    #[serde(rename = "files.read")]
+    FilesRead(FilesReadResult),
+    /// `files.open_external`: open a file with its default program.
+    #[serde(rename = "files.open_external")]
+    FilesOpenExternal(FilesOpenExternalResult),
 }
 
 impl Response {

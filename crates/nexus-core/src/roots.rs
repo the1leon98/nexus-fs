@@ -11,7 +11,7 @@ use nexus_db::repo::roots::{self as root_repo, StorageRoot};
 use nexus_db::repo::volumes::{self as volume_repo, Volume};
 use nexus_filesystem::{
     FsError, FsType as DiskFsType, NormalizedPath, PathKey, RootHandle, VolumeInfo, canonical_dir,
-    volume_for_path,
+    volume_by_id, volume_for_path,
 };
 use nexus_protocol::{
     ErrorCode, FsType, NexusError, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
@@ -23,7 +23,7 @@ use serde_json::json;
 use crate::Core;
 use crate::audit::{self, now_ms};
 use crate::context::RequestContext;
-use crate::error::{Result, blocking, db_error, fs_error};
+use crate::error::{Result, blocking, db_error, fs_error, root_offline};
 
 const MAX_NAME_LENGTH: usize = 100;
 /// `volumes.last_seen_at` does not have to be exact, so listing rarely needs to write.
@@ -252,6 +252,35 @@ pub(crate) async fn list_volumes() -> Result<VolumesListResult> {
         .collect();
     volumes.sort_by(|a, b| a.mount_points.cmp(&b.mount_points));
     Ok(VolumesListResult { volumes })
+}
+
+/// Returns a stored root.
+pub(crate) async fn find(core: &Core, root_id: RootId) -> Result<StorageRoot> {
+    let mut conn = core.db.read().await.map_err(db_error)?;
+    root_repo::get(&mut conn, root_id)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(not_found)
+}
+
+/// Returns all stored roots.
+pub(crate) async fn all(core: &Core) -> Result<Vec<StorageRoot>> {
+    let mut conn = core.db.read().await.map_err(db_error)?;
+    root_repo::list(&mut conn).await.map_err(db_error)
+}
+
+/// Determines where a root is mounted at the moment. Blocks.
+///
+/// # Errors
+/// Returns `ROOT_OFFLINE` if its volume is not available.
+pub(crate) fn current_path(root: &StorageRoot) -> Result<NormalizedPath> {
+    let info = volume_by_id(&root.volume_id).map_err(|error| {
+        tracing::info!(root_id = %root.root_id, %error, "volume is not available");
+        root_offline()
+    })?;
+    preferred_mount_point(&info)
+        .and_then(|mount_point| absolute(mount_point, &root.rel_path))
+        .ok_or_else(root_offline)
 }
 
 /// Reads all roots and determines their current path and availability.

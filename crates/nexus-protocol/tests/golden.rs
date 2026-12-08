@@ -1,10 +1,13 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    ErrorCode, FsType, JsonRpcVersion, NexusError, Request, Response, RootDto, RootId, RootKind,
-    RootStatus, RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams,
-    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
-    RpcResponse, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
+    ContentEncoding, ErrorCode, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
+    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, JsonRpcVersion, NexusError,
+    PathRef, ReadEncoding, Request, Response, RootDto, RootId, RootKind, RootStatus,
+    RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult,
+    RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SortOrder,
+    StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -288,5 +291,163 @@ fn unknown_parameters_are_rejected_for_every_method() {
     ] {
         let result = serde_json::from_value::<Request>(request.clone());
         assert!(result.is_err(), "{request}");
+    }
+}
+
+const EMPTY_HASH: &str = "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+
+fn file() -> FileEntryDto {
+    FileEntryDto {
+        name: "Übersicht.txt".to_owned(),
+        rel_path: r"docs\Übersicht.txt".to_owned(),
+        kind: FileKind::File,
+        size: Some(12),
+        created_at: 1_764_832_800_000,
+        modified_at: 1_764_832_900_000,
+        hidden: false,
+        read_only: true,
+    }
+}
+
+fn file_target() -> PathRef {
+    PathRef::Root {
+        root_id: root_id(ROOT_ID),
+        rel_path: r"docs\Übersicht.txt".to_owned(),
+    }
+}
+
+#[test]
+fn files_list_matches_golden() {
+    let folder = FileEntryDto {
+        name: "img".to_owned(),
+        rel_path: r"docs\img".to_owned(),
+        kind: FileKind::Folder,
+        size: None,
+        hidden: true,
+        read_only: false,
+        ..file()
+    };
+    check_method(
+        Request::FilesList(FilesListParams {
+            root_id: root_id(ROOT_ID),
+            rel_path: "docs".to_owned(),
+            sort: FileSort::Size,
+            order: SortOrder::Desc,
+            filter: FileFilter {
+                kind: None,
+                ext: vec!["txt".to_owned()],
+            },
+            limit: Some(2),
+            cursor: Some("b3BhcXVl".to_owned()),
+        }),
+        Response::FilesList(FilesListResult {
+            items: vec![folder, file()],
+            next_cursor: Some("b3BhcXVl".to_owned()),
+            folders: 1,
+            files: 5,
+            skipped: 0,
+            index_fresh_at: None,
+        }),
+        NexusError::new(
+            ErrorCode::RootOffline,
+            "The drive of the storage root is not available",
+        ),
+        golden!("files.list"),
+    );
+}
+
+#[test]
+fn files_get_metadata_matches_golden() {
+    let path = r"D:\Projects\docs\Übersicht.txt".to_owned();
+    check_method(
+        Request::FilesGetMetadata(FilesGetMetadataParams {
+            target: PathRef::Path { path: path.clone() },
+            include_hash: true,
+        }),
+        Response::FilesGetMetadata(FileMetadataDto {
+            root_id: root_id(ROOT_ID),
+            path,
+            entry: file(),
+            link_count: 1,
+            content_hash: Some(EMPTY_HASH.to_owned()),
+        }),
+        NexusError::new(ErrorCode::NotFound, "not found"),
+        golden!("files.get_metadata"),
+    );
+}
+
+#[test]
+fn files_read_matches_golden() {
+    check_method(
+        Request::FilesRead(FilesReadParams {
+            target: file_target(),
+            offset: 0,
+            max_bytes: Some(4096),
+            encoding: ReadEncoding::Auto,
+        }),
+        Response::FilesRead(FilesReadResult {
+            content: String::new(),
+            encoding: ContentEncoding::Utf8,
+            next_offset: 0,
+            total_size: 0,
+            truncated: false,
+            hash: Some(EMPTY_HASH.to_owned()),
+        }),
+        NexusError::new(ErrorCode::BinaryContent, "The file is not a text file"),
+        golden!("files.read"),
+    );
+}
+
+#[test]
+fn files_open_external_matches_golden() {
+    check_method(
+        Request::FilesOpenExternal(FilesOpenExternalParams {
+            target: file_target(),
+        }),
+        Response::FilesOpenExternal(FilesOpenExternalResult {}),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "files of this type are not opened",
+        )
+        .with_details(json!({ "reason": "blocked_type" })),
+        golden!("files.open_external"),
+    );
+}
+
+#[test]
+fn files_list_has_defaults() {
+    let request = json!({ "method": "files.list", "params": { "root_id": ROOT_ID } });
+    let Request::FilesList(params) = serde_json::from_value(request).expect("parse request") else {
+        panic!("wrong method");
+    };
+    assert_eq!((params.rel_path.as_str(), params.limit), ("", None));
+    assert_eq!(
+        (params.sort, params.order),
+        (FileSort::Name, SortOrder::Asc)
+    );
+    assert_eq!(params.filter, FileFilter::default());
+}
+
+#[test]
+fn path_ref_accepts_exactly_one_variant() {
+    for valid in [
+        json!({ "file_id": ROOT_ID }),
+        json!({ "path": "D:\\a" }),
+        json!({ "root_id": ROOT_ID, "rel_path": "" }),
+    ] {
+        let parsed: PathRef = serde_json::from_value(valid.clone()).expect("valid reference");
+        assert_eq!(serde_json::to_value(parsed).expect("serialize"), valid);
+    }
+    for invalid in [
+        json!({}),
+        json!({ "root_id": ROOT_ID }),
+        json!({ "rel_path": "a" }),
+        json!({ "path": "D:\\a", "file_id": ROOT_ID }),
+        json!({ "path": "D:\\a", "root_id": ROOT_ID, "rel_path": "a" }),
+        json!({ "path": "D:\\a", "x": 1 }),
+        json!("D:\\a"),
+    ] {
+        let result = serde_json::from_value::<PathRef>(invalid.clone());
+        assert!(result.is_err(), "{invalid}");
     }
 }

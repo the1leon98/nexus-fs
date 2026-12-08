@@ -101,6 +101,15 @@ pub fn list_volumes() -> io::Result<Vec<VolumeInfo>> {
     Ok(volumes)
 }
 
+/// Returns the volume with the given GUID path, as found in [`VolumeInfo::volume_id`].
+///
+/// # Errors
+/// Fails if the volume is not available.
+pub fn volume_by_id(volume_id: &str) -> io::Result<VolumeInfo> {
+    let _quiet = QuietErrors::new();
+    query(volume_id.to_owned())
+}
+
 /// Returns the volume that holds `path`. The path itself does not have to exist.
 ///
 /// Windows follows links here: for `C:\Link\x`, where `C:\Link` is a junction to `D:\`, the result

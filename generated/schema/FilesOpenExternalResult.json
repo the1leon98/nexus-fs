@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `files.open_external`. It has no content.",
+  "title": "FilesOpenExternalResult",
+  "type": "object"
+}

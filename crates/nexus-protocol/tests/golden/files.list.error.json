@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The drive of the storage root is not available",
+    "data": {
+      "nexus_code": "ROOT_OFFLINE",
+      "retryable": true
+    }
+  }
+}

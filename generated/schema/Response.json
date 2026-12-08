@@ -1,5 +1,241 @@
 {
   "$defs": {
+    "ContentEncoding": {
+      "description": "Encoding that was found by `files.read`.",
+      "oneOf": [
+        {
+          "const": "utf8",
+          "description": "The file contains UTF-8, and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "utf16le",
+          "description": "The file contains UTF-16 (little endian), and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "utf16be",
+          "description": "The file contains UTF-16 (big endian), and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "base64",
+          "description": "`content` is Base64.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileEntryDto": {
+      "description": "An entry of a folder.",
+      "properties": {
+        "created_at": {
+          "description": "Creation time in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hidden": {
+          "description": "Whether the entry is marked as hidden.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "modified_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "read_only": {
+          "description": "Whether the entry is marked as read-only.",
+          "type": "boolean"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes, or `null` for everything but files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "rel_path",
+        "kind",
+        "created_at",
+        "modified_at",
+        "hidden",
+        "read_only"
+      ],
+      "type": "object"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileMetadataDto": {
+      "description": "Result of `files.get_metadata`.",
+      "properties": {
+        "content_hash": {
+          "description": "Hash of the content as `blake3:<hex>`, or `null` if it was not requested or for folders.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry": {
+          "$ref": "#/$defs/FileEntryDto",
+          "description": "The same properties as in a listing."
+        },
+        "link_count": {
+          "description": "Number of names (hard links) of the file.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "Absolute path.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the object."
+        }
+      },
+      "required": [
+        "root_id",
+        "path",
+        "entry",
+        "link_count"
+      ],
+      "type": "object"
+    },
+    "FilesListResult": {
+      "description": "Result of `files.list`.",
+      "properties": {
+        "files": {
+          "description": "Number of files and links on all pages.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "description": "Number of folders on all pages.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index_fresh_at": {
+          "description": "Age of the data if it comes from the index, or `null` if it was read from disk.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "items": {
+          "description": "Entries of this page.",
+          "items": {
+            "$ref": "#/$defs/FileEntryDto"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Cursor for the next page, or `null` on the last page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skipped": {
+          "description": "Number of entries that are missing because their names are not valid Unicode.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "folders",
+        "files",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "FilesOpenExternalResult": {
+      "description": "Result of `files.open_external`. It has no content.",
+      "type": "object"
+    },
+    "FilesReadResult": {
+      "description": "Result of `files.read`.",
+      "properties": {
+        "content": {
+          "description": "Text without byte order mark, or Base64.",
+          "type": "string"
+        },
+        "encoding": {
+          "$ref": "#/$defs/ContentEncoding",
+          "description": "Encoding of the file or of `content`."
+        },
+        "hash": {
+          "description": "Hash of exactly this content as `blake3:<hex>`, or `null` if only a part was read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_offset": {
+          "description": "Offset for reading on. Characters are never split between two parts.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_size": {
+          "description": "Size of the whole file in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Whether the file continues at `next_offset`.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "content",
+        "encoding",
+        "next_offset",
+        "total_size",
+        "truncated"
+      ],
+      "type": "object"
+    },
     "FsType": {
       "description": "File system of a volume.",
       "oneOf": [
@@ -377,6 +613,74 @@
         },
         "result": {
           "$ref": "#/$defs/VolumesListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.list`: entries of a folder.",
+      "properties": {
+        "method": {
+          "const": "files.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/FilesListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.get_metadata`: properties of a file or folder.",
+      "properties": {
+        "method": {
+          "const": "files.get_metadata",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/FileMetadataDto"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.read`: content of a file.",
+      "properties": {
+        "method": {
+          "const": "files.read",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/FilesReadResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.open_external`: open a file with its default program.",
+      "properties": {
+        "method": {
+          "const": "files.open_external",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/FilesOpenExternalResult"
         }
       },
       "required": [

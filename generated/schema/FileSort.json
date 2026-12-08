@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Property by which a folder is sorted. Folders always come first.",
+  "oneOf": [
+    {
+      "const": "name",
+      "description": "Name, ignoring case.",
+      "type": "string"
+    },
+    {
+      "const": "modified",
+      "description": "Time of the last change.",
+      "type": "string"
+    },
+    {
+      "const": "size",
+      "description": "Size.",
+      "type": "string"
+    },
+    {
+      "const": "kind",
+      "description": "File name extension.",
+      "type": "string"
+    }
+  ],
+  "title": "FileSort"
+}

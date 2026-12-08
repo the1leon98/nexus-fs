@@ -10,10 +10,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod audit;
+mod base64;
 pub mod config;
 pub mod context;
 mod dispatcher;
 mod error;
+mod files;
+mod permissions;
 mod roots;
 
 pub use config::CoreConfig;

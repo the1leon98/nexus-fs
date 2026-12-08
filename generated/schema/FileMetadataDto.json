@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "FileEntryDto": {
+      "description": "An entry of a folder.",
+      "properties": {
+        "created_at": {
+          "description": "Creation time in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hidden": {
+          "description": "Whether the entry is marked as hidden.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "modified_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "read_only": {
+          "description": "Whether the entry is marked as read-only.",
+          "type": "boolean"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes, or `null` for everything but files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "rel_path",
+        "kind",
+        "created_at",
+        "modified_at",
+        "hidden",
+        "read_only"
+      ],
+      "type": "object"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `files.get_metadata`.",
+  "properties": {
+    "content_hash": {
+      "description": "Hash of the content as `blake3:<hex>`, or `null` if it was not requested or for folders.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "entry": {
+      "$ref": "#/$defs/FileEntryDto",
+      "description": "The same properties as in a listing."
+    },
+    "link_count": {
+      "description": "Number of names (hard links) of the file.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "path": {
+      "description": "Absolute path.",
+      "type": "string"
+    },
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "The storage root that contains the object."
+    }
+  },
+  "required": [
+    "root_id",
+    "path",
+    "entry",
+    "link_count"
+  ],
+  "title": "FileMetadataDto",
+  "type": "object"
+}

@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "ContentEncoding": {
+      "description": "Encoding that was found by `files.read`.",
+      "oneOf": [
+        {
+          "const": "utf8",
+          "description": "The file contains UTF-8, and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "utf16le",
+          "description": "The file contains UTF-16 (little endian), and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "utf16be",
+          "description": "The file contains UTF-16 (big endian), and `content` is text.",
+          "type": "string"
+        },
+        {
+          "const": "base64",
+          "description": "`content` is Base64.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `files.read`.",
+  "properties": {
+    "content": {
+      "description": "Text without byte order mark, or Base64.",
+      "type": "string"
+    },
+    "encoding": {
+      "$ref": "#/$defs/ContentEncoding",
+      "description": "Encoding of the file or of `content`."
+    },
+    "hash": {
+      "description": "Hash of exactly this content as `blake3:<hex>`, or `null` if only a part was read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "next_offset": {
+      "description": "Offset for reading on. Characters are never split between two parts.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "total_size": {
+      "description": "Size of the whole file in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "truncated": {
+      "description": "Whether the file continues at `next_offset`.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "content",
+    "encoding",
+    "next_offset",
+    "total_size",
+    "truncated"
+  ],
+  "title": "FilesReadResult",
+  "type": "object"
+}

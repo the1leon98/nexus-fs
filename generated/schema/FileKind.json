@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an entry is.",
+  "oneOf": [
+    {
+      "const": "folder",
+      "description": "A folder.",
+      "type": "string"
+    },
+    {
+      "const": "file",
+      "description": "A file.",
+      "type": "string"
+    },
+    {
+      "const": "link",
+      "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+      "type": "string"
+    }
+  ],
+  "title": "FileKind"
+}

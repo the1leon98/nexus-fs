@@ -7,7 +7,7 @@ use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
 use crate::context::RequestContext;
 use crate::error::Result;
-use crate::{Core, roots};
+use crate::{Core, files, roots};
 
 /// Routes one request to its implementation.
 pub(crate) async fn dispatch(
@@ -36,6 +36,23 @@ pub(crate) async fn dispatch(
         Request::VolumesList(_) => {
             require_user(context)?;
             roots::list_volumes().await.map(Response::VolumesList)
+        }
+        Request::FilesList(params) => {
+            let result = files::list(core, context, params).await?;
+            Ok(Response::FilesList(result))
+        }
+        Request::FilesGetMetadata(params) => {
+            let metadata = files::get_metadata(core, context, params).await?;
+            Ok(Response::FilesGetMetadata(metadata))
+        }
+        Request::FilesRead(params) => {
+            let result = files::read(core, context, params).await?;
+            Ok(Response::FilesRead(result))
+        }
+        Request::FilesOpenExternal(params) => {
+            require_user(context)?;
+            let result = files::open_external(core, context, params).await?;
+            Ok(Response::FilesOpenExternal(result))
         }
     }
 }

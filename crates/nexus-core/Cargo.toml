@@ -10,6 +10,7 @@ nexus-db = { path = "../nexus-db" }
 nexus-index = { path = "../nexus-index" }
 nexus-ai = { path = "../nexus-ai" }
 nexus-protocol = { path = "../nexus-protocol" }
+serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

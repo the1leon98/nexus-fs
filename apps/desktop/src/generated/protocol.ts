@@ -3,6 +3,11 @@
  * Generator: apps/desktop/scripts/gen-types.mjs (npm run gen:types). */
 
 /**
+ * Encoding that was found by `files.read`.
+ */
+export type ContentEncoding = "utf8" | "utf16le" | "utf16be" | "base64";
+
+/**
  * A stable NEXUS error code.
  *
  * The wire representation is `SCREAMING_SNAKE_CASE` and matches the table in API.md 4.
@@ -35,9 +40,302 @@ export type ErrorCode =
   | "INTERNAL";
 
 /**
+ * An entry of a folder.
+ */
+export interface FileEntryDto {
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Whether the entry is marked as hidden.
+   */
+  hidden: boolean;
+  /**
+   * What the entry is.
+   */
+  kind: "folder" | "file" | "link";
+  /**
+   * Time of the last change in Unix milliseconds.
+   */
+  modified_at: number;
+  /**
+   * Name exactly as stored on disk.
+   */
+  name: string;
+  /**
+   * Whether the entry is marked as read-only.
+   */
+  read_only: boolean;
+  /**
+   * Path below the storage root.
+   */
+  rel_path: string;
+  /**
+   * Size in bytes, or `null` for everything but files.
+   */
+  size?: number | null;
+}
+
+/**
+ * Restricts a listing.
+ */
+export interface FileFilter {
+  /**
+   * Only files with one of these extensions, ignoring case. Folders are not affected.
+   */
+  ext?: string[];
+  /**
+   * Only entries of this kind.
+   */
+  kind?: FileKind | null;
+}
+
+/**
  * Identifier of a file or folder entry.
  */
 export type FileId = string;
+
+/**
+ * What an entry is.
+ */
+export type FileKind = "folder" | "file" | "link";
+
+/**
+ * Result of `files.get_metadata`.
+ */
+export interface FileMetadataDto {
+  /**
+   * Hash of the content as `blake3:<hex>`, or `null` if it was not requested or for folders.
+   */
+  content_hash?: string | null;
+  entry: FileEntryDto;
+  /**
+   * Number of names (hard links) of the file.
+   */
+  link_count: number;
+  /**
+   * Absolute path.
+   */
+  path: string;
+  /**
+   * The storage root that contains the object.
+   */
+  root_id: string;
+}
+
+/**
+ * Property by which a folder is sorted. Folders always come first.
+ */
+export type FileSort = "name" | "modified" | "size" | "kind";
+
+/**
+ * Parameters for `files.get_metadata`.
+ */
+export interface FilesGetMetadataParams {
+  /**
+   * Whether to calculate `content_hash`, which reads the whole file.
+   */
+  include_hash?: boolean;
+  /**
+   * The file or folder.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Parameters for `files.list`.
+ */
+export interface FilesListParams {
+  /**
+   * `next_cursor` of the previous page. The other parameters must stay the same.
+   */
+  cursor?: string | null;
+  filter?: FileFilter;
+  /**
+   * Maximum number of entries, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * Direction of sorting.
+   */
+  order?: "asc" | "desc";
+  /**
+   * Folder below the root. Empty for the root itself.
+   */
+  rel_path?: string;
+  /**
+   * The storage root.
+   */
+  root_id: string;
+  /**
+   * Property to sort by.
+   */
+  sort?: "name" | "modified" | "size" | "kind";
+}
+
+/**
+ * Result of `files.list`.
+ */
+export interface FilesListResult {
+  /**
+   * Number of files and links on all pages.
+   */
+  files: number;
+  /**
+   * Number of folders on all pages.
+   */
+  folders: number;
+  /**
+   * Age of the data if it comes from the index, or `null` if it was read from disk.
+   */
+  index_fresh_at?: number | null;
+  /**
+   * Entries of this page.
+   */
+  items: FileEntryDto[];
+  /**
+   * Cursor for the next page, or `null` on the last page.
+   */
+  next_cursor?: string | null;
+  /**
+   * Number of entries that are missing because their names are not valid Unicode.
+   */
+  skipped: number;
+}
+
+/**
+ * Parameters for `files.open_external`.
+ */
+export interface FilesOpenExternalParams {
+  /**
+   * The file.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `files.open_external`. It has no content.
+ */
+export interface FilesOpenExternalResult {}
+
+/**
+ * Parameters for `files.read`.
+ */
+export interface FilesReadParams {
+  /**
+   * How to return the content.
+   */
+  encoding?: "auto" | "utf8" | "base64";
+  /**
+   * Maximum number of bytes, 4 bytes to 8 MiB. Defaults to 1 MiB.
+   */
+  max_bytes?: number | null;
+  /**
+   * Position of the first byte.
+   */
+  offset?: number;
+  /**
+   * The file.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `files.read`.
+ */
+export interface FilesReadResult {
+  /**
+   * Text without byte order mark, or Base64.
+   */
+  content: string;
+  /**
+   * Encoding of the file or of `content`.
+   */
+  encoding: "utf8" | "utf16le" | "utf16be" | "base64";
+  /**
+   * Hash of exactly this content as `blake3:<hex>`, or `null` if only a part was read.
+   */
+  hash?: string | null;
+  /**
+   * Offset for reading on. Characters are never split between two parts.
+   */
+  next_offset: number;
+  /**
+   * Size of the whole file in bytes.
+   */
+  total_size: number;
+  /**
+   * Whether the file continues at `next_offset`.
+   */
+  truncated: boolean;
+}
 
 /**
  * File system of a volume.
@@ -152,6 +450,38 @@ export interface NexusErrorData {
 export type OperationId = string;
 
 /**
+ * Refers to a file or folder in exactly one of three ways.
+ */
+export type PathRef =
+  | {
+      /**
+       * Identifier of the entry.
+       */
+      file_id: string;
+    }
+  | {
+      /**
+       * Absolute path, for example `D:\Projects\a.txt`.
+       */
+      path: string;
+    }
+  | {
+      /**
+       * Path below the root. Empty for the root itself.
+       */
+      rel_path: string;
+      /**
+       * The storage root.
+       */
+      root_id: string;
+    };
+
+/**
+ * How `files.read` returns the content.
+ */
+export type ReadEncoding = "auto" | "utf8" | "base64";
+
+/**
  * A protocol request, tagged by its method name.
  *
  * Serialized form: `{"method": "system.status", "params": {}}`.
@@ -180,6 +510,22 @@ export type Request =
   | {
       method: "volumes.list";
       params: VolumesListParams;
+    }
+  | {
+      method: "files.list";
+      params: FilesListParams;
+    }
+  | {
+      method: "files.get_metadata";
+      params: FilesGetMetadataParams;
+    }
+  | {
+      method: "files.read";
+      params: FilesReadParams;
+    }
+  | {
+      method: "files.open_external";
+      params: FilesOpenExternalParams;
     };
 
 /**
@@ -212,6 +558,22 @@ export type Response =
   | {
       method: "volumes.list";
       result: VolumesListResult;
+    }
+  | {
+      method: "files.list";
+      result: FilesListResult;
+    }
+  | {
+      method: "files.get_metadata";
+      result: FileMetadataDto;
+    }
+  | {
+      method: "files.read";
+      result: FilesReadResult;
+    }
+  | {
+      method: "files.open_external";
+      result: FilesOpenExternalResult;
     };
 
 /**
@@ -418,6 +780,22 @@ export type RpcRequest = {
       method: "volumes.list";
       params: VolumesListParams;
     }
+  | {
+      method: "files.list";
+      params: FilesListParams;
+    }
+  | {
+      method: "files.get_metadata";
+      params: FilesGetMetadataParams;
+    }
+  | {
+      method: "files.read";
+      params: FilesReadParams;
+    }
+  | {
+      method: "files.open_external";
+      params: FilesOpenExternalParams;
+    }
 );
 
 /**
@@ -443,6 +821,11 @@ export interface RpcResponse {
  * Identifier of a client session.
  */
 export type SessionId = string;
+
+/**
+ * Direction of sorting.
+ */
+export type SortOrder = "asc" | "desc";
 
 /**
  * Result of `system.status`: version, uptime, and root availability.

@@ -6,6 +6,11 @@ use schemars::{Schema, schema_for};
 
 use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::ids::{FileId, OperationId, RootId, SessionId};
+use crate::methods::files::{
+    ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
+    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, PathRef, ReadEncoding, SortOrder,
+};
 use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
@@ -45,6 +50,31 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("VolumeDto", schema_for!(VolumeDto)),
         ("VolumesListParams", schema_for!(VolumesListParams)),
         ("VolumesListResult", schema_for!(VolumesListResult)),
+        ("ContentEncoding", schema_for!(ContentEncoding)),
+        ("FileEntryDto", schema_for!(FileEntryDto)),
+        ("FileFilter", schema_for!(FileFilter)),
+        ("FileKind", schema_for!(FileKind)),
+        ("FileMetadataDto", schema_for!(FileMetadataDto)),
+        ("FileSort", schema_for!(FileSort)),
+        (
+            "FilesGetMetadataParams",
+            schema_for!(FilesGetMetadataParams),
+        ),
+        ("FilesListParams", schema_for!(FilesListParams)),
+        ("FilesListResult", schema_for!(FilesListResult)),
+        (
+            "FilesOpenExternalParams",
+            schema_for!(FilesOpenExternalParams),
+        ),
+        (
+            "FilesOpenExternalResult",
+            schema_for!(FilesOpenExternalResult),
+        ),
+        ("FilesReadParams", schema_for!(FilesReadParams)),
+        ("FilesReadResult", schema_for!(FilesReadResult)),
+        ("PathRef", schema_for!(PathRef)),
+        ("ReadEncoding", schema_for!(ReadEncoding)),
+        ("SortOrder", schema_for!(SortOrder)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

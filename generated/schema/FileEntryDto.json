@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An entry of a folder.",
+  "properties": {
+    "created_at": {
+      "description": "Creation time in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "hidden": {
+      "description": "Whether the entry is marked as hidden.",
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/FileKind",
+      "description": "What the entry is."
+    },
+    "modified_at": {
+      "description": "Time of the last change in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "name": {
+      "description": "Name exactly as stored on disk.",
+      "type": "string"
+    },
+    "read_only": {
+      "description": "Whether the entry is marked as read-only.",
+      "type": "boolean"
+    },
+    "rel_path": {
+      "description": "Path below the storage root.",
+      "type": "string"
+    },
+    "size": {
+      "description": "Size in bytes, or `null` for everything but files.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "rel_path",
+    "kind",
+    "created_at",
+    "modified_at",
+    "hidden",
+    "read_only"
+  ],
+  "title": "FileEntryDto",
+  "type": "object"
+}

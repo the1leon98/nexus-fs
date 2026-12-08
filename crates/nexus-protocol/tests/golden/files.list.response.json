@@ -1,0 +1,33 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "items": [
+      {
+        "name": "img",
+        "rel_path": "docs\\img",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1764832800000,
+        "modified_at": 1764832900000,
+        "hidden": true,
+        "read_only": false
+      },
+      {
+        "name": "Übersicht.txt",
+        "rel_path": "docs\\Übersicht.txt",
+        "kind": "file",
+        "size": 12,
+        "created_at": 1764832800000,
+        "modified_at": 1764832900000,
+        "hidden": false,
+        "read_only": true
+      }
+    ],
+    "next_cursor": "b3BhcXVl",
+    "folders": 1,
+    "files": 5,
+    "skipped": 0,
+    "index_fresh_at": null
+  }
+}

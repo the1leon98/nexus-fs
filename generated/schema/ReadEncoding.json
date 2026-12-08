@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How `files.read` returns the content.",
+  "oneOf": [
+    {
+      "const": "auto",
+      "description": "Text in UTF-8, or in UTF-16 with a byte order mark. Anything else is `BINARY_CONTENT`.",
+      "type": "string"
+    },
+    {
+      "const": "utf8",
+      "description": "Text in UTF-8.",
+      "type": "string"
+    },
+    {
+      "const": "base64",
+      "description": "Any content as Base64.",
+      "type": "string"
+    }
+  ],
+  "title": "ReadEncoding"
+}
