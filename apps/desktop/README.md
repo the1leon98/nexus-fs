@@ -43,6 +43,7 @@ except the two activity icons come from `lucide-react` (stroke width 1.75, 18-20
 npm run typecheck
 npm run test
 npm run test:ui
+npm run screenshots
 npm run lint
 npm run build
 npm run tauri build -- --debug
@@ -55,6 +56,11 @@ tests. `npm run test:ui` runs the Playwright tests in `e2e/ui/`: it starts Vite 
 Playwright uses its own Chromium build; install it once with `npm run test:ui:install`. No Google
 Chrome installation is required, which keeps runs and screenshots reproducible. Reports and traces
 go to `test-results/`, which is not committed.
+
+`npm run screenshots` starts the same fixture-backed app with its own Playwright configuration on
+port 1423 and writes the checked-in images to `../../docs/screenshots/` (1440×900 at device scale
+factor 2, fonts and icons awaited, at most 500 KB per file). `npm run test:ui` ignores that spec, so
+normal test runs never rewrite the images.
 
 The fixture transport is imported dynamically and only behind the `VITE_NEXUS_MOCK=1` build flag, so
 Rollup removes it from a production build. `npm run build` therefore ends with
