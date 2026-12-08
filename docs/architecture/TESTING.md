@@ -49,7 +49,7 @@ Google Chrome: vor dem ersten Lauf einmalig `npm --prefix apps/desktop run test:
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-npm --prefix apps/desktop run lint         # Alias für lint:colors
+npm --prefix apps/desktop run lint         # ESLint + lint:colors
 npm --prefix apps/desktop run typecheck
 npm --prefix apps/desktop run test        # Vitest
 npm --prefix apps/desktop run test:ui     # Playwright gemockt

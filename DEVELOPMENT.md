@@ -130,6 +130,10 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   `npm --prefix apps/desktop run build` prüft danach mit `scripts/check-mock-bundle.mjs`, dass weder
   Transport noch Fixtures im Produktionsbundle landen. Die Skript-Ausgaben `test-results/` und
   `playwright-report/` sind nicht eingecheckt.
+- **Frontend-Lint:** `npm --prefix apps/desktop run lint` führt ESLint (`apps/desktop/eslint.config.js`,
+  Regelsatz `typescript-eslint` recommended, ohne Typprüfung) und danach die Farbprüfung
+  (`npm run lint:colors`) aus; beide Schritte laufen nacheinander, der erste Fehler bricht ab.
+  Die Typprüfung bleibt separat (`npm run typecheck`).
 - **Ein Befehl für alle Prüfungen:** `./scripts/check.ps1` lädt `dev-env.ps1` und führt die Schritte aus
   `docs/architecture/TESTING.md` 3, die Abhängigkeitskanten, die Aktualität der generierten
   Design-Artefakte (Tokens und Icons) sowie den Produktionsbuild aus. Das Skript bricht beim ersten

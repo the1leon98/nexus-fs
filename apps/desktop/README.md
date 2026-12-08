@@ -43,7 +43,7 @@ except the two activity icons come from `lucide-react` (stroke width 1.75, 18-20
 npm run typecheck
 npm run test
 npm run test:ui
-npm run lint:colors
+npm run lint
 npm run build
 npm run tauri build -- --debug
 ```
@@ -83,8 +83,9 @@ copies the file-type and app icons from `design/icons/` into `public/icons/`. Th
 enough to restyle the app.
 
 Components use the generated Tailwind classes (for example `bg-surface-card`, `text-text-muted`,
-`rounded-xl`, `h-titlebar`) and never literal colours. `npm run lint:colors` fails on hex, `rgb()`
-or `hsl()` values in `src/`. Inter is bundled locally from `public/fonts/` with its OFL licence;
+`rounded-xl`, `h-titlebar`) and never literal colours. `npm run lint` runs ESLint
+(`eslint.config.js`, `typescript-eslint` recommended rules) and then `npm run lint:colors`, which
+fails on hex, `rgb()` or `hsl()` values in `src/`. Inter is bundled locally from `public/fonts/` with its OFL licence;
 no external font or CDN request is made.
 
 ## Security boundaries

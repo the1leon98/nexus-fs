@@ -18,7 +18,8 @@ tests run against a fixture transport, and `./scripts/check.ps1` is the single q
   the crate dependency graph, the generated design tokens and icons, the window background colour and
   the production build (including the mock bundle check). It stops at the first failing step, prints a
   summary with the result and duration of every step, and exits with code 1 on failure.
-  `npm run lint` is now an alias for `npm run lint:colors`.
+  `npm run lint` runs both ESLint (`npm run lint:eslint`, `eslint.config.js` with the
+  `typescript-eslint` recommended rules) and the colour check (`npm run lint:colors`).
 - Frontend test baseline (D-116): `npm run test:ui` starts Vite with `VITE_NEXUS_MOCK=1` and runs
   Playwright against the fixture-backed transport (`src/lib/nexus.mock.ts`,
   `e2e/fixtures/system-status.json`). The UI suite loads the shell, walks all six areas and checks

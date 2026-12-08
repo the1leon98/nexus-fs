@@ -202,7 +202,7 @@ try {
             Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'check-deps.ps1') }
         }
         [pscustomobject]@{
-            Name   = 'frontend lint (colours)'
+            Name   = 'frontend lint'
             Action = { Invoke-Native -FilePath $npmCommand -Arguments @('--prefix', 'apps/desktop', 'run', 'lint') }
         }
         [pscustomobject]@{
