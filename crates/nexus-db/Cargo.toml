@@ -6,6 +6,15 @@ license.workspace = true
 
 [dependencies]
 nexus-protocol = { path = "../nexus-protocol" }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }
 
 [lints]
 workspace = true

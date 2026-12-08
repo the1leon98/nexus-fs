@@ -1,0 +1,44 @@
+//! Error type of the persistence layer.
+
+use std::path::PathBuf;
+
+/// Result alias used throughout this crate.
+pub type Result<T, E = DbError> = std::result::Result<T, E>;
+
+/// Everything that can go wrong in the persistence layer.
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    /// The database was written by a newer NEXUS version. It is left untouched.
+    #[error("database schema version {found} is newer than the supported version {supported}")]
+    SchemaTooNew {
+        /// Highest version recorded in the database.
+        found: i64,
+        /// Highest version known to this build.
+        supported: i64,
+    },
+
+    /// `PRAGMA quick_check` reported damage.
+    #[error("database integrity check failed: {0}")]
+    Corrupt(String),
+
+    /// A directory for the database or a backup could not be created.
+    #[error("cannot create directory {}", path.display())]
+    CreateDir {
+        /// The directory that was requested.
+        path: PathBuf,
+        /// The underlying operating system error.
+        source: std::io::Error,
+    },
+
+    /// SQLite expects UTF-8 file names.
+    #[error("path is not valid UTF-8: {}", .0.display())]
+    NonUtf8Path(PathBuf),
+
+    /// A migration failed and was rolled back.
+    #[error("database migration failed")]
+    Migration(#[from] sqlx::migrate::MigrateError),
+
+    /// Any other database error, including violated constraints.
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+}

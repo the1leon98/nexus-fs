@@ -35,6 +35,9 @@ thiserror = "2"
 uuid = { version = "1", features = ["v7", "serde"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 tracing = "0.1"
+# Runtime queries only (D-115). "macros" is needed for `migrate!` and the row derives.
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"] }
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
