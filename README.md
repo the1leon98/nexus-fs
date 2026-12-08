@@ -49,7 +49,7 @@ More views: [`docs/screenshots/`](docs/screenshots/).
 
 ![NEXUS FS – Explorer with demo data](docs/screenshots/s01-shell.png)
 
-*Explorer – folder cards, sortable file list and the live status bar, on demo data.*
+*Explorer – folder cards, sortable file list, details panel and the live status bar, on demo data.*
 
 ![NEXUS FS – Activity with agent proposals](docs/screenshots/s01-activity.png)
 

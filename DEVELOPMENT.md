@@ -131,10 +131,11 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   Transport noch Fixtures im Produktionsbundle landen. Die Skript-Ausgaben `test-results/` und
   `playwright-report/` sind nicht eingecheckt.
 - **Screenshots:** `npm --prefix apps/desktop run screenshots` erzeugt die eingecheckten Bilder in
-  `docs/screenshots/` (Explorer und Activity) gegen den Fixture-Transport auf Port 1423, logisch
-  1440×900 bei Gerätefaktor 2 (2880×1800 Pixel). Das Skript wartet auf die lokale Inter-Schrift und
-  alle Icons, schaltet Animationen und den Text-Cursor ab und prüft, dass jedes PNG unter 500 KB
-  bleibt; zwei Läufe sind byte-identisch. Die normale UI-Suite (`test:ui`) ignoriert diese Spec.
+  `docs/screenshots/` (Explorer mit Details-Panel und Activity) gegen den Fixture-Transport auf Port 1423,
+  logisch 1440×900 bei Gerätefaktor 2 (2880×1800 Pixel). Das Skript wartet auf die lokale Inter-Schrift
+  und alle Icons, schaltet Animationen und den Text-Cursor ab und prüft die Größenbudgets: jedes PNG
+  unter 500 KB, `s01-shell.png` mit offenem Details-Panel unter 1,5 MB; zwei Läufe sind byte-identisch.
+  Die normale UI-Suite (`test:ui`) ignoriert diese Spec.
 - **Frontend-Lint:** `npm --prefix apps/desktop run lint` führt ESLint (`apps/desktop/eslint.config.js`,
   Regelsatz `typescript-eslint` recommended, ohne Typprüfung) und danach die Farbprüfung
   (`npm run lint:colors`) aus; beide Schritte laufen nacheinander, der erste Fehler bricht ab.
