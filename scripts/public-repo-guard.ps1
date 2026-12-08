@@ -1,12 +1,18 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Fails when a tracked or unignored file of the public repository references a private workspace document.
+    Fails when a tracked file contains a term from an optional local deny list.
 
 .DESCRIPTION
     Checks every file reported by `git ls-files --cached --others --exclude-standard`, so `.git`,
     `node_modules`, `target` and other ignored paths are never scanned. Binary files such as images and
     fonts are skipped (known extensions plus a NUL-byte probe).
+
+    The deny list is read from the file named by the environment variable NEXUS_GUARD_TERMS_FILE or,
+    by default, from ../tools/public-guard-terms.txt next to the repository root. It contains one term
+    per line; blank lines and lines starting with "#" are ignored, and matching is case-insensitive.
+    Without a usable list the check is skipped with a notice and exit code 0, so a standalone clone of
+    the repository does not fail.
 
     Each hit is printed as "path:line: term" and the script exits with code 1. Without hits it prints a
     short OK message and exits with code 0. The script excludes itself from the search.
@@ -20,23 +26,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Private workspace documents that must never be referenced from the public repository.
-# Keep the whole list in this single place.
-$forbiddenTerms = @(
-    'AGENTS.md'
-    'PROJECT_OVERVIEW'
-    'PROJECT_STATE'
-    'PLAN.md'
-    'TASKS.md'
-    'HANDOVER'
-    '00_PROJECT_CONTROL'
-    '01_DESIGN'
-    '03_AGENT_CONFIG'
-    '04_TESTING'
-    '06_HANDOVERS'
-)
-
-# Binary content cannot reference a document as text; skip by extension and additionally by NUL bytes.
+# Binary content cannot reference a term as text; skip by extension and additionally by NUL bytes.
 $binaryExtensions = @(
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.bmp', '.tif', '.tiff',
     '.woff', '.woff2', '.ttf', '.otf', '.eot',
@@ -45,6 +35,29 @@ $binaryExtensions = @(
 
 $root = Split-Path -Parent $PSScriptRoot
 $selfPath = [System.IO.Path]::GetRelativePath($root, $PSCommandPath).Replace('\', '/')
+
+# The deny list is optional and never part of this repository: the path comes from the environment
+# or points next to the repository root. One term per line, "#" starts a comment line.
+$termsFile = $env:NEXUS_GUARD_TERMS_FILE
+if ([string]::IsNullOrWhiteSpace($termsFile)) {
+    $termsFile = Join-Path (Split-Path -Parent $root) (Join-Path 'tools' 'public-guard-terms.txt')
+}
+
+$forbiddenTerms = [System.Collections.Generic.List[string]]::new()
+if (Test-Path -LiteralPath $termsFile -PathType Leaf) {
+    foreach ($line in [System.IO.File]::ReadAllLines($termsFile)) {
+        $term = $line.Trim()
+        if ($term.Length -eq 0 -or $term.StartsWith('#')) {
+            continue
+        }
+        $forbiddenTerms.Add($term)
+    }
+}
+
+if ($forbiddenTerms.Count -eq 0) {
+    Write-Host 'public-repo-guard: skipped – no local term list found' -ForegroundColor Yellow
+    exit 0
+}
 
 Push-Location -LiteralPath $root
 try {
@@ -98,11 +111,11 @@ try {
         foreach ($hit in $hits) {
             Write-Host $hit
         }
-        Write-Host ('public-repo-guard: {0} forbidden reference(s) to private workspace files found.' -f $hits.Count) -ForegroundColor Red
+        Write-Host ('public-repo-guard: {0} forbidden term(s) found.' -f $hits.Count) -ForegroundColor Red
         exit 1
     }
 
-    Write-Host ('public-repo-guard: OK - {0} text file(s) checked, no references to private workspace files.' -f $checked) -ForegroundColor Green
+    Write-Host ('public-repo-guard: OK - {0} text file(s) checked, no forbidden terms.' -f $checked) -ForegroundColor Green
     exit 0
 }
 finally {

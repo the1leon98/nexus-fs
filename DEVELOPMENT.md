@@ -143,8 +143,9 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
 - **Ein Befehl für alle Prüfungen:** `./scripts/check.ps1` lädt `dev-env.ps1` und führt die Schritte aus
   `docs/architecture/TESTING.md` 3, die Abhängigkeitskanten, die Aktualität der generierten
   Design-Artefakte (Tokens und Icons) sowie den Produktionsbuild aus. Der erste Schritt,
-  `scripts/public-repo-guard.ps1`, stellt sicher, dass keine Datei des öffentlichen Repos auf private
-  Workspace-Dokumente verweist. Das Skript bricht beim ersten
+  `scripts/public-repo-guard.ps1`, sucht nach Begriffen einer optionalen lokalen Begriffsliste
+  (Datei aus `NEXUS_GUARD_TERMS_FILE`, sonst `../tools/public-guard-terms.txt` neben dem Repository);
+  fehlt die Liste, meldet der Schritt „skipped“ und das Skript läuft weiter. Das Skript bricht beim ersten
   Fehler ab, druckt eine Zusammenfassung mit Dauer je Schritt und endet bei einem Fehler mit
   Exit-Code 1. Es installiert nichts; fehlt `cargo` im `PATH`, nutzt es die rustup-Installation unter
   `%USERPROFILE%\.cargo\bin`.

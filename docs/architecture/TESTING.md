@@ -47,7 +47,7 @@ Google Chrome: vor dem ersten Lauf einmalig `npm --prefix apps/desktop run test:
 
 `scripts/check.ps1` lädt zuerst `scripts/dev-env.ps1` und führt dann aus:
 ```
-scripts/public-repo-guard.ps1               # keine Verweise auf private Workspace-Dateien
+scripts/public-repo-guard.ps1               # Begriffe einer optionalen lokalen Liste
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -64,8 +64,12 @@ Das Skript bricht beim ersten Fehler ab, gibt am Ende eine Zusammenfassung mit S
 (OK/FEHLER/übersprungen) und Dauer aus und endet bei einem Fehler mit Exit-Code 1. Vor den
 Compile-Schritten prüft es zusätzlich drei Dinge: `scripts/public-repo-guard.ps1` durchsucht alle
 Dateien aus `git ls-files --cached --others --exclude-standard` (also ohne `.git`, `node_modules`,
-`target` und andere ignorierte Pfade) nach Namen privater Workspace-Dokumente, überspringt
-Binärdateien und meldet jede Fundstelle als `Datei:Zeile: Begriff`; `npm run tokens` erzeugt
+`target` und andere ignorierte Pfade) nach den Begriffen einer **optionalen lokalen** Begriffsliste,
+überspringt Binärdateien und meldet jede Fundstelle als `Datei:Zeile: Begriff`. Die Liste steht in der
+Datei aus `NEXUS_GUARD_TERMS_FILE` oder standardmäßig in `../tools/public-guard-terms.txt` neben dem
+Repository (ein Begriff je Zeile, `#`-Zeilen sind Kommentare, Vergleich ohne Groß-/Kleinschreibung).
+Fehlt die Datei oder ist sie leer, wird der Schritt mit einer gelben Meldung übersprungen (Exit 0),
+damit ein eigenständiger Klon des öffentlichen Repos nicht scheitert; `npm run tokens` erzeugt
 `apps/desktop/src/styles/tokens.css` und `apps/desktop/public/icons/` neu und vergleicht sie mit dem
 Arbeitsbaum (beide bleiben eingecheckt, Abweichung = Fehler), und `backgroundColor` in
 `apps/desktop/src-tauri/tauri.conf.json` muss `color.bg.window` aus `design/tokens.json` entsprechen
