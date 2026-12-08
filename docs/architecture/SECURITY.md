@@ -193,7 +193,8 @@ Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-
 ## 11. Tauri / WebView
 
 - Keine Plugins mit System-Zugriff im Frontend (`fs`, `shell`, `http`, `process`).
-- Capability-Datei erlaubt nur das eigene Kommando `nexus_call` und das Event `nexus://event`.
+- Capability-Datei erlaubt nur die eigenen Kommandos `nexus_call` und (ab S2-08) `pick_folder` sowie das Event
+  `nexus://event`. `tauri-plugin-dialog` läuft nur im Host; das Frontend erhält keine `dialog:*`-Permission [D-131].
 - CSP: `default-src 'self'; img-src 'self' data: asset:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost` (genaue Werte bei S1-06 gegen Tauri-2-Doku prüfen).
 - Keine entfernten Inhalte, keine CDN-Schriften (Inter wird lokal gebündelt).
 - DevTools nur in Debug-Builds.

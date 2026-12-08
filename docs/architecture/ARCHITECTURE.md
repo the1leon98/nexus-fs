@@ -195,7 +195,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 | `nexusd` | Startet Core, bindet Pipe, Einzelinstanz, Leerlauf-Beenden, Logging | nexus-core, nexus-ipc, tracing |
 | `nexus` (Crate `nexus-cli`) | Menschliche Kommandozeile, Ausgabe als Tabelle oder `--json` | nexus-ipc, clap |
 | `nexus-mcp` | MCP-Server über stdio, übersetzt Tool-Aufrufe in Protokoll-Requests | nexus-ipc, rmcp |
-| `apps/desktop/src-tauri` | Tauri-Host, ein generisches Kommando `nexus_call` | tauri, nexus-ipc |
+| `apps/desktop/src-tauri` | Tauri-Host, generisches Kommando `nexus_call`, ab S2-08 zusätzlich `pick_folder` [D-131] | tauri, tauri-plugin-dialog (ab S2-08), nexus-ipc |
 
 ## 4. Prozessarchitektur [D-101]
 
@@ -342,7 +342,9 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 ## 10. Frontend-Architektur (Überblick)
 
 - **Kein direkter Dateisystemzugriff** im Frontend. Keine Tauri-Plugins `fs`, `shell`, `http`.
-  Einziges Tauri-Kommando: `nexus_call(request) -> response`, plus Event-Kanal `nexus://event`.
+  Einziger Weg zum Core: `nexus_call(request) -> response`, plus Event-Kanal `nexus://event`.
+  Ab S2-08 kommt das Host-Kommando `pick_folder() -> Option<String>` hinzu. Es öffnet nur den
+  Windows-Ordnerdialog und gibt den gewählten Pfad zurück [D-131].
 - Sprint 1: Der Tauri-Host (`apps/desktop/src-tauri`) hält den `Core` als State, verbindet ihn über
   den `CoreHandler`-Adapter mit `InProcessTransport` und setzt den Principal fest auf
   `user:desktop`. `nexus_call` nimmt die JSON-RPC-Hülle aus API.md 2 entgegen, deserialisiert den
@@ -383,6 +385,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 | FS | notify, blake3 | Watcher, Hashing |
 | Schema | schemars | JSON-Schema für TS-Typen und MCP [D-110] |
 | CLI | clap | gemäß Stack |
+| Desktop-Host | tauri-plugin-dialog (nur `apps/desktop/src-tauri`) | Ordnerauswahl, ab S2-08 [D-131] |
 | MCP | rmcp (offizielles Rust-SDK) | ab Sprint 6, Version dann prüfen |
 | KI | reqwest (rustls), keyring | ab Sprint 7 |
 | Tests (dev) | tempfile, proptest, insta (Golden-Files) | |

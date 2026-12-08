@@ -48,7 +48,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-128 | Zusätzliche UI-Daten: Ordnerfarben, Angeheftet, Zuletzt geöffnet | accepted |
 | D-120 | BLAKE3 als Hash | accepted |
 | D-130 | typescript-eslint als dev-Abhängigkeit | accepted |
-| D-131 | Ordnerauswahl über Tauri-Dialog im Host | proposed |
+| D-131 | Ordnerauswahl über Tauri-Dialog im Host | accepted |
 
 ---
 
@@ -267,7 +267,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Typbasierte Regeln und React-Hooks-Regeln sind nicht enthalten und brauchen einen eigenen Beschluss.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
 
-### D-131 Ordnerauswahl über Tauri-Dialog im Host — proposed
+### D-131 Ordnerauswahl über Tauri-Dialog im Host — accepted
 - **Kontext:** Ab Sprint 2 fügt der Benutzer Speicherbereiche hinzu. Dafür braucht die App den Windows-Ordnerdialog.
   Das Frontend darf laut SECURITY.md 11 keine System-Plugins nutzen und spricht den Core nur über `nexus_call` an.
 - **Entscheidung:** Das offizielle Tauri-Plugin `tauri-plugin-dialog` wird **nur im Rust-Host** verwendet.
@@ -281,7 +281,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   (widerspricht SECURITY.md 11).
 - **Konsequenzen:** Neue Abhängigkeit `tauri-plugin-dialog` (nur `apps/desktop/src-tauri`), Eintrag in ARCHITECTURE.md 11.
   Zweites Tauri-Kommando neben `nexus_call`; die Capability-Datei erlaubt nur dieses eine zusätzliche Kommando.
-- Entschieden von/am: — (Vorschlag des Lead Architects, 2026-12-08)
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
 
 ---
 
