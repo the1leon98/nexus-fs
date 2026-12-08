@@ -29,6 +29,10 @@ async fn backup_opens_and_contains_the_same_rows() {
     let mut conn = copy.read().await.unwrap();
     assert_eq!(volumes::list(&mut conn).await.unwrap(), [common::volume()]);
     assert_eq!(roots::list(&mut conn).await.unwrap(), [root]);
+
+    drop(conn);
+    copy.close().await;
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
@@ -38,6 +42,8 @@ async fn backup_never_overwrites_an_existing_file() {
     std::fs::write(&target, b"keep me").unwrap();
     db.backup_to(&target).await.unwrap_err();
     assert_eq!(std::fs::read(&target).unwrap(), b"keep me");
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
@@ -79,4 +85,7 @@ async fn quick_check_detects_damage() {
     let damaged = Db::open(&copy).await.unwrap();
     let error = damaged.quick_check().await.unwrap_err();
     assert!(matches!(error, DbError::Corrupt(_)), "{error:?}");
+
+    damaged.close().await;
+    common::close(dir, db).await;
 }

@@ -19,6 +19,12 @@ pub async fn migrated_db() -> (TempDir, Db) {
     (dir, db)
 }
 
+/// Deletes the folder of a test. This only works once all its databases are closed.
+pub async fn close(dir: TempDir, db: Db) {
+    db.close().await;
+    dir.close().unwrap();
+}
+
 pub fn volume() -> Volume {
     Volume {
         volume_id: VOLUME_ID.to_owned(),

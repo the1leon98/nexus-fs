@@ -248,6 +248,11 @@ mod tests {
         assert_eq!(copy.schema_version().await.unwrap(), 1);
         let mut conn = copy.read().await.unwrap();
         assert_eq!(settings::list(&mut conn).await.unwrap(), [setting]);
+
+        drop(conn);
+        copy.close().await;
+        db.close().await;
+        dir.close().unwrap();
     }
 
     #[tokio::test]
@@ -268,5 +273,9 @@ mod tests {
         assert_eq!(db.schema_version().await.unwrap(), 2);
         // The copy of the first attempt is kept next to the new one.
         assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 2);
+
+        drop(conn);
+        db.close().await;
+        dir.close().unwrap();
     }
 }

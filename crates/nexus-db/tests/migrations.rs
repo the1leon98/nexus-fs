@@ -23,11 +23,14 @@ async fn empty_database_gets_exactly_the_four_strict_tables() {
     assert_eq!(db.schema_version().await.unwrap(), 1);
     // Nothing to protect in a new database.
     assert!(!dir.path().join("backups").exists());
+
+    drop(conn);
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn audit_indexes_exist() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let mut conn = db.read().await.unwrap();
     let names: Vec<String> = sqlx::query_scalar(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx%' ORDER BY name",
@@ -39,6 +42,9 @@ async fn audit_indexes_exist() {
         names,
         ["idx_audit_events_principal_ts", "idx_audit_events_ts"]
     );
+
+    drop(conn);
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
@@ -54,6 +60,8 @@ async fn migrating_twice_and_reopening_changes_nothing() {
     db.migrate(&backups).await.unwrap();
     assert_eq!(db.schema_version().await.unwrap(), 1);
     assert!(!backups.exists());
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
@@ -85,4 +93,6 @@ async fn newer_schema_is_rejected_without_changes() {
     );
     assert_eq!(db.schema_version().await.unwrap(), 9999);
     assert!(!backups.exists());
+
+    common::close(dir, db).await;
 }

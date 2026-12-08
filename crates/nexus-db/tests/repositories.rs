@@ -14,7 +14,7 @@ use serde_json::json;
 
 #[tokio::test]
 async fn volumes_round_trip_for_every_file_system() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     db.write(async |conn| {
         let mut volume = common::volume();
         volumes::insert(conn, &volume).await?;
@@ -43,11 +43,13 @@ async fn volumes_round_trip_for_every_file_system() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn roots_round_trip() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     db.write(async |conn| {
         volumes::insert(conn, &common::volume()).await?;
         let mut first = common::root("Projects");
@@ -87,11 +89,13 @@ async fn roots_round_trip() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn invalid_stored_identifier_is_an_error() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let error = db
         .write(async |conn| {
             volumes::insert(conn, &common::volume()).await?;
@@ -107,11 +111,13 @@ async fn invalid_stored_identifier_is_an_error() {
         matches!(&error, DbError::Sqlx(sqlx::Error::ColumnDecode { index, .. }) if index == "root_id"),
         "{error:?}"
     );
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn settings_round_trip() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     db.write(async |conn| {
         let mut setting = Setting {
             key: "ui.columns".to_owned(),
@@ -134,11 +140,13 @@ async fn settings_round_trip() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn audit_events_are_listed_newest_first_in_pages() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let types = [
         AuditEventType::ToolCall,
         AuditEventType::OpExecuted,
@@ -179,11 +187,13 @@ async fn audit_events_are_listed_newest_first_in_pages() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn failed_transaction_is_rolled_back_and_the_writer_stays_usable() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let error = db
         .write(async |conn| {
             volumes::insert(conn, &common::volume()).await?;
@@ -199,6 +209,9 @@ async fn failed_transaction_is_rolled_back_and_the_writer_stays_usable() {
         .await
         .unwrap();
     assert_eq!(volumes::list(&mut reader).await.unwrap().len(), 1);
+
+    drop(reader);
+    common::close(dir, db).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

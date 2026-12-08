@@ -51,7 +51,7 @@ async fn assert_rejected(db: &Db, cases: &[(&'static str, &str)]) {
 
 #[tokio::test]
 async fn volumes_rules() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     assert_rejected(
         &db,
         &[
@@ -65,11 +65,13 @@ async fn volumes_rules() {
         ],
     )
     .await;
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn storage_roots_rules() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     assert_rejected(
         &db,
         &[
@@ -96,11 +98,13 @@ async fn storage_roots_rules() {
         ],
     )
     .await;
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn storage_roots_defaults_are_restrictive() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     let flags: (i64, i64, i64) = db
         .write(async |conn| {
             sqlx::query(
@@ -121,11 +125,13 @@ async fn storage_roots_defaults_are_restrictive() {
         .await
         .unwrap();
     assert_eq!(flags, (0, 1, 0));
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn settings_rules() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     assert_rejected(
         &db,
         &[
@@ -135,11 +141,13 @@ async fn settings_rules() {
         ],
     )
     .await;
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn audit_events_rules() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     let now = common::now_ms();
     db.write(async |conn| {
         sqlx::query("INSERT INTO audit_events (ts, principal, event_type) VALUES (?1, 'user:desktop', 'recovery')")
@@ -177,11 +185,13 @@ async fn audit_events_rules() {
         ],
     )
     .await;
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn expired_audit_events_can_be_deleted() {
-    let (_dir, db) = seeded().await;
+    let (dir, db) = seeded().await;
     let expired = common::now_ms() - 91 * 86_400_000;
     let deleted = db
         .write(async |conn| {
@@ -197,4 +207,6 @@ async fn expired_audit_events_can_be_deleted() {
         .await
         .unwrap();
     assert_eq!(deleted, 1);
+
+    common::close(dir, db).await;
 }

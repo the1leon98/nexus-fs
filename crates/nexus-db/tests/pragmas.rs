@@ -23,7 +23,7 @@ async fn assert_common(conn: &mut SqliteConnection) {
 
 #[tokio::test]
 async fn writer_uses_the_documented_pragmas() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     db.write(async |conn| {
         assert_common(conn).await;
         assert_eq!(pragma_int(conn, "PRAGMA synchronous").await, 2);
@@ -33,11 +33,13 @@ async fn writer_uses_the_documented_pragmas() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn every_reader_uses_the_documented_pragmas() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     // Holding all four at once forces the pool to open each connection.
     let mut readers = Vec::new();
     for _ in 0..4 {
@@ -47,22 +49,28 @@ async fn every_reader_uses_the_documented_pragmas() {
         assert_common(conn).await;
         assert_eq!(pragma_int(conn, "PRAGMA query_only").await, 1);
     }
+
+    drop(readers);
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn readers_cannot_write() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let mut conn = db.read().await.unwrap();
     let error = nexus_db::repo::volumes::insert(&mut conn, &common::volume())
         .await
         .unwrap_err();
     assert!(matches!(error, DbError::Sqlx(_)));
     assert!(error.to_string().contains("readonly"), "{error}");
+
+    drop(conn);
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
 async fn bundled_sqlite_supports_the_planned_full_text_search() {
-    let (_dir, db) = common::migrated_db().await;
+    let (dir, db) = common::migrated_db().await;
     let version = db.sqlite_version().await.unwrap();
     println!("sqlite_version = {version}");
     let parts: Vec<u32> = version.split('.').map(|p| p.parse().unwrap()).collect();
@@ -93,4 +101,6 @@ async fn bundled_sqlite_supports_the_planned_full_text_search() {
     })
     .await
     .unwrap();
+
+    common::close(dir, db).await;
 }
