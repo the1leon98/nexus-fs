@@ -5,7 +5,7 @@
 
 use std::io;
 
-use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_FILES, HANDLE, WIN32_ERROR};
+use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_FILES, HANDLE};
 use windows::Win32::Storage::FileSystem::{
     FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetDiskFreeSpaceExW, GetDriveTypeW,
     GetVolumeInformationW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
@@ -17,6 +17,7 @@ use windows::Win32::System::Diagnostics::Debug::{
 use windows::Win32::System::WindowsProgramming::DRIVE_REMOVABLE;
 use windows::core::HSTRING;
 
+use crate::error::io_error;
 use crate::path::NormalizedPath;
 
 /// `MAX_PATH + 1`, the documented buffer size for volume labels and file system names.
@@ -211,16 +212,6 @@ fn mount_points(volume_id: &HSTRING) -> windows::core::Result<Vec<String>> {
             }
             Err(error) => return Err(error),
         }
-    }
-}
-
-/// Keeps the plain Win32 code. The conversion in the `windows` crate stores the `HRESULT` instead,
-/// and `io::Error::kind` does not understand it.
-#[allow(clippy::needless_pass_by_value)] // Signature for `map_err`.
-fn io_error(error: windows::core::Error) -> io::Error {
-    match WIN32_ERROR::from_error(&error) {
-        Some(WIN32_ERROR(code)) => io::Error::from_raw_os_error(code.cast_signed()),
-        None => error.into(),
     }
 }
 

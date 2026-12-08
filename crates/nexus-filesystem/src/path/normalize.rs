@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::validate;
+use super::{PathKey, validate};
 use crate::error::{InvalidPath, PathError};
 
 /// An absolute, syntactically valid drive path in canonical spelling.
@@ -70,6 +70,23 @@ impl NormalizedPath {
             joined.push_str(component);
         }
         Ok(Self(joined))
+    }
+
+    /// Returns the part of the path below `root`, or `None` if the path is not inside `root`.
+    ///
+    /// The comparison is purely textual and ignores case like Windows does. The root itself yields
+    /// an empty text.
+    #[must_use]
+    pub fn relative_to(&self, root: &Self) -> Option<&str> {
+        let mut rest = self.0.as_str();
+        for expected in root.0.split('\\').filter(|part| !part.is_empty()) {
+            let (part, tail) = rest.split_once('\\').unwrap_or((rest, ""));
+            if PathKey::of(part) != PathKey::of(expected) {
+                return None;
+            }
+            rest = tail;
+        }
+        Some(rest)
     }
 
     /// Returns the path in display form, without a `\\?\` prefix.

@@ -38,6 +38,7 @@ tracing = "0.1"
 # Runtime queries only (D-115). "macros" is needed for `migrate!` and the row derives.
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"] }
 tempfile = "3"
+blake3 = "1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

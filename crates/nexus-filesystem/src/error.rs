@@ -1,4 +1,73 @@
-//! Errors of the path layer.
+//! Errors of the file engine.
+
+use std::io;
+
+use windows::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION, ERROR_PATH_NOT_FOUND,
+    ERROR_SHARING_VIOLATION, WIN32_ERROR,
+};
+
+/// Why an operation inside a storage root failed.
+#[derive(Debug, thiserror::Error)]
+pub enum FsError {
+    /// The path is invalid or leads outside the allowed roots.
+    #[error(transparent)]
+    Path(#[from] PathError),
+    /// The path contains a link that must not be followed (`REPARSE_POINT_DENIED`).
+    #[error("the path contains a link")]
+    ReparsePointDenied,
+    /// Links refer to each other, or there are too many of them.
+    #[error("too many links")]
+    LinkLoop,
+    /// The file or folder does not exist.
+    #[error("not found")]
+    NotFound,
+    /// Windows denied the access.
+    #[error("access denied")]
+    AccessDenied,
+    /// Another program uses the file exclusively.
+    #[error("the file is in use")]
+    Locked,
+    /// A folder was expected.
+    #[error("not a folder")]
+    NotADirectory,
+    /// A file was expected.
+    #[error("not a file")]
+    NotAFile,
+    /// The name contains invalid UTF-16 and cannot be represented.
+    #[error("the name is not valid Unicode")]
+    NameNotUnicode,
+    /// Opening this kind of file could run a program.
+    #[error("files of this type are not opened")]
+    NotAllowed,
+    /// Any other operating system error.
+    #[error(transparent)]
+    Io(io::Error),
+}
+
+impl From<io::Error> for FsError {
+    fn from(error: io::Error) -> Self {
+        let code = error
+            .raw_os_error()
+            .map(|code| WIN32_ERROR(code.cast_unsigned()));
+        match code {
+            Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Self::NotFound,
+            Some(ERROR_ACCESS_DENIED) => Self::AccessDenied,
+            Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION) => Self::Locked,
+            _ => Self::Io(error),
+        }
+    }
+}
+
+/// Keeps the plain Win32 code. The conversion in the `windows` crate stores the `HRESULT` instead,
+/// and `io::Error::kind` does not understand it.
+#[allow(clippy::needless_pass_by_value)] // Signature for `map_err`.
+pub(crate) fn io_error(error: windows::core::Error) -> io::Error {
+    match WIN32_ERROR::from_error(&error) {
+        Some(WIN32_ERROR(code)) => io::Error::from_raw_os_error(code.cast_signed()),
+        None => error.into(),
+    }
+}
 
 /// Why a path was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

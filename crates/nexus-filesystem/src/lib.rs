@@ -11,9 +11,18 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod error;
+mod handle;
+mod hash;
+mod open;
 pub mod path;
+mod read;
+mod scope;
 mod volume;
 
-pub use error::{InvalidPath, PathError};
+pub use error::{FsError, InvalidPath, PathError};
+pub use hash::{Blake3Hash, hash_file};
+pub use open::open_with_default_app;
 pub use path::{NormalizedPath, PathKey, validate_new_name};
+pub use read::{EntryKind, RawEntry, RawMetadata, ReadDir, ReadResult, read_dir, read_range, stat};
+pub use scope::{Links, RootHandle, ScopedPath, canonical_dir};
 pub use volume::{FsType, VolumeInfo, list_volumes, volume_for_path};
