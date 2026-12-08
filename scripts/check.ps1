@@ -6,7 +6,8 @@
 .DESCRIPTION
     Loads scripts/dev-env.ps1 and then runs the checks from docs/architecture/TESTING.md 3 plus the
     crate dependency graph check, the generated design assets, the window background colour and the
-    production build (which includes the mock bundle check).
+    production build (which includes the mock bundle check). The first step rejects files of the
+    public repository that reference private workspace documents.
 
     The script stops at the first failing step, prints a summary (step, result, duration) and exits
     with a non-zero code when any step fails.
@@ -177,6 +178,10 @@ try {
     }
 
     $steps = @(
+        [pscustomobject]@{
+            Name   = 'public-repo-guard'
+            Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'public-repo-guard.ps1') }
+        }
         [pscustomobject]@{
             Name   = 'generated design tokens and icons'
             Action = { Test-GeneratedDesignAssets }

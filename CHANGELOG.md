@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `scripts/check.ps1` starts with the `public-repo-guard` step: `scripts/public-repo-guard.ps1`
+  scans every tracked and unignored file of this repository
+  (`git ls-files --cached --others --exclude-standard`), skips binary content and fails on any
+  reference to a private workspace document. Every hit is printed as `path:line: term`; ignored
+  paths such as `node_modules` and `target` are never scanned.
+
 ## [0.1.0-dev.1] - 2026-12-06
 
 Sprint 1 – project foundation: the desktop app starts with the approved shell and reads `system.status`
