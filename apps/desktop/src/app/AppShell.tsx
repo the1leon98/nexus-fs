@@ -6,8 +6,9 @@ import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
 import { useRouteHistory, type RouteId } from "./routes";
 import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
-import { demoBreadcrumb } from "../demo/demoData";
 import { DemoWorkspaceProvider } from "./demoWorkspace";
+import { WorkspaceProvider, useWorkspace } from "./workspace";
+import { readStartupError } from "../lib/startup";
 import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
@@ -30,6 +31,50 @@ function useWindowWidth(): number {
   }, []);
 
   return width;
+}
+
+interface StartupState {
+  readonly checked: boolean;
+  readonly error: string | null;
+}
+
+function useStartupError(): StartupState {
+  const [state, setState] = useState<StartupState>({ checked: false, error: null });
+
+  useEffect(() => {
+    let active = true;
+    void readStartupError().then((error) => {
+      if (active) {
+        setState({ checked: true, error });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return state;
+}
+
+function StartupError({ message }: { readonly message: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex h-full items-center justify-center bg-bg-window px-6 text-text-primary"
+    >
+      <div className="w-full max-w-xl rounded-xl border border-border-default bg-surface-panel p-6">
+        <h1 className="m-0 text-xl font-semibold">NEXUS FS could not start</h1>
+        <p className="mb-0 mt-3 text-base text-text-secondary">{message}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-5 flex h-9 items-center justify-center rounded-lg border border-border-strong bg-surface-input px-4 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function RouteContent({
@@ -60,13 +105,9 @@ function RouteContent({
   }
 }
 
-/**
- * Application shell (UI_SPEC.md 2–3): title bar, icon rail, sidebar, toolbar, content area,
- * details panel and status bar. Routing and the shell state are local; pages render static
- * placeholders until the file engine arrives.
- */
-export function AppShell() {
+function ShellLayout() {
   const { route, navigate, back, forward, canGoBack, canGoForward } = useRouteHistory("explorer");
+  const workspace = useWorkspace();
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     readSidebarPreference(getPreferenceStorage()),
   );
@@ -81,6 +122,25 @@ export function AppShell() {
       return next;
     });
   }, []);
+
+  const folderBack = route === "explorer" && workspace.canGoBack;
+  const folderForward = route === "explorer" && workspace.canGoForward;
+
+  const goBack = useCallback(() => {
+    if (folderBack) {
+      workspace.goBack();
+    } else {
+      back();
+    }
+  }, [back, folderBack, workspace]);
+
+  const goForward = useCallback(() => {
+    if (folderForward) {
+      workspace.goForward();
+    } else {
+      forward();
+    }
+  }, [folderForward, forward, workspace]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -100,62 +160,86 @@ export function AppShell() {
       }
       if (event.altKey && event.key === "ArrowLeft") {
         event.preventDefault();
-        back();
+        goBack();
         return;
       }
       if (event.altKey && event.key === "ArrowRight") {
         event.preventDefault();
-        forward();
+        goForward();
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [back, forward, toggleSidebar]);
+  }, [goBack, goForward, toggleSidebar]);
 
   const sidebarVisible = sidebarOpen && width >= SIDEBAR_MIN_WIDTH;
   const detailsVisible = detailsOpen && width >= DETAILS_MIN_WIDTH;
 
   return (
-    <DemoWorkspaceProvider>
-      <div className="flex h-full flex-col overflow-hidden bg-bg-window text-body text-text-primary">
-        <TitleBar />
-        <div className="flex min-h-0 flex-1">
-          <IconRail active={route} onNavigate={navigate} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1">
-              {sidebarVisible ? <Sidebar onOpenExplorer={() => navigate("explorer")} /> : null}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <Toolbar
-                  sidebarOpen={sidebarOpen}
-                  onToggleSidebar={toggleSidebar}
-                  onBack={back}
-                  canGoBack={canGoBack}
-                  onForward={forward}
-                  canGoForward={canGoForward}
-                  breadcrumb={demoBreadcrumb}
-                  onBreadcrumb={() => navigate("explorer")}
-                  searchRef={searchRef}
-                  onSearchSubmit={() => navigate("search")}
-                  detailsOpen={detailsOpen}
-                  onToggleDetails={() => setDetailsOpen((open) => !open)}
-                />
-                <div className="flex min-h-0 flex-1">
-                  <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                    <RouteContent
-                      route={route}
-                      detailsOpen={detailsVisible}
-                      onCloseDetails={() => setDetailsOpen(false)}
-                      onOpenFolder={() => navigate("explorer")}
-                    />
-                  </main>
-                </div>
+    <div className="flex h-full flex-col overflow-hidden bg-bg-window text-body text-text-primary">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1">
+        <IconRail active={route} onNavigate={navigate} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1">
+            {sidebarVisible ? <Sidebar onOpenExplorer={() => navigate("explorer")} /> : null}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <Toolbar
+                sidebarOpen={sidebarOpen}
+                onToggleSidebar={toggleSidebar}
+                onBack={goBack}
+                canGoBack={folderBack || canGoBack}
+                onForward={goForward}
+                canGoForward={folderForward || canGoForward}
+                breadcrumb={workspace.breadcrumb}
+                onBreadcrumb={(index) => {
+                  workspace.openBreadcrumb(index);
+                  navigate("explorer");
+                }}
+                searchRef={searchRef}
+                onSearchSubmit={() => navigate("search")}
+                detailsOpen={detailsOpen}
+                onToggleDetails={() => setDetailsOpen((open) => !open)}
+              />
+              <div className="flex min-h-0 flex-1">
+                <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                  <RouteContent
+                    route={route}
+                    detailsOpen={detailsVisible}
+                    onCloseDetails={() => setDetailsOpen(false)}
+                    onOpenFolder={() => navigate("explorer")}
+                  />
+                </main>
               </div>
             </div>
-            <StatusBar onShowActivity={() => navigate("activity")} />
           </div>
+          <StatusBar />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Application shell (UI_SPEC.md 2–3): title bar, icon rail, sidebar, toolbar, content area,
+ * details panel and status bar. Storage and Explorer read real data through `nexus_call` (S2-08).
+ */
+export function AppShell() {
+  const startup = useStartupError();
+
+  if (!startup.checked) {
+    return <div className="h-full bg-bg-window" />;
+  }
+  if (startup.error !== null) {
+    return <StartupError message={startup.error} />;
+  }
+
+  return (
+    <DemoWorkspaceProvider>
+      <WorkspaceProvider>
+        <ShellLayout />
+      </WorkspaceProvider>
     </DemoWorkspaceProvider>
   );
 }

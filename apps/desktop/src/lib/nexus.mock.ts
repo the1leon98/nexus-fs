@@ -1,13 +1,15 @@
-import type { RpcRequest } from "../generated/protocol";
+import type { FileEntryDto, RpcRequest, RootDto } from "../generated/protocol";
 import systemStatus from "../../e2e/fixtures/system-status.json";
+import rootsFixture from "../../e2e/fixtures/roots-list.json";
+import filesFixture from "../../e2e/fixtures/files-list.json";
 
 /**
  * Fixture-backed stand-in for the Tauri command `nexus_call`.
  *
  * Playwright drives the real React app in a browser, where the Tauri command does not exist. When
  * the Vite dev server runs with `VITE_NEXUS_MOCK=1` (see `playwright.config.ts`), `nexus.ts` sends
- * its envelopes here instead. Every method answers from `e2e/fixtures/*.json`, so UI tests see the
- * same response shape the core produces.
+ * its envelopes here instead. The fixtures mirror the response shapes of the core; `roots.add`
+ * keeps the added root in memory for the rest of the browser session so the sidebar test is real.
  *
  * `nexus.ts` loads this module with a dynamic `import()` behind the build-time switch, so Rollup
  * drops the module and the fixtures from a production build (enforced by
@@ -15,10 +17,94 @@ import systemStatus from "../../e2e/fixtures/system-status.json";
  */
 export const isMockTransportEnabled = import.meta.env.VITE_NEXUS_MOCK === "1";
 
-/** Fixed responses, keyed by protocol method. Keep fixtures fake: no real paths or user data. */
+/** Folder returned by the mocked host dialog so Playwright can test adding a root. */
+export const MOCK_FOLDER_PATH = "D:\\NEXUS Demo\\New Storage";
+
 const fixtures: Readonly<Record<string, unknown>> = {
   "system.status": systemStatus,
 };
+
+const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
+const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
+
+let roots: RootDto[] = [...baseRoots];
+let addedRoots = 0;
+
+function result(id: RpcRequest["id"], payload: unknown): unknown {
+  return { jsonrpc: "2.0", id, result: payload };
+}
+
+function error(id: RpcRequest["id"], message: string): unknown {
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: -32601,
+      message,
+      data: { nexus_code: "INVALID_ARGUMENT", retryable: false },
+    },
+  };
+}
+
+function displayNameFor(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+function findEntry(relPath: string): FileEntryDto | undefined {
+  for (const entries of Object.values(listings)) {
+    const match = entries.find((entry) => entry.rel_path === relPath);
+    if (match !== undefined) {
+      return match;
+    }
+  }
+  return undefined;
+}
+
+function listFolder(relPath: string): unknown {
+  const items = listings[relPath] ?? [];
+  const folders = items.filter((entry) => entry.kind === "folder").length;
+  const files = items.filter((entry) => entry.kind !== "folder").length;
+  return {
+    items,
+    folders,
+    files,
+    next_cursor: null,
+    index_fresh_at: null,
+    skipped: 0,
+  };
+}
+
+function getMetadata(rootId: string, relPath: string): unknown | null {
+  const root = roots.find((entry) => entry.root_id === rootId);
+  const entry = findEntry(relPath);
+  if (root === undefined || entry === undefined) {
+    return null;
+  }
+  return {
+    entry,
+    path: relPath.length === 0 ? root.path : `${root.path}\\${relPath}`,
+    root_id: root.root_id,
+    link_count: 1,
+    content_hash: null,
+  };
+}
+
+function addRoot(path: string, displayName?: string | null): RootDto {
+  addedRoots += 1;
+  return {
+    root_id: `root-added-${addedRoots}`,
+    kind: "native",
+    display_name: displayName ?? displayNameFor(path),
+    path,
+    volume_label: "NEXUS Demo",
+    fs_type: "NTFS",
+    status: "online",
+    free_bytes: 107374182400,
+    total_bytes: 512110190592,
+    created_at: 1796544000000,
+  };
+}
 
 /**
  * Answers one JSON-RPC envelope from the fixtures.
@@ -27,18 +113,35 @@ const fixtures: Readonly<Record<string, unknown>> = {
  * of silently rendering an empty UI.
  */
 export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
-  const result = fixtures[envelope.method];
-  if (result !== undefined) {
-    return Promise.resolve({ jsonrpc: "2.0", id: envelope.id, result });
+  const fixed = fixtures[envelope.method];
+  if (fixed !== undefined) {
+    return Promise.resolve(result(envelope.id, fixed));
   }
 
-  return Promise.resolve({
-    jsonrpc: "2.0",
-    id: envelope.id,
-    error: {
-      code: -32601,
-      message: `No mock fixture for ${envelope.method}`,
-      data: { nexus_code: "INVALID_ARGUMENT", retryable: false },
-    },
-  });
+  switch (envelope.method) {
+    case "roots.list":
+      return Promise.resolve(result(envelope.id, { roots }));
+    case "roots.add": {
+      const root = addRoot(envelope.params.path, envelope.params.display_name);
+      roots = [...roots, root];
+      return Promise.resolve(result(envelope.id, root));
+    }
+    case "files.list":
+      return Promise.resolve(result(envelope.id, listFolder(envelope.params.rel_path ?? "")));
+    case "files.get_metadata": {
+      const target = envelope.params.target;
+      if ("root_id" in target) {
+        const metadata = getMetadata(target.root_id, target.rel_path);
+        if (metadata !== null) {
+          return Promise.resolve(result(envelope.id, metadata));
+        }
+        return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
+      }
+      return Promise.resolve(error(envelope.id, "The fixture only knows root-relative targets."));
+    }
+    case "files.open_external":
+      return Promise.resolve(result(envelope.id, {}));
+    default:
+      return Promise.resolve(error(envelope.id, `No mock fixture for ${envelope.method}`));
+  }
 }

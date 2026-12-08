@@ -3,20 +3,25 @@ import { expect, test } from "@playwright/test";
 /**
  * Smoke tests for the application shell against the mock transport (D-116).
  *
- * The shell renders the same components as in the desktop window; only the Tauri command is
- * replaced by fixtures, so navigation and the status line are exercised end to end in a browser.
+ * The shell renders the same components as in the desktop window; only the Tauri commands are
+ * replaced by fixtures, so navigation, storage areas and the folder view are exercised end to end
+ * in a browser.
  */
 test.describe("application shell", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
   });
 
-  test("loads with the mocked core status", async ({ page }) => {
+  test("loads with the mocked core status and the fixture storage area", async ({ page }) => {
     await expect(page.getByText("NEXUS FS", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText(
+      "Projects (D:)",
+    );
 
     const statusBar = page.getByRole("contentinfo");
-    await expect(statusBar).toContainText("4 folders · 14 files here · 40 in total");
+    await expect(statusBar).toContainText("4 folders · 5 files here");
+    await expect(statusBar).toContainText("Not indexed yet");
     await expect(statusBar).toContainText("Protocol 1.0");
   });
 
@@ -25,7 +30,7 @@ test.describe("application shell", () => {
 
     for (const [area, heading] of [
       ["Home", "Home"],
-      ["Explorer", "Brand Refresh 2026"],
+      ["Explorer", "Projects (D:)"],
       ["Search", "Search"],
       ["AI Workspace", "AI Workspace"],
       ["Activity", "Activity"],
@@ -38,13 +43,33 @@ test.describe("application shell", () => {
     }
   });
 
-  test("keeps the approval counter in sync with the demo state", async ({ page }) => {
-    const statusBar = page.getByRole("contentinfo");
-    await expect(statusBar).toContainText("3 awaiting approval");
+  test("adds a storage area through the host folder dialog", async ({ page }) => {
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await sidebar.getByRole("button", { name: "Add storage area" }).click();
 
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Activity" }).click();
-    await page.getByRole("button", { name: /Approve Scribe/ }).click();
+    await expect(sidebar).toContainText("New Storage");
+  });
 
-    await expect(statusBar).toContainText("2 awaiting approval");
+  test("opens folders three levels deep, shows metadata and walks the folder history", async ({
+    page,
+  }) => {
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: /^Logos\s*Folder$/ }).click();
+    await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
+    await expect(main).toContainText("Logo_Mark_Black.svg");
+
+    await main.getByRole("button", { name: /^Exports\s*Folder$/ }).click();
+    await expect(page.getByRole("heading", { name: "Exports", level: 1 })).toBeVisible();
+    await expect(main).toContainText("logo-1024.png");
+
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+    await page.getByTitle("Brand Guidelines v4.docx").click();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await expect(details).toContainText("Brand Guidelines v4.docx");
+    await expect(details).toContainText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx");
   });
 });

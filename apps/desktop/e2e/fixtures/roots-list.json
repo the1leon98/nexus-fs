@@ -1,0 +1,16 @@
+{
+  "roots": [
+    {
+      "root_id": "root-demo-projects",
+      "kind": "native",
+      "display_name": "Projects (D:)",
+      "path": "D:\\NEXUS Demo\\Projects",
+      "volume_label": "Projects",
+      "fs_type": "NTFS",
+      "status": "online",
+      "free_bytes": 227633266688,
+      "total_bytes": 512110190592,
+      "created_at": 1796544000000
+    }
+  ]
+}

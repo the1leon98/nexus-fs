@@ -1,12 +1,6 @@
-import { Bot } from "lucide-react";
-import {
-  demoHistory,
-  demoPinnedFolders,
-  demoRecentFolders,
-  demoUserName,
-} from "../demo/demoData";
+import { Bot, FolderPlus } from "lucide-react";
+import { demoHistory, demoUserName } from "../demo/demoData";
 import { Avatar } from "../components/Avatar";
-import { FolderCard } from "../components/FolderCard";
 import { useDemoWorkspace } from "../app/demoWorkspace";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
@@ -51,19 +45,19 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
         {`${greetingForHour(now.getHours())}, ${demoUserName}`}
       </p>
 
-      <SectionTitle title="Pinned" count={demoPinnedFolders.length} />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {demoPinnedFolders.map((folder) => (
-          <FolderCard key={folder.id} folder={folder} onOpen={onOpenFolder} />
-        ))}
-      </div>
+      <SectionTitle title="Pinned" count={0} />
+      <EmptyFolderHint
+        title="No pinned folders yet"
+        text="Pinning folders to Home arrives in a later version."
+        onOpen={onOpenFolder}
+      />
 
-      <SectionTitle title="Recently opened" count={demoRecentFolders.length} />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {demoRecentFolders.map((folder) => (
-          <FolderCard key={folder.id} folder={folder} onOpen={onOpenFolder} />
-        ))}
-      </div>
+      <SectionTitle title="Recently opened" count={0} />
+      <EmptyFolderHint
+        title="Nothing opened yet"
+        text="Folders you browse will appear here in a later version."
+        onOpen={onOpenFolder}
+      />
 
       <SectionTitle title="Activity" />
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
@@ -92,6 +86,31 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function EmptyFolderHint({
+  title,
+  text,
+  onOpen,
+}: {
+  title: string;
+  text: string;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-5">
+      <span className="text-base font-medium text-text-secondary">{title}</span>
+      <span className="text-sm text-text-faint">{text}</span>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="mt-1 flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+      >
+        <FolderPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+        Open Explorer
+      </button>
     </div>
   );
 }

@@ -22,7 +22,7 @@ describe("formatHomeDate", () => {
 });
 
 describe("HomePage", () => {
-  it("renders pinned, recent and activity sections with demo data", () => {
+  it("renders empty pinned and recent sections and the activity overview", () => {
     renderWithWorkspace(<HomePage onOpenFolder={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
@@ -30,16 +30,17 @@ describe("HomePage", () => {
     expect(screen.getByRole("heading", { name: "Recently opened" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
     expect(screen.getByText(/Good (morning|afternoon|evening), Leon/)).toBeTruthy();
+    expect(screen.getByText("No pinned folders yet")).toBeTruthy();
+    expect(screen.getByText("Nothing opened yet")).toBeTruthy();
     expect(screen.getByText("Waiting for approval")).toBeTruthy();
     expect(screen.getByText("From Scribe, Ledger, Curator")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: /Brand Refresh 2026/ }).length).toBeGreaterThan(0);
   });
 
-  it("opens the Explorer when a folder card is activated", () => {
+  it("opens the Explorer from the empty state", () => {
     const onOpenFolder = vi.fn();
     renderWithWorkspace(<HomePage onOpenFolder={onOpenFolder} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Finance 2026/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Open Explorer" })[0]!);
     expect(onOpenFolder).toHaveBeenCalledTimes(1);
   });
 });

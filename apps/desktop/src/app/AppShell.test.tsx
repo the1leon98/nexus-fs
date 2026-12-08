@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
 import { SIDEBAR_STORAGE_KEY } from "./sidebarState";
 
@@ -10,18 +10,6 @@ vi.mock("@tauri-apps/api/window", () => ({
     toggleMaximize: vi.fn(),
     close: vi.fn(),
   }),
-}));
-
-vi.mock("../lib/nexus", () => ({
-  nexusCall: vi.fn(() =>
-    Promise.resolve({
-      protocol_version: "1.0",
-      server_version: "0.1.0",
-      uptime_ms: 1000,
-      roots_online: 0,
-      roots_total: 0,
-    }),
-  ),
 }));
 
 function setWindowWidth(width: number) {
@@ -36,13 +24,18 @@ function setWindowWidth(width: number) {
 /** Renders the shell and waits for the asynchronous core status line. */
 async function renderShell() {
   const view = render(<AppShell />);
-  await screen.findByText("Protocol 1.0");
+  await screen.findByText("4 folders · 5 files here");
   return view;
 }
 
 beforeEach(() => {
+  vi.stubEnv("VITE_NEXUS_MOCK", "1");
   window.localStorage.clear();
   setWindowWidth(1440);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("AppShell", () => {
@@ -52,10 +45,11 @@ describe("AppShell", () => {
     expect(screen.getByText("NEXUS FS")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
+    expect(screen.getAllByText("Projects (D:)").length).toBeGreaterThan(0);
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toBeTruthy();
     expect(screen.getByRole("searchbox", { name: "Search files and content" })).toBeTruthy();
-    expect(screen.getByText("4 folders · 14 files here · 40 in total")).toBeTruthy();
-    expect(screen.getByText("Index up to date · 184,212 files")).toBeTruthy();
+    expect(screen.getByText("4 folders · 5 files here")).toBeTruthy();
+    expect(screen.getByText("Not indexed yet")).toBeTruthy();
 
     const explorer = screen.getByRole("button", { name: "Explorer" });
     expect(explorer.getAttribute("aria-current")).toBe("page");
@@ -81,7 +75,7 @@ describe("AppShell", () => {
       ["AI Workspace", "AI Workspace"],
       ["Activity", "Activity"],
       ["Settings", "Settings"],
-      ["Explorer", "Brand Refresh 2026"],
+      ["Explorer", "Projects (D:)"],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name: button }));
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
@@ -127,18 +121,9 @@ describe("AppShell", () => {
     expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
   });
 
-  it("opens Activity from the approval counter in the status bar", async () => {
+  it("keeps the selection counter in sync with the real file list", async () => {
     await renderShell();
-
-    fireEvent.click(screen.getByRole("button", { name: "3 awaiting approval" }));
-    expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
-  });
-
-  it("keeps the folder, selection and approval counters in sync with the demo state", async () => {
-    await renderShell();
-
-    expect(screen.getByText("4 folders · 14 files here · 40 in total")).toBeTruthy();
-    expect(await screen.findByText("2 selected · 3.0 MB")).toBeTruthy();
+    expect(screen.queryByText(/selected/)).toBeNull();
 
     const campaign = screen.getByTitle("Campaign Brief Q1.pdf").closest<HTMLElement>('[role="row"]');
     if (!campaign) {
@@ -148,18 +133,9 @@ describe("AppShell", () => {
     expect(screen.getByText("1 selected · 1.1 MB")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Activity" }));
-    expect(screen.queryByText("1 selected · 1.1 MB")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /Approve Scribe/ }));
-    expect(screen.getByRole("button", { name: "2 awaiting approval" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /Reject Ledger/ }));
-    expect(screen.getByRole("button", { name: "1 awaiting approval" })).toBeTruthy();
-
-    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: /Undo/ }));
-    expect(screen.getByRole("button", { name: "2 awaiting approval" })).toBeTruthy();
+    expect(screen.queryByText(/selected/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Explorer" }));
-    expect(screen.getByText("2 selected · 3.0 MB")).toBeTruthy();
+    expect(screen.queryByText(/selected/)).toBeNull();
   });
 });

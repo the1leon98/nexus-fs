@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { renderWithWorkspace } from "../test/workspace";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNexusWorkspace } from "../test/workspace";
 import { ExplorerPage } from "./Explorer";
-
-function renderExplorer() {
-  const onCloseDetails = vi.fn();
-  renderWithWorkspace(<ExplorerPage detailsOpen onCloseDetails={onCloseDetails} />);
-  return { onCloseDetails };
-}
 
 function rowFor(name: string): HTMLElement {
   const row = screen.getByTitle(name).closest<HTMLElement>('[role="row"]');
@@ -18,50 +12,72 @@ function rowFor(name: string): HTMLElement {
   return row;
 }
 
-describe("ExplorerPage", () => {
-  it("renders the folder header, four folder cards and the file table", () => {
-    renderExplorer();
+async function renderExplorer() {
+  const onCloseDetails = vi.fn();
+  renderWithNexusWorkspace(<ExplorerPage detailsOpen onCloseDetails={onCloseDetails} />);
+  await screen.findByTitle("Brand Guidelines v4.docx");
+  return { onCloseDetails };
+}
 
-    expect(screen.getByRole("heading", { name: "Brand Refresh 2026" })).toBeTruthy();
+beforeEach(() => {
+  vi.stubEnv("VITE_NEXUS_MOCK", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("ExplorerPage", () => {
+  it("renders the real root, four folder cards and the file table", async () => {
+    await renderExplorer();
+
+    expect(screen.getByRole("heading", { name: "Projects (D:)" })).toBeTruthy();
     expect(screen.getByText("Folders")).toBeTruthy();
     expect(screen.getByText("Files in this folder")).toBeTruthy();
     expect(screen.getByRole("grid", { name: "Files" })).toBeTruthy();
-    expect(screen.getAllByRole("row")).toHaveLength(15);
+    expect(screen.getAllByRole("row")).toHaveLength(6);
     expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Logos\s*Folder$/ })).toBeTruthy();
   });
 
-  it("starts with the two-file selection shown in the approved screen", () => {
-    renderExplorer();
+  it("starts without a selection and shows real metadata after a click", async () => {
+    await renderExplorer();
     const details = screen.getByRole("complementary", { name: "Details" });
+    expect(details.textContent).toContain("Select a file to see its details.");
 
-    expect(rowFor("Brand Guidelines v4.docx").getAttribute("aria-selected")).toBe("true");
-    expect(rowFor("Copy Deck Website.docx").getAttribute("aria-selected")).toBe("true");
-    expect(within(details).getByText(/2 files selected · 3\.0 MB total/)).toBeTruthy();
+    fireEvent.click(rowFor("Brand Guidelines v4.docx"));
+    expect(within(details).getByText("Brand Guidelines v4.docx")).toBeTruthy();
+    expect(
+      await within(details).findByText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx"),
+    ).toBeTruthy();
   });
 
-  it("switches between list and grid views", () => {
-    renderExplorer();
+  it("switches between list and grid views", async () => {
+    await renderExplorer();
 
     fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     expect(screen.getByRole("list", { name: "Files" })).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(14);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
 
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(screen.getByRole("grid", { name: "Files" })).toBeTruthy();
   });
 
-  it("sorts by a column and toggles the direction", () => {
-    renderExplorer();
+  it("sorts through the column headers", async () => {
+    await renderExplorer();
+    const header = screen.getByRole("button", { name: "Modified" }).closest<HTMLElement>(
+      '[role="columnheader"]',
+    );
+    if (!header) {
+      throw new Error("Modified header missing");
+    }
 
-    fireEvent.click(screen.getByRole("button", { name: "Name" }));
-    expect(screen.getAllByRole("row")[1]?.textContent).toContain("Press Kit 2026.zip");
-
-    fireEvent.click(screen.getByRole("button", { name: "Name" }));
-    expect(screen.getAllByRole("row")[1]?.textContent).toContain("Brand Book.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Modified" }));
+    await waitFor(() => expect(header.getAttribute("aria-sort")).toBe("descending"));
   });
 
-  it("selects rows with click, Ctrl and Shift and shows the last one in the details panel", () => {
-    renderExplorer();
+  it("selects rows with click, Ctrl and Shift and shows the last one in the details panel", async () => {
+    await renderExplorer();
     const details = screen.getByRole("complementary", { name: "Details" });
 
     fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
@@ -71,70 +87,44 @@ describe("ExplorerPage", () => {
     fireEvent.click(rowFor("color-tokens.json"), { ctrlKey: true });
     expect(within(details).getByText(/2 files selected/)).toBeTruthy();
 
-    fireEvent.click(rowFor("Brand Book.pdf"));
+    fireEvent.click(rowFor("Brand Guidelines v4.docx"));
     fireEvent.click(rowFor("Budget Overview.xlsx"), { shiftKey: true });
-    expect(within(details).getByText(/3 files selected/)).toBeTruthy();
+    expect(within(details).getByText(/4 files selected/)).toBeTruthy();
   });
 
-  it("supports arrow keys, Enter and Ctrl+A", () => {
-    renderExplorer();
+  it("supports Ctrl+A and closes the details panel", async () => {
+    const { onCloseDetails } = await renderExplorer();
     const grid = screen.getByRole("grid", { name: "Files" });
-
-    // The table opens with the two-file selection from the approved screen; two presses move
-    // the active row from the first entry to Budget Overview.xlsx.
-    fireEvent.keyDown(grid, { key: "ArrowDown" });
-    fireEvent.keyDown(grid, { key: "ArrowDown" });
-    expect(rowFor("Budget Overview.xlsx").getAttribute("aria-selected")).toBe("true");
-
-    fireEvent.keyDown(grid, { key: "Enter" });
-    expect(screen.getByRole("status").textContent).toContain("Available in a later version");
 
     fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
     expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "14 files selected",
+      "5 files selected",
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+    expect(onCloseDetails).toHaveBeenCalledTimes(1);
   });
 
-  it("opens file and folder context menus and closes them with Escape", () => {
-    renderExplorer();
+  it("opens a folder card and shows its contents", async () => {
+    await renderExplorer();
 
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Campaign Brief Q1.pdf" }));
-    const fileMenu = screen.getByRole("menu", { name: "File actions" });
-    fireEvent.click(within(fileMenu).getByRole("menuitem", { name: /Rename/ }));
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("Available in a later version");
-
-    fireEvent.contextMenu(screen.getByRole("button", { name: /Logos/ }), {
-      clientX: 80,
-      clientY: 120,
-    });
-    expect(screen.getByRole("menu", { name: "Folder actions" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Logos\s*Folder$/ }));
+    expect(await screen.findByTitle("Logo_Mark_Black.svg")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Logos" })).toBeTruthy();
   });
 
-  it("changes and undoes a folder color locally", () => {
-    renderExplorer();
-    const folder = screen.getByRole("button", { name: /Logos/ });
-    expect(folder.getAttribute("data-folder-color")).toBe("red");
+  it("opens the folder context menu and changes the color locally", async () => {
+    await renderExplorer();
+    const folder = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
+    expect(folder.getAttribute("data-folder-color")).toBe("grey");
 
     fireEvent.contextMenu(folder, { clientX: 80, clientY: 120 });
+    expect(screen.getByRole("menu", { name: "Folder actions" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Folder color Blue" }));
 
-    expect(screen.getByRole("button", { name: /Logos/ }).getAttribute("data-folder-color")).toBe(
+    expect(screen.getByRole("button", { name: /^Logos\s*Folder$/ }).getAttribute("data-folder-color")).toBe(
       "blue",
     );
     expect(screen.getByRole("status").textContent).toContain("Folder color updated");
-
-    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
-    expect(screen.getByRole("button", { name: /Logos/ }).getAttribute("data-folder-color")).toBe(
-      "red",
-    );
-  });
-
-  it("closes the details panel through its close button", () => {
-    const { onCloseDetails } = renderExplorer();
-    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
-    expect(onCloseDetails).toHaveBeenCalledTimes(1);
   });
 });

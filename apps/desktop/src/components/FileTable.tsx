@@ -6,13 +6,14 @@ import type { FileEntry } from "../demo/demoData";
 import {
   computeSelection,
   fileTypeTextClass,
-  nextSortDirection,
   splitFileName,
   type SortDirection,
-  type SortKey,
 } from "../lib/fileList";
 import { FileIcon } from "./FileIcon";
 import { TagChip } from "./TagChip";
+
+/** Columns the core can sort by and the table shows (API.md 5). */
+export type FileTableSortKey = "name" | "modified" | "size";
 
 /** Shared column template so the header and every row stay aligned. */
 const GRID_STYLE: CSSProperties = {
@@ -26,12 +27,15 @@ interface FileTableProps {
   readonly files: readonly FileEntry[];
   readonly selectedIds: readonly string[];
   readonly anchorId: string | null;
-  readonly sortKey: SortKey;
+  readonly sortKey: FileTableSortKey;
   readonly sortDirection: SortDirection;
   readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
-  readonly onSortChange: (key: SortKey, direction: SortDirection) => void;
+  readonly onSortChange: (key: FileTableSortKey, direction: SortDirection) => void;
   readonly onOpen: (file: FileEntry) => void;
   readonly onContextMenu: (file: FileEntry, position: { x: number; y: number }) => void;
+  readonly onLoadMore?: () => void;
+  readonly loadingMore?: boolean;
+  readonly emptyMessage?: string;
 }
 
 /** Sortable, multi-selectable file table (UI_SPEC.md 3.6). */
@@ -45,6 +49,9 @@ export function FileTable({
   onSortChange,
   onOpen,
   onContextMenu,
+  onLoadMore,
+  loadingMore = false,
+  emptyMessage,
 }: FileTableProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -276,18 +283,28 @@ export function FileTable({
           sortDirection={sortDirection}
           onSortChange={onSortChange}
         />
-        <SortHeader
-          label="Tags"
-          column="tags"
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-          onSortChange={onSortChange}
-        />
+        <div role="columnheader" className="text-sm text-text-faint">
+          Tags
+        </div>
         <div role="columnheader" aria-label="Row actions" />
       </div>
 
-      {virtualized ? (
-        <div ref={scrollRef} className="max-h-[560px] overflow-auto">
+      {files.length === 0 && emptyMessage ? (
+        <div className="px-4 py-8 text-center text-base text-text-placeholder">{emptyMessage}</div>
+      ) : virtualized ? (
+        <div
+          ref={scrollRef}
+          className="max-h-[560px] overflow-auto"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            if (
+              onLoadMore &&
+              element.scrollHeight - element.scrollTop - element.clientHeight < 240
+            ) {
+              onLoadMore();
+            }
+          }}
+        >
           <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {virtualizer.getVirtualItems().map((item) => {
               const file = files[item.index];
@@ -308,6 +325,9 @@ export function FileTable({
       ) : (
         files.map((file) => renderRow(file))
       )}
+      {loadingMore ? (
+        <div className="px-4 py-2 text-center text-sm text-text-placeholder">Loading more…</div>
+      ) : null}
     </div>
   );
 }
@@ -320,12 +340,14 @@ function SortHeader({
   onSortChange,
 }: {
   label: string;
-  column: SortKey;
-  sortKey: SortKey;
+  column: FileTableSortKey;
+  sortKey: FileTableSortKey;
   sortDirection: SortDirection;
-  onSortChange: (key: SortKey, direction: SortDirection) => void;
+  onSortChange: (key: FileTableSortKey, direction: SortDirection) => void;
 }) {
   const active = sortKey === column;
+  const nextDirection: SortDirection =
+    sortKey === column ? (sortDirection === "asc" ? "desc" : "asc") : column === "name" ? "asc" : "desc";
   return (
     <div
       role="columnheader"
@@ -333,7 +355,7 @@ function SortHeader({
     >
       <button
         type="button"
-        onClick={() => onSortChange(column, nextSortDirection(sortKey, sortDirection, column))}
+        onClick={() => onSortChange(column, nextDirection)}
         className="flex items-center gap-1 rounded-xs text-sm text-text-faint hover:text-text-secondary"
       >
         {label}

@@ -26,12 +26,20 @@ export class NexusCallError extends Error {
   readonly code: string;
   /** Whether the same request may succeed later. */
   readonly retryable: boolean;
+  /** Structured details from API.md 4, for example `details.reason` of `roots.add`. */
+  readonly details?: Record<string, unknown>;
 
-  constructor(code: string, message: string, retryable = false) {
+  constructor(
+    code: string,
+    message: string,
+    retryable = false,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "NexusCallError";
     this.code = code;
     this.retryable = retryable;
+    this.details = details;
   }
 }
 
@@ -78,7 +86,8 @@ export async function nexusCall<R extends Request>(
       typeof error["message"] === "string"
         ? error["message"]
         : "The NEXUS core rejected the request.";
-    throw new NexusCallError(code, message, data?.["retryable"] === true);
+    const details = isRecord(data?.["details"]) ? data["details"] : undefined;
+    throw new NexusCallError(code, message, data?.["retryable"] === true, details);
   }
 
   if (!("result" in response)) {

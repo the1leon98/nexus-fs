@@ -1,24 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, UIEvent } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
-import { demoFiles, demoFolder, demoSubfolders } from "../demo/demoData";
-import { sortFiles, type SortDirection, type SortKey } from "../lib/fileList";
-import { ContextMenu } from "../components/ContextMenu";
-import { DetailsPanel } from "../components/DetailsPanel";
+import type { FileEntryDto } from "../generated/protocol";
+import { useFileMetadata } from "../data/useFolder";
+import { useWorkspace } from "../app/workspace";
+import { nexusCall } from "../lib/nexus";
+import { describeError } from "../lib/errors";
+import { toExplorerFile, topExtensions, type ExplorerFile } from "../lib/fileRows";
+import { FileTable, type FileTableSortKey } from "../components/FileTable";
 import { FileGrid } from "../components/FileGrid";
-import { FileTable } from "../components/FileTable";
+import { DetailsPanel } from "../components/DetailsPanel";
 import { FolderCard } from "../components/FolderCard";
+import { ContextMenu } from "../components/ContextMenu";
 import { Toast } from "../components/Toast";
-import { useDemoWorkspace } from "../app/demoWorkspace";
 
 type ViewMode = "list" | "grid";
-
-/**
- * The approved Explorer screen starts with two files selected ("2 selected · 3.0 MB",
- * UI_SPEC.md 3.4 and `explorer.png`), so the demo does the same on first load.
- */
-const initialSelectionIds = ["file-brand-guidelines", "file-copy-deck"] as const;
 
 interface ToastState {
   readonly message: string;
@@ -31,7 +28,7 @@ interface MenuState {
   readonly kind: "file" | "folder";
   readonly x: number;
   readonly y: number;
-  readonly file?: FileEntry;
+  readonly file?: ExplorerFile;
   readonly folderId?: string;
 }
 
@@ -40,41 +37,82 @@ interface ExplorerPageProps {
   readonly onCloseDetails: () => void;
 }
 
-/** Explorer with list/grid views, selection, details panel and context menus (UI_SPEC.md 4.2). */
-export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps) {
-  const { setSelectedFiles } = useDemoWorkspace();
-  const [view, setView] = useState<ViewMode>("list");
-  const [sortKey, setSortKey] = useState<SortKey>("name");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>(initialSelectionIds);
-  const [anchorId, setAnchorId] = useState<string | null>(initialSelectionIds[0]);
-  const [detailFileId, setDetailFileId] = useState<string | null>(
-    initialSelectionIds[initialSelectionIds.length - 1] ?? null,
+function folderLabelExtensions(items: readonly FileEntryDto[]): readonly [string, string] {
+  const extensions = topExtensions(
+    items.filter((entry) => entry.kind !== "folder").map((entry) => entry.name),
   );
+  return [extensions[0] ?? "", extensions[1] ?? ""];
+}
+
+/** Explorer with real folders and files from the core (UI_SPEC.md 4.2). */
+export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps) {
+  const {
+    roots,
+    rootsLoading,
+    rootsError,
+    reloadRoots,
+    currentRoot,
+    relPath,
+    currentFolderName,
+    listing,
+    sort,
+    order,
+    setSort,
+    openFolder,
+    addRootFromDialog,
+    setSelection,
+  } = useWorkspace();
+
+  const [view, setView] = useState<ViewMode>("list");
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [detailFileId, setDetailFileId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [folderColors, setFolderColors] = useState<Record<string, FolderColor>>(() =>
-    Object.fromEntries(demoSubfolders.map((folder) => [folder.id, folder.color])),
+  const [folderColors, setFolderColors] = useState<Record<string, FolderColor>>({});
+
+  const files = useMemo<ExplorerFile[]>(
+    () => listing.items.filter((entry) => entry.kind !== "folder").map((entry) => toExplorerFile(entry)),
+    [listing.items],
+  );
+  const folders = useMemo(
+    () => listing.items.filter((entry) => entry.kind === "folder"),
+    [listing.items],
+  );
+  const labels = useMemo(() => folderLabelExtensions(listing.items), [listing.items]);
+  const folderCards = useMemo<FolderCardData[]>(
+    () =>
+      folders.map((folder) => ({
+        id: folder.rel_path,
+        name: folder.name,
+        meta: "Folder",
+        color: folderColors[folder.rel_path] ?? "grey",
+        labels,
+      })),
+    [folderColors, folders, labels],
   );
 
-  const sortedFiles = useMemo(
-    () => sortFiles(demoFiles, sortKey, sortDirection),
-    [sortKey, sortDirection],
-  );
-
+  const detailFile = files.find((file) => file.id === detailFileId) ?? null;
+  const metadata = useFileMetadata(currentRoot?.root_id ?? null, detailFile?.id ?? null);
   const selectedFiles = useMemo(
-    () => sortedFiles.filter((file) => selectedIds.includes(file.id)),
-    [sortedFiles, selectedIds],
+    () => files.filter((file) => selectedIds.includes(file.id)),
+    [files, selectedIds],
   );
   const selectedSizeBytes = selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
-  const detailFile = selectedFiles.find((file) => file.id === detailFileId) ?? null;
+
+  // A new folder or sort starts with a clean selection and status line.
+  useEffect(() => {
+    setSelectedIds([]);
+    setAnchorId(null);
+    setDetailFileId(null);
+    setSelection({ count: 0, sizeBytes: 0 });
+  }, [currentRoot?.root_id, relPath, sort, order, setSelection]);
 
   useEffect(() => {
-    setSelectedFiles(selectedFiles);
-  }, [selectedFiles, setSelectedFiles]);
+    setSelection({ count: selectedFiles.length, sizeBytes: selectedSizeBytes });
+  }, [selectedFiles.length, selectedSizeBytes, setSelection]);
 
-  // Leaving the Explorer clears the selection shown in the status bar.
-  useEffect(() => () => setSelectedFiles([]), [setSelectedFiles]);
+  useEffect(() => () => setSelection({ count: 0, sizeBytes: 0 }), [setSelection]);
 
   function handleSelection(ids: string[], anchor: string | null) {
     setSelectedIds(ids);
@@ -86,38 +124,105 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     setToast({ message: "Available in a later version", tone: "info" });
   }
 
-  function handleSort(key: SortKey, direction: SortDirection) {
-    setSortKey(key);
-    setSortDirection(direction);
+  function handleSort(key: FileTableSortKey, direction: "asc" | "desc") {
+    setSort(key, direction);
   }
 
   function handleFolderColor(folderId: string, color: FolderColor) {
-    const previous = folderColors[folderId];
+    const previous = folderColors[folderId] ?? "grey";
     setFolderColors((current) => ({ ...current, [folderId]: color }));
     setToast({
       message: "Folder color updated",
       tone: "success",
       actionLabel: "Undo",
       onAction: () => {
-        setFolderColors((current) => ({ ...current, [folderId]: previous ?? "grey" }));
+        setFolderColors((current) => ({ ...current, [folderId]: previous }));
         setToast(null);
       },
     });
   }
 
-  const folderMenu = menu?.kind === "folder"
-    ? demoSubfolders.find((folder) => folder.id === menu.folderId)
-    : undefined;
+  function openEntry(file: FileEntry) {
+    if (currentRoot === null) {
+      return;
+    }
+    const entry = files.find((candidate) => candidate.id === file.id);
+    if (entry?.protocolKind === "folder") {
+      openFolder(currentRoot.root_id, file.id);
+      return;
+    }
+    void nexusCall({
+      method: "files.open_external",
+      params: { target: { root_id: currentRoot.root_id, rel_path: file.id } },
+    }).catch((reason: unknown) => {
+      setToast({ message: describeError(reason), tone: "info" });
+    });
+  }
+
+  function handleScroll(event: UIEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    if (
+      listing.nextCursor !== null &&
+      !listing.loading &&
+      !listing.loadingMore &&
+      element.scrollHeight - element.scrollTop - element.clientHeight < 320
+    ) {
+      listing.loadMore();
+    }
+  }
+
+  if (rootsLoading && roots.length === 0) {
+    return <FolderStateMessage text="Loading storage areas…" />;
+  }
+
+  if (rootsError !== null) {
+    return <FolderStateMessage text={rootsError} actionLabel="Try again" onAction={reloadRoots} />;
+  }
+
+  if (roots.length === 0) {
+    return (
+      <FolderStateMessage
+        text="Add a folder to get started."
+        actionLabel="Add folder"
+        onAction={() => void addRootFromDialog()}
+      />
+    );
+  }
+
+  if (currentRoot === null) {
+    return <FolderStateMessage text="Select a storage area in the sidebar." />;
+  }
+
+  if (listing.error !== null) {
+    return (
+      <FolderStateMessage
+        text={listing.error}
+        actionLabel="Try again"
+        onAction={() => listing.reload()}
+      />
+    );
+  }
+
+  if (listing.loading && listing.items.length === 0) {
+    return <FolderStateMessage text="Loading folder…" />;
+  }
+
+  const tableSort: FileTableSortKey = sort === "modified" || sort === "size" ? sort : "name";
+  const folderMenu =
+    menu?.kind === "folder" ? folderCards.find((folder) => folder.id === menu.folderId) : undefined;
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6" onScroll={handleScroll}>
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="m-0 text-2xl font-semibold tracking-[-0.01em] text-text-primary">
-              {demoFolder.name}
+              {currentFolderName}
             </h1>
-            <p className="m-0 mt-1 text-base text-text-subtle">{demoFolder.meta}</p>
+            <p className="m-0 mt-1 text-base text-text-subtle" title={currentRoot.path}>
+              {`${listing.files} files · ${listing.folders} folders here`}
+              {listing.skipped > 0 ? ` · ${listing.skipped} entries skipped` : ""}
+            </p>
           </div>
 
           <div className="flex flex-none items-center gap-2">
@@ -158,23 +263,27 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
           </div>
         </div>
 
-        <SectionTitle title="Folders" count={demoSubfolders.length} />
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {demoSubfolders.map((folder) => (
-            <FolderCard
-              key={folder.id}
-              folder={{ ...folder, color: folderColors[folder.id] ?? folder.color }}
-              onOpen={showUnavailable}
-              onContextMenu={(target: FolderCardData, event) =>
-                setMenu({ kind: "folder", folderId: target.id, x: event.clientX, y: event.clientY })
-              }
-            />
-          ))}
-        </div>
+        <SectionTitle title="Folders" count={listing.folders} />
+        {folderCards.length === 0 ? (
+          <p className="m-0 text-base text-text-placeholder">No subfolders in this folder.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {folderCards.map((folder) => (
+              <FolderCard
+                key={folder.id}
+                folder={folder}
+                onOpen={(target) => openFolder(currentRoot.root_id, target.id)}
+                onContextMenu={(target, event) =>
+                  setMenu({ kind: "folder", folderId: target.id, x: event.clientX, y: event.clientY })
+                }
+              />
+            ))}
+          </div>
+        )}
 
         <SectionTitle
           title="Files in this folder"
-          count={sortedFiles.length}
+          count={listing.files}
           right={
             <span className="text-sm text-text-faint">
               Right-click for actions · Ctrl+click to multi-select
@@ -184,27 +293,30 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
 
         {view === "list" ? (
           <FileTable
-            files={sortedFiles}
+            files={files}
             selectedIds={selectedIds}
             anchorId={anchorId}
-            sortKey={sortKey}
-            sortDirection={sortDirection}
+            sortKey={tableSort}
+            sortDirection={order}
             onSelectionChange={handleSelection}
             onSortChange={handleSort}
-            onOpen={showUnavailable}
+            onOpen={openEntry}
             onContextMenu={(file, position) =>
-              setMenu({ kind: "file", file, x: position.x, y: position.y })
+              setMenu({ kind: "file", file: file as ExplorerFile, x: position.x, y: position.y })
             }
+            onLoadMore={listing.nextCursor === null ? undefined : listing.loadMore}
+            loadingMore={listing.loadingMore}
+            emptyMessage="This folder has no files."
           />
         ) : (
           <FileGrid
-            files={sortedFiles}
+            files={files}
             selectedIds={selectedIds}
             anchorId={anchorId}
             onSelectionChange={handleSelection}
-            onOpen={showUnavailable}
+            onOpen={openEntry}
             onContextMenu={(file, position) =>
-              setMenu({ kind: "file", file, x: position.x, y: position.y })
+              setMenu({ kind: "file", file: file as ExplorerFile, x: position.x, y: position.y })
             }
           />
         )}
@@ -213,9 +325,15 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
       {detailsOpen ? (
         <DetailsPanel
           file={detailFile}
+          metadata={metadata.metadata}
           selectedCount={selectedIds.length}
           selectedSizeBytes={selectedSizeBytes}
           onClose={onCloseDetails}
+          onOpen={() => {
+            if (detailFile !== null) {
+              openEntry(detailFile);
+            }
+          }}
           onAction={showUnavailable}
         />
       ) : null}
@@ -225,7 +343,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
           kind={menu.kind}
           x={menu.x}
           y={menu.y}
-          folderColor={folderMenu ? folderColors[folderMenu.id] : undefined}
+          folderColor={folderMenu ? folderColors[folderMenu.id] ?? "grey" : undefined}
           onClose={() => setMenu(null)}
           onAction={showUnavailable}
           onFolderColor={
@@ -244,6 +362,34 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
           onAction={toast.onAction}
         />
       ) : null}
+    </div>
+  );
+}
+
+function FolderStateMessage({
+  text,
+  actionLabel,
+  onAction,
+}: {
+  text: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center px-7 py-6">
+      <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface-card px-6 py-8 text-center">
+        <p className="m-0 text-base text-text-placeholder">{text}</p>
+        {actionLabel === undefined || onAction === undefined ? null : (
+          <button
+            type="button"
+            onClick={onAction}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+          >
+            <FolderPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+            {actionLabel}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

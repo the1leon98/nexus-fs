@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bot, Check } from "lucide-react";
 import { nexusCall } from "../lib/nexus";
 import { formatSelectionBytes } from "../lib/fileList";
-import { demoFiles, demoStatus, demoSubfolders } from "../demo/demoData";
-import { useDemoWorkspace } from "./demoWorkspace";
+import { useWorkspace } from "./workspace";
 
 interface CoreConnection {
   readonly protocolVersion: string | null;
@@ -49,49 +47,38 @@ function useCoreConnection(): CoreConnection {
   return connection;
 }
 
-interface StatusBarProps {
-  readonly onShowActivity: () => void;
-}
-
-/** Status bar with live demo counters, connection hints and the core protocol version (UI_SPEC.md 3.4). */
-export function StatusBar({ onShowActivity }: StatusBarProps) {
+/**
+ * Status bar with real counters (UI_SPEC.md 3.4).
+ *
+ * The index, agent and approval areas stay hidden until their features exist; the bar never shows
+ * invented numbers. The protocol version still comes from `system.status`.
+ */
+export function StatusBar() {
   const { protocolVersion, failed } = useCoreConnection();
-  const { selectedFiles, approvals } = useDemoWorkspace();
+  const { currentRoot, listing, selection } = useWorkspace();
   const coreLabel =
     protocolVersion !== null ? `Protocol ${protocolVersion}` : failed ? "Core offline" : "Protocol …";
-  const selectedSizeBytes = selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+
+  const counterLabel =
+    currentRoot === null
+      ? "No storage area selected"
+      : `${listing.folders} folders · ${listing.files} files here`;
   const selectionLabel =
-    selectedFiles.length > 0
-      ? `${selectedFiles.length} selected · ${formatSelectionBytes(selectedSizeBytes)}`
+    selection.count > 0
+      ? `${selection.count} selected · ${formatSelectionBytes(selection.sizeBytes)}`
       : null;
 
   return (
     <footer className="flex h-statusbar flex-none items-center gap-[18px] border-t border-border-subtle bg-bg-chrome px-4 text-sm text-text-faint">
-      <span className="whitespace-nowrap">{`${demoSubfolders.length} folders · ${demoFiles.length} files here · ${demoStatus.filesTotal} in total`}</span>
+      <span className="whitespace-nowrap">{counterLabel}</span>
       {selectionLabel === null ? null : (
         <span className="hidden whitespace-nowrap text-text-muted xl:inline">{selectionLabel}</span>
       )}
       <span className="flex-1" />
       <span className="hidden items-center gap-1.5 whitespace-nowrap lg:flex">
-        <Check size={12} strokeWidth={2.4} aria-hidden="true" className="text-status-success" />
-        {`Index up to date · ${demoStatus.index}`}
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-text-placeholder" />
+        Not indexed yet
       </span>
-      <span className="flex items-center gap-1.5 whitespace-nowrap">
-        <Bot size={13} strokeWidth={1.9} aria-hidden="true" />
-        {`${demoStatus.agentsConnected} agents connected`}
-      </span>
-      <button
-        type="button"
-        onClick={onShowActivity}
-        title="Open Activity"
-        className="flex items-center gap-1.5 whitespace-nowrap rounded-xs text-text-secondary hover:text-text-primary"
-      >
-        <span
-          aria-hidden="true"
-          className="block h-1.5 w-1.5 rounded-2xs bg-accent-default shadow-[0_0_6px_var(--nx-color-accent-glow)]"
-        />
-        {`${approvals.length} awaiting approval`}
-      </button>
       <span
         className="hidden whitespace-nowrap text-xs text-text-faint xl:inline"
         title={failed ? "The NEXUS core is not reachable." : "Protocol version reported by the NEXUS core."}

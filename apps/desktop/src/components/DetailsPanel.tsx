@@ -1,8 +1,7 @@
 import { Plus, ShieldCheck, Sparkles, X } from "lucide-react";
+import type { FileMetadataDto } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
-import { demoAgentAccess } from "../demo/demoData";
 import { formatSelectionBytes } from "../lib/fileList";
-import { Avatar } from "./Avatar";
 import { FileIcon } from "./FileIcon";
 import { TagChip } from "./TagChip";
 
@@ -20,18 +19,22 @@ const kindLabel: Record<FileKind, string> = {
 
 interface DetailsPanelProps {
   readonly file: FileEntry | null;
+  readonly metadata: FileMetadataDto | null;
   readonly selectedCount: number;
   readonly selectedSizeBytes: number;
   readonly onClose: () => void;
+  readonly onOpen: () => void;
   readonly onAction: (label: string) => void;
 }
 
-/** Details panel with metadata, tags and folder-level agent access (UI_SPEC.md 3.7). */
+/** Details panel with real metadata; tags and agent access follow in later sprints (UI_SPEC.md 3.7). */
 export function DetailsPanel({
   file,
+  metadata,
   selectedCount,
   selectedSizeBytes,
   onClose,
+  onOpen,
   onAction,
 }: DetailsPanelProps) {
   return (
@@ -77,7 +80,7 @@ export function DetailsPanel({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => onAction("Open")}
+              onClick={onOpen}
               className="flex h-9 flex-1 items-center justify-center rounded-lg border border-border-strong bg-surface-input text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
               Open
@@ -94,16 +97,12 @@ export function DetailsPanel({
 
           <dl className="flex flex-col gap-2 text-base">
             <MetaRow label="Modified" value={file.modifiedLabel} />
-            <MetaRow
-              label="Modified by"
-              value={
-                file.approvalAgent ? `${file.approvalAgent} (approved by you)` : "You"
-              }
-            />
-            <MetaRow label="Location" value={"D:\\Clients\\Halden Studio\\Brand Refresh 2026"} />
+            <MetaRow label="Modified by" value="—" />
+            <MetaRow label="Location" value={metadata?.path ?? "—"} />
             <div className="flex items-start gap-3">
               <dt className="w-20 flex-none pt-1 text-text-placeholder">Tags</dt>
               <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {file.tags.length === 0 ? <span className="text-text-faint">—</span> : null}
                 {file.tags.map((tag) => (
                   <TagChip key={tag.name} name={tag.name} color={tag.color} />
                 ))}
@@ -130,13 +129,7 @@ export function DetailsPanel({
                 Manage
               </button>
             </div>
-            {demoAgentAccess.map((agent) => (
-              <div key={agent.name} className="flex items-center gap-2.5 py-0.5">
-                <Avatar initial={agent.initial} label={agent.name} className="h-6 w-6 text-2xs" />
-                <span className="flex-1 text-base text-text-secondary">{agent.name}</span>
-                <span className="text-sm text-text-faint">{agent.scope}</span>
-              </div>
-            ))}
+            <span className="text-base text-text-faint">Available in a later version</span>
           </div>
 
           <div className="flex gap-2.5 rounded-lg border border-border-default bg-surface-inset p-3 text-base text-text-subtle">

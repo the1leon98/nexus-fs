@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- The desktop app shows real storage areas and folder contents. The sidebar loads the configured
+  roots, the `+` button opens the Windows folder dialog through a host command and adds the selection
+  with `roots.add`, and the Explorer lists folders and files directly from the core: server-side
+  sorting, paging while scrolling, folder cards with type labels, a details panel fed by
+  `files.get_metadata`, and double-click opens folders or starts the default program
+  (`files.open_external`). The status bar shows real counters and "Not indexed yet"; a database that
+  cannot be opened is reported in the window instead of closing the app. Folder colors and other
+  actions without a backend still report "Available in a later version".
 - `nexus-db` opens the SQLite database in WAL mode with one writing connection and up to four read-only
   connections. Migration `0001_init` creates `volumes`, `storage_roots`, `settings` and the append-only
   `audit_events`, all as `STRICT` tables, with typed repository functions for each of them. Existing data

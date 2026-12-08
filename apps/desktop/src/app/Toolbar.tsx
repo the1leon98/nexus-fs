@@ -10,7 +10,7 @@ interface ToolbarProps {
   readonly onForward: () => void;
   readonly canGoForward: boolean;
   readonly breadcrumb: readonly BreadcrumbItem[];
-  readonly onBreadcrumb: (label: string) => void;
+  readonly onBreadcrumb: (index: number) => void;
   readonly searchRef: RefObject<HTMLInputElement | null>;
   readonly onSearchSubmit: () => void;
   readonly detailsOpen: boolean;
@@ -87,7 +87,7 @@ export function Toolbar({
             ) : null}
             <button
               type="button"
-              onClick={() => onBreadcrumb(item.label)}
+              onClick={() => onBreadcrumb(index)}
               aria-current={item.current ? "page" : undefined}
               className={`max-w-48 truncate rounded-xs px-1.5 py-1 hover:bg-surface-menu-hover ${
                 item.current

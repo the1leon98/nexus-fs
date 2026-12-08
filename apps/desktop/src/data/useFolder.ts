@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  FileEntryDto,
+  FileMetadataDto,
+  FileSort,
+  FilesListResult,
+  SortOrder,
+} from "../generated/protocol";
+import { nexusCall } from "../lib/nexus";
+import { describeError } from "../lib/errors";
+
+/** Page size used by the Explorer; the core allows 1 to 1000 entries. */
+export const FOLDER_PAGE_SIZE = 500;
+
+export interface FolderState {
+  readonly items: readonly FileEntryDto[];
+  readonly folders: number;
+  readonly files: number;
+  readonly skipped: number;
+  readonly nextCursor: string | null;
+  readonly indexFreshAt: number | null;
+  readonly loading: boolean;
+  readonly loadingMore: boolean;
+  readonly error: string | null;
+  readonly loadMore: () => void;
+  readonly reload: () => void;
+}
+
+function emptyState(): Omit<FolderState, "loadMore" | "reload"> {
+  return {
+    items: [],
+    folders: 0,
+    files: 0,
+    skipped: 0,
+    nextCursor: null,
+    indexFreshAt: null,
+    loading: false,
+    loadingMore: false,
+    error: null,
+  };
+}
+
+/**
+ * Loads one folder directly from the core (index follows in Sprint 3).
+ *
+ * Sorting and paging happen in the core. `loadMore` appends the next cursor page; a new sort, root
+ * or folder starts again from the first page and invalidates every response still in flight.
+ */
+export function useFolder(
+  rootId: string | null,
+  relPath: string,
+  sort: FileSort,
+  order: SortOrder,
+): FolderState {
+  const [state, setState] = useState<Omit<FolderState, "loadMore" | "reload">>(emptyState);
+  const request = useRef(0);
+  const [reloadToken, setReloadToken] = useState(0);
+  const moreInFlight = useRef(false);
+
+  const applyPage = useCallback(
+    (result: FilesListResult, append: boolean, requestId: number) => {
+      if (request.current !== requestId) {
+        return;
+      }
+      setState((current) => ({
+        items: append ? [...current.items, ...result.items] : result.items,
+        folders: result.folders,
+        files: result.files,
+        skipped: result.skipped,
+        nextCursor: result.next_cursor ?? null,
+        indexFreshAt: result.index_fresh_at ?? null,
+        loading: false,
+        loadingMore: false,
+        error: null,
+      }));
+      moreInFlight.current = false;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const requestId = request.current + 1;
+    request.current = requestId;
+    moreInFlight.current = false;
+
+    if (rootId === null) {
+      setState(emptyState());
+      return;
+    }
+
+    setState({ ...emptyState(), loading: true });
+    void nexusCall({
+      method: "files.list",
+      params: {
+        root_id: rootId,
+        rel_path: relPath,
+        sort,
+        order,
+        limit: FOLDER_PAGE_SIZE,
+      },
+    })
+      .then((result) => applyPage(result, false, requestId))
+      .catch((reason: unknown) => {
+        if (request.current === requestId) {
+          setState((current) => ({
+            ...current,
+            loading: false,
+            loadingMore: false,
+            error: describeError(reason),
+          }));
+        }
+      });
+  }, [applyPage, order, reloadToken, relPath, rootId, sort]);
+
+  const loadMore = useCallback(() => {
+    const cursor = state.nextCursor;
+    if (rootId === null || cursor === null || state.loading || moreInFlight.current) {
+      return;
+    }
+
+    const requestId = request.current;
+    moreInFlight.current = true;
+    setState((current) => ({ ...current, loadingMore: true }));
+    void nexusCall({
+      method: "files.list",
+      params: {
+        root_id: rootId,
+        rel_path: relPath,
+        sort,
+        order,
+        limit: FOLDER_PAGE_SIZE,
+        cursor,
+      },
+    })
+      .then((result) => applyPage(result, true, requestId))
+      .catch((reason: unknown) => {
+        moreInFlight.current = false;
+        if (request.current === requestId) {
+          setState((current) => ({
+            ...current,
+            loadingMore: false,
+            error: describeError(reason),
+          }));
+        }
+      });
+  }, [applyPage, order, relPath, rootId, sort, state.loading, state.nextCursor]);
+
+  const reload = useCallback(() => setReloadToken((token) => token + 1), []);
+
+  return { ...state, loadMore, reload };
+}
+
+export interface MetadataState {
+  readonly metadata: FileMetadataDto | null;
+  readonly loading: boolean;
+  readonly error: string | null;
+}
+
+/** Loads `files.get_metadata` for the selected row, without hashing the whole file. */
+export function useFileMetadata(
+  rootId: string | null,
+  relPath: string | null,
+): MetadataState {
+  const [state, setState] = useState<MetadataState>({
+    metadata: null,
+    loading: false,
+    error: null,
+  });
+  const request = useRef(0);
+
+  useEffect(() => {
+    const requestId = request.current + 1;
+    request.current = requestId;
+
+    if (rootId === null || relPath === null || relPath.length === 0) {
+      setState({ metadata: null, loading: false, error: null });
+      return;
+    }
+
+    setState({ metadata: null, loading: true, error: null });
+    void nexusCall({
+      method: "files.get_metadata",
+      params: { target: { root_id: rootId, rel_path: relPath }, include_hash: false },
+    })
+      .then((metadata) => {
+        if (request.current === requestId) {
+          setState({ metadata, loading: false, error: null });
+        }
+      })
+      .catch((reason: unknown) => {
+        if (request.current === requestId) {
+          setState({ metadata: null, loading: false, error: describeError(reason) });
+        }
+      });
+  }, [relPath, rootId]);
+
+  return state;
+}

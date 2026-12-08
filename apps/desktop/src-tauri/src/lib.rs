@@ -18,14 +18,38 @@ use nexus_protocol::{
 };
 use serde_json::{Value, json};
 use tauri::{Manager, State};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// Client name reported in the request context (display only).
 const CLIENT_NAME: &str = "nexus-desktop";
 
-/// Host state shared by all `nexus_call` invocations.
+/// Host state shared by all commands.
+///
+/// When the core cannot start (for example because the data folder is not writable), the host stays
+/// alive and stores the reason instead of aborting. The frontend then shows the message and every
+/// `nexus_call` answers with `INTERNAL` (S2-08).
 pub struct AppState {
-    handler: Arc<dyn Handler>,
+    handler: Option<Arc<dyn Handler>>,
     session_id: SessionId,
+    startup_error: Option<String>,
+}
+
+impl AppState {
+    fn ready(handler: Arc<dyn Handler>, session_id: SessionId) -> Self {
+        Self {
+            handler: Some(handler),
+            session_id,
+            startup_error: None,
+        }
+    }
+
+    fn failed(message: impl Into<String>) -> Self {
+        Self {
+            handler: None,
+            session_id: SessionId::new(),
+            startup_error: Some(message.into()),
+        }
+    }
 }
 
 /// Connects the core to the transport handler trait.
@@ -126,28 +150,81 @@ async fn handle_request(handler: Arc<dyn Handler>, session_id: SessionId, reques
     }
 }
 
-/// The single frontend-facing command: forward one protocol request to the core.
+/// Routes one request to the core, or answers with the stored startup error.
+async fn handle_app_request(state: &AppState, request: Value) -> Value {
+    match &state.handler {
+        Some(handler) => handle_request(Arc::clone(handler), state.session_id, request).await,
+        None => {
+            let message = state
+                .startup_error
+                .clone()
+                .unwrap_or_else(|| "NEXUS FS could not start.".to_string());
+            error_response(
+                request_id(&request),
+                NexusError::new(ErrorCode::Internal, message),
+            )
+        }
+    }
+}
+
+/// The frontend-facing command: forward one protocol request to the core.
 #[tauri::command]
 async fn nexus_call(state: State<'_, AppState>, request: Value) -> Result<Value, &'static str> {
-    let handler = Arc::clone(&state.handler);
-    let session_id = state.session_id;
-    Ok(handle_request(handler, session_id, request).await)
+    Ok(handle_app_request(state.inner(), request).await)
+}
+
+/// Converts the dialog result into a path the frontend can pass to `roots.add`.
+///
+/// A cancelled dialog yields `None`. Kept separate from the Tauri wrapper so the mapping can be
+/// tested without opening a window (S2-08).
+fn folder_path(selection: Option<FilePath>) -> Option<String> {
+    selection
+        .and_then(|path| path.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// Opens the native Windows folder dialog and returns the selected folder.
+///
+/// Only the host may use the dialog plugin; the frontend receives the path through this command and
+/// then calls `roots.add` (D-131).
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
+    folder_path(app.dialog().file().blocking_pick_folder())
+}
+
+/// Reports why the core could not start, or `None` when it is running.
+#[tauri::command]
+fn startup_error(state: State<'_, AppState>) -> Option<String> {
+    state.startup_error.clone()
 }
 
 /// Starts the desktop application.
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let config = CoreConfig::from_env(env!("CARGO_PKG_VERSION"))?;
-            let core = Arc::new(tauri::async_runtime::block_on(Core::start(config))?);
-            let handler: Arc<dyn Handler> = Arc::new(CoreHandler(core));
-            app.manage(AppState {
-                handler,
-                session_id: SessionId::new(),
-            });
+            let state = match CoreConfig::from_env(env!("CARGO_PKG_VERSION")) {
+                Ok(config) => match tauri::async_runtime::block_on(Core::start(config)) {
+                    Ok(core) => {
+                        let handler: Arc<dyn Handler> = Arc::new(CoreHandler(Arc::new(core)));
+                        AppState::ready(handler, SessionId::new())
+                    }
+                    Err(error) => AppState::failed(format!(
+                        "NEXUS FS could not open its data folder. Choose a writable folder or set NEXUS_DATA_DIR. ({error})"
+                    )),
+                },
+                Err(error) => AppState::failed(format!(
+                    "NEXUS FS could not determine its data folder. Set NEXUS_DATA_DIR to a writable folder. ({error})"
+                )),
+            };
+            app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![nexus_call])
+        .invoke_handler(tauri::generate_handler![
+            nexus_call,
+            pick_folder,
+            startup_error
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the NEXUS FS desktop application");
 }
@@ -259,5 +336,38 @@ mod tests {
 
         assert_eq!(response["id"], 11);
         assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
+    }
+
+    #[tokio::test]
+    async fn a_startup_error_is_reported_to_the_frontend() {
+        let state = AppState::failed(
+            "NEXUS FS could not open its data folder. Choose a writable folder or set NEXUS_DATA_DIR.",
+        );
+
+        let response = handle_app_request(&state, status_request(9)).await;
+
+        assert_eq!(response["id"], 9);
+        assert_eq!(response["error"]["data"]["nexus_code"], "INTERNAL");
+        assert_eq!(
+            response["error"]["message"],
+            "NEXUS FS could not open its data folder. Choose a writable folder or set NEXUS_DATA_DIR."
+        );
+    }
+
+    #[test]
+    fn a_cancelled_folder_dialog_returns_no_path() {
+        assert_eq!(folder_path(None), None);
+    }
+
+    #[test]
+    fn a_selected_folder_is_returned_as_text() {
+        let temp = tempfile::tempdir().expect("temp folder");
+        let selected = folder_path(Some(FilePath::Path(temp.path().to_path_buf())));
+
+        assert_eq!(
+            selected.as_deref(),
+            Some(temp.path().to_string_lossy().as_ref())
+        );
+        temp.close().expect("temp folder is deleted");
     }
 }

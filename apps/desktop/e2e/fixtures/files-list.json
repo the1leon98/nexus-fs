@@ -1,0 +1,140 @@
+{
+  "listings": {
+    "": [
+      {
+        "name": "Logos",
+        "rel_path": "Logos",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1796000000000,
+        "modified_at": 1796500000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Photography",
+        "rel_path": "Photography",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Print",
+        "rel_path": "Print",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Web",
+        "rel_path": "Web",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Brand Guidelines v4.docx",
+        "rel_path": "Brand Guidelines v4.docx",
+        "kind": "file",
+        "size": 2516582,
+        "created_at": 1796000000000,
+        "modified_at": 1796530920000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Copy Deck Website.docx",
+        "rel_path": "Copy Deck Website.docx",
+        "kind": "file",
+        "size": 655360,
+        "created_at": 1796000000000,
+        "modified_at": 1796529480000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Campaign Brief Q1.pdf",
+        "rel_path": "Campaign Brief Q1.pdf",
+        "kind": "file",
+        "size": 1153434,
+        "created_at": 1796000000000,
+        "modified_at": 1796525100000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Budget Overview.xlsx",
+        "rel_path": "Budget Overview.xlsx",
+        "kind": "file",
+        "size": 98304,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "color-tokens.json",
+        "rel_path": "color-tokens.json",
+        "kind": "file",
+        "size": 12288,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      }
+    ],
+    "Logos": [
+      {
+        "name": "Exports",
+        "rel_path": "Logos\\Exports",
+        "kind": "folder",
+        "size": null,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Logo_Mark_Black.svg",
+        "rel_path": "Logos\\Logo_Mark_Black.svg",
+        "kind": "file",
+        "size": 24576,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "Logo_Mark_White.svg",
+        "rel_path": "Logos\\Logo_Mark_White.svg",
+        "kind": "file",
+        "size": 24576,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      }
+    ],
+    "Logos\\Exports": [
+      {
+        "name": "logo-1024.png",
+        "rel_path": "Logos\\Exports\\logo-1024.png",
+        "kind": "file",
+        "size": 524288,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      }
+    ]
+  }
+}
