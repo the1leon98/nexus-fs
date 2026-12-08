@@ -133,11 +133,14 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 #### nexus-db
 - **Verantwortung:** SQLite-Verbindungen (1 Schreiber, N Leser), PRAGMAs, Migrationen,
   Repositories (typisierte Lese-/Schreibfunktionen pro Tabelle), Datenbank-Backup.
-- **Öffentliche Schnittstelle:** `Db::open(path) -> Result<Db>`, `Db::migrate()`,
+- **Öffentliche Schnittstelle:** `Db::open(path) -> Result<Db>`, `Db::migrate(backup_dir)`,
   `Db::read() -> ReadConn`, `Db::write(|tx| ...)` (Closure innerhalb einer Transaktion),
   Repository-Funktionen wie `files::upsert_batch(tx, &[..])`, `ops::insert(tx, ..)`,
-  `Db::backup_to(path)`.
-- **Abhängigkeiten:** sqlx (sqlite, runtime-tokio, migrate), nexus-protocol (nur ID-Typen).
+  `Db::backup_to(path)`, `Db::quick_check()`.
+- **Abhängigkeiten:** sqlx (sqlite, runtime-tokio, migrate, macros), serde_json, thiserror, tracing, uuid,
+  nexus-protocol (nur ID-Typen). `macros` wird nur für `migrate!` und die Zeilen-Derives gebraucht,
+  nicht für `query!` [D-115].
+- **Dateizugriff:** legt nur die eigenen Ordner für Datenbank und Sicherungen an, nie Benutzerdateien.
 - **Verboten:** nexus-filesystem, nexus-core, nexus-index.
 - **Tests:** Migration auf leerer DB; Migration von jedem früheren Schema-Stand (Fixtures);
   Constraints (FK, UNIQUE, CHECK) greifen; FTS-Trigger synchron.
@@ -380,7 +383,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 |---|---|---|
 | Rust allgemein | serde, serde_json, thiserror, anyhow (nur bins), tracing, tracing-subscriber, tracing-appender, uuid (v7), time | Grundlagen |
 | Async | tokio | Laufzeit, Named Pipes |
-| DB | sqlx (sqlite, runtime-tokio, migrate) | gemäß Stack |
+| DB | sqlx (sqlite, runtime-tokio, migrate, macros) | gemäß Stack |
 | Windows | windows | Win32-APIs |
 | FS | notify, blake3 | Watcher, Hashing |
 | Schema | schemars | JSON-Schema für TS-Typen und MCP [D-110] |

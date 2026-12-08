@@ -1,7 +1,7 @@
 ---
 title: NEXUS FS – Datenbankarchitektur
 version: 0.1-draft
-schema_version: 1 (geplant, Migration 0001_init)
+schema_version: 1 (Migration 0001_init)
 ---
 
 # Datenbank
@@ -185,8 +185,8 @@ CREATE VIRTUAL TABLE file_name_fts USING fts5(
 Synchronisierung über Trigger `AFTER INSERT/UPDATE OF name/DELETE ON file_entries`.
 Trigram findet Teilstrings ab 3 Zeichen. Bei 1–2 Zeichen: Fallback auf
 `name_key LIKE ?||'%'` (Präfix, nutzt Index nicht ideal – akzeptiert, da selten).
-Hinweis: `remove_diacritics` für trigram erfordert eine aktuelle SQLite-Version → in Task S2-01 prüfen;
-sonst ohne.
+Hinweis: `remove_diacritics` für trigram erfordert eine aktuelle SQLite-Version. Geprüft in S2-01:
+das gebündelte SQLite 3.54.1 unterstützt es (Test in `nexus-db/tests/pragmas.rs`).
 
 ### 6.5 `file_content_fts` (FTS5, Dateiinhalte) [D-114]
 ```sql
@@ -197,8 +197,8 @@ CREATE VIRTUAL TABLE file_content_fts USING fts5(
 ```
 `rowid = file_entries.entry_id`. **Contentless:** Text wird nicht gespeichert, nur der Suchindex
 (Anforderung „nichts duplizieren“). Folge: `snippet()` geht nicht; Ergebnis-Vorschau liest die Datei
-beim Anzeigen kurz an. `contentless_delete` braucht SQLite ≥ 3.43 → in Task S2-01 prüfen, welche
-Version `libsqlite3-sys` (gebündelt) liefert.
+beim Anzeigen kurz an. `contentless_delete` braucht SQLite ≥ 3.43. Geprüft in S2-01:
+`libsqlite3-sys` liefert gebündelt 3.54.1.
 Löschen: Trigger `AFTER DELETE ON file_entries` → `DELETE FROM file_content_fts WHERE rowid = old.entry_id`.
 
 ### 6.6 `content_index`
@@ -341,6 +341,11 @@ BEGIN SELECT RAISE(ABORT, 'audit_events younger than retention'); END;
 ```
 (Aufbewahrung 90 Tage; Wert bei Änderung per Migration anpassen.)
 
+**Stand Migration 0001:** `op_id` hat noch keinen Fremdschlüssel, weil `operations` erst später angelegt
+wird. SQLite lehnt sonst jeden Schreibzugriff auf `audit_events` ab (`no such table: main.operations`),
+auch bei `op_id = NULL`. Die Migration, die `operations` anlegt, muss den Fremdschlüssel nachrüsten
+(Tabelle neu aufbauen, Daten, Indizes und beide Trigger übernehmen).
+
 ### 6.15 `settings`
 | Spalte | Typ | Regeln |
 |---|---|---|
@@ -422,7 +427,9 @@ operations 1─n audit_events
 
 - Ort: `crates/nexus-db/migrations/NNNN_beschreibung.sql`, Ausführung über `sqlx::migrate!`.
 - **Nur vorwärts.** Eine einmal gemergte Migration wird nie mehr geändert (sqlx prüft Prüfsummen).
-- Vor jeder Migration: Sicherung per `VACUUM INTO backups\pre-migration-<version>.db`.
+- Vor jeder Migration: Sicherung per `VACUUM INTO backups\pre-migration-<version>.db`, sofern die DB schon
+  Tabellen enthält. `<version>` ist die Zielversion. Existiert die Datei nach einem Fehlversuch bereits,
+  bekommt die neue Sicherung einen Zeitstempel; vorhandene Sicherungen werden nie überschrieben.
 - Öffnet `nexusd` eine DB mit **neuerer** Schemaversion als bekannt → Abbruch mit `SCHEMA_TOO_NEW`
   (kein stilles Downgrade).
 - Jede Migration braucht einen Test: leere DB → alle Migrationen; und Fixture des vorherigen Stands → neu.

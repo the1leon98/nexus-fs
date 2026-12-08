@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `nexus-db` opens the SQLite database in WAL mode with one writing connection and up to four read-only
+  connections. Migration `0001_init` creates `volumes`, `storage_roots`, `settings` and the append-only
+  `audit_events`, all as `STRICT` tables, with typed repository functions for each of them. Existing data
+  is backed up before a migration, databases of a newer version are rejected, and `Db::backup_to` and
+  `Db::quick_check` cover backups and integrity checks. The app does not use the database yet.
+
 ## [0.1.0-dev.1] - 2026-12-08
 
 Sprint 1 – project foundation: the desktop app starts with the approved shell and reads `system.status`
