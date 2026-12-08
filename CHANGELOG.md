@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `audit_events`, all as `STRICT` tables, with typed repository functions for each of them. Existing data
   is backed up before a migration, databases of a newer version are rejected, and `Db::backup_to` and
   `Db::quick_check` cover backups and integrity checks. The app does not use the database yet.
+- `nexus-filesystem` validates and normalizes paths: `NormalizedPath` accepts only absolute drive paths and
+  rejects device and network paths, alternate data streams, reserved names and forbidden characters;
+  `join_relative` never leaves the storage root; `validate_new_name` checks names before something is
+  created. `PathKey` compares names exactly like Windows does, without Unicode normalization.
 
 ## [0.1.0-dev.1] - 2026-12-08
 

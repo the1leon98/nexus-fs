@@ -116,12 +116,13 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
   Änderungsüberwachung (`ReadDirectoryChangesW` über `notify`).
 - **Öffentliche Schnittstelle (Auszug):**
   `NormalizedPath::parse(&str) -> Result<NormalizedPath, PathError>`,
+  `NormalizedPath::join_relative(root, rel)`, `validate_new_name(name)`,
   `PathKey` (vergleichbarer Schlüssel), `list_volumes()`, `read_dir(&ScopedDir) -> Iterator<RawEntry>`,
   `stat(&ScopedPath) -> RawMetadata`, `read_range(..)`, `write_atomic(..)`, `rename(..)`,
   `move_to_recycle_bin(..)`, `hash_file(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
   `ScopedDir`/`ScopedPath` sind Typen, die nur erzeugt werden können, nachdem geprüft wurde,
   dass der Pfad innerhalb eines Roots liegt (siehe SECURITY.md 4).
-- **Abhängigkeiten:** std, windows, notify, blake3, (Evaluierung: cap-std [D-118], trash [D-109]).
+- **Abhängigkeiten:** std, windows, thiserror, notify, blake3, (Evaluierung: cap-std [D-118], trash [D-109]).
 - **Verboten:** nexus-db, nexus-core, nexus-protocol, tokio-Laufzeit in der öffentlichen API
   (blockierende API; der Core ruft sie über `spawn_blocking`).
 - **Besonderheit:** Einziges Crate mit `unsafe` (Windows-API). Jede `unsafe`-Stelle braucht

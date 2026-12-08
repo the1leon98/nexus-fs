@@ -58,7 +58,8 @@ Mehraufwand kaum messbar ist. Im Benchmark (Sprint 8) überprüfen.
   NEXUS speichert daher zwei Spalten:
   - `name` / `rel_path`: exakt wie auf der Platte (Anzeige).
   - `name_key` / `rel_path_key`: Vergleichsschlüssel = Großschreibung nach **Windows-Regeln**
-    (`CompareStringOrdinal(..., ignoreCase=TRUE)`-kompatibel, umgesetzt in `nexus-filesystem::PathKey`).
+    (`CompareStringOrdinal(..., ignoreCase=TRUE)`-kompatibel, umgesetzt in `nexus-filesystem::PathKey`
+    mit `RtlUpcaseUnicodeChar`; ein Test vergleicht alle BMP-Zeichen mit Windows).
     **Nicht** Rusts `to_lowercase()` – das weicht bei einigen Zeichen ab (z. B. türkisches i, ß).
 - **Keine Unicode-Normalisierung** (NFC/NFD) im Schlüssel: NTFS behandelt `é` (NFC) und `é` (NFD) als
   verschiedene Namen; beide Dateien können im selben Ordner existieren. Normalisierung würde sie

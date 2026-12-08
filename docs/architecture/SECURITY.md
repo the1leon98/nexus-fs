@@ -91,6 +91,14 @@ Ablehnen mit `PATH_INVALID`:
 Lexikalische Normalisierung: `/` → `\`, doppelte Trenner entfernen, `.` entfernen, `..` auflösen.
 Ein `..`, das über den Root hinausführt → `PATH_OUTSIDE_ROOT`.
 
+Festlegungen der Umsetzung (S2-02):
+- Von außen wird **jede** `\\?\`-Form abgelehnt, auch `\\?\C:\…`. Intern erzeugt `to_win32_long()` sie selbst.
+- Jede Komponente wird geprüft, auch wenn ein späteres `..` sie wieder entfernt.
+- Verlässt ein relativer Pfad den Root, wird er abgelehnt, auch wenn er danach zurückführt (`..\Projects\x`).
+- `..` oberhalb des Laufwerks (`C:\..`) → `PATH_INVALID`.
+- Komponenten nur aus Punkten und Leerzeichen (`...`, `.. `) → `PATH_INVALID`, auch beim Lesen. Win32 schneidet
+  solche Zeichen am Ende ab; ein anderes Programm könnte `.. ` deshalb als `..` verstehen.
+
 ### 4.2 Auflösung gegen den Root (Path Traversal, Links, TOCTOU)
 Lexikalische Prüfung allein reicht **nicht**, weil Junctions/Symlinks aus dem Root herauszeigen können
 und sich der Zustand zwischen Prüfen und Benutzen ändern kann (TOCTOU). Verbindliches Verfahren:
