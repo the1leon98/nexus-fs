@@ -117,7 +117,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Öffentliche Schnittstelle (Auszug):**
   `NormalizedPath::parse(&str) -> Result<NormalizedPath, PathError>`,
   `NormalizedPath::join_relative(root, rel)`, `validate_new_name(name)`,
-  `PathKey` (vergleichbarer Schlüssel), `list_volumes()`, `read_dir(&ScopedDir) -> Iterator<RawEntry>`,
+  `PathKey` (vergleichbarer Schlüssel), `list_volumes()`, `volume_for_path(&NormalizedPath)`, `read_dir(&ScopedDir) -> Iterator<RawEntry>`,
   `stat(&ScopedPath) -> RawMetadata`, `read_range(..)`, `write_atomic(..)`, `rename(..)`,
   `move_to_recycle_bin(..)`, `hash_file(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
   `ScopedDir`/`ScopedPath` sind Typen, die nur erzeugt werden können, nachdem geprüft wurde,

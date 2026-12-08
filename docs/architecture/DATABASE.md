@@ -111,6 +111,10 @@ Physische/logische Laufwerke.
 
 Löschen: nur wenn kein Root mehr darauf verweist (`RESTRICT`).
 
+Ermittlung über `nexus-filesystem::list_volumes` und `volume_for_path`. Windows folgt dabei Links: Für einen Pfad,
+der über eine Junction auf ein anderes Laufwerk führt, kommt das Volume des **Ziels** zurück. Vor dem Anlegen eines
+Roots muss der Pfad deshalb aufgelöst werden, sonst passen `volume_id` und `rel_path` nicht zusammen.
+
 ### 6.2 `storage_roots`
 | Spalte | Typ | Regeln |
 |---|---|---|

@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   rejects device and network paths, alternate data streams, reserved names and forbidden characters;
   `join_relative` never leaves the storage root; `validate_new_name` checks names before something is
   created. `PathKey` compares names exactly like Windows does, without Unicode normalization.
+- `nexus-filesystem` detects volumes: `list_volumes` and `volume_for_path` return the volume GUID path, file
+  system, label, mount points, size and free space, so a drive is recognized after its letter has changed.
 
 ## [0.1.0-dev.1] - 2026-12-08
 
