@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0-dev.1] - 2026-12-08
+
+Sprint 1 – project foundation: the desktop app starts with the approved shell and reads `system.status`
+through the in-process transport, protocol types are generated from the Rust contract, the frontend
+tests run against a fixture transport, and `./scripts/check.ps1` is the single quality gate.
+
 ### Added
 - Reproducible app screenshots (D-124): `npm --prefix apps/desktop run screenshots` starts Vite with
   the fixture transport on port 1423 and writes `docs/screenshots/s01-shell.png` and
@@ -16,17 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the images; the normal UI suite ignores the screenshot spec.
 - `scripts/check.ps1` starts with the `public-repo-guard` step: `scripts/public-repo-guard.ps1`
   scans every tracked and unignored file of this repository
-  (`git ls-files --cached --others --exclude-standard`), skips binary content and fails on any
-  reference to a private workspace document. Every hit is printed as `path:line: term`; ignored
-  paths such as `node_modules` and `target` are never scanned.
-
-## [0.1.0-dev.1] - 2026-12-06
-
-Sprint 1 – project foundation: the desktop app starts with the approved shell and reads `system.status`
-through the in-process transport, protocol types are generated from the Rust contract, the frontend
-tests run against a fixture transport, and `./scripts/check.ps1` is the single quality gate.
-
-### Added
+  (`git ls-files --cached --others --exclude-standard`), skips binary content and fails on every line
+  that contains a term from an optional local deny list. The list is read from the
+  `NEXUS_GUARD_TERMS_FILE` environment variable (one term per line, case-insensitive); without a
+  usable list the step is skipped with a notice, so a standalone clone does not fail. Every hit is
+  printed as `path:line: term`; ignored paths such as `node_modules` and `target` are never scanned.
 - `scripts/check.ps1` runs every quality gate in one command: `cargo fmt`, `cargo clippy`,
   `cargo test`, frontend lint, typecheck, Vitest and mocked Playwright, the generated protocol types,
   the crate dependency graph, the generated design tokens and icons, the window background colour and
