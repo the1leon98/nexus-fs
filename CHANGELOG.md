@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   created. `PathKey` compares names exactly like Windows does, without Unicode normalization.
 - `nexus-filesystem` detects volumes: `list_volumes` and `volume_for_path` return the volume GUID path, file
   system, label, mount points, size and free space, so a drive is recognized after its letter has changed.
+- `nexus-filesystem` resolves paths inside storage roots on open handles (D-132). Junctions and symlinks are
+  denied or followed only into allowed roots, and a folder that is replaced in the meantime cannot redirect
+  an access. On top of it: listing folders, metadata with file IDs and hard link count, reading ranges,
+  BLAKE3 hashes, and opening files with the default program, except for programs, scripts and shortcuts.
 
 ## [0.1.0-dev.1] - 2026-12-08
 

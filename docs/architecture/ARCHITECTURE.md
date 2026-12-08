@@ -117,11 +117,13 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Öffentliche Schnittstelle (Auszug):**
   `NormalizedPath::parse(&str) -> Result<NormalizedPath, PathError>`,
   `NormalizedPath::join_relative(root, rel)`, `validate_new_name(name)`,
-  `PathKey` (vergleichbarer Schlüssel), `list_volumes()`, `volume_for_path(&NormalizedPath)`, `read_dir(&ScopedDir) -> Iterator<RawEntry>`,
+  `PathKey` (vergleichbarer Schlüssel), `list_volumes()`, `volume_for_path(&NormalizedPath)`,
+  `canonical_dir(..)` (Links auflösen, bevor ein Root angelegt wird), `RootHandle::open(..)`,
+  `RootHandle::scope(rel, Links) -> ScopedPath`, `read_dir(&ScopedPath) -> Iterator<Result<RawEntry>>`,
   `stat(&ScopedPath) -> RawMetadata`, `read_range(..)`, `write_atomic(..)`, `rename(..)`,
-  `move_to_recycle_bin(..)`, `hash_file(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
-  `ScopedDir`/`ScopedPath` sind Typen, die nur erzeugt werden können, nachdem geprüft wurde,
-  dass der Pfad innerhalb eines Roots liegt (siehe SECURITY.md 4).
+  `move_to_recycle_bin(..)`, `hash_file(..)`, `open_with_default_app(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
+  Ein `ScopedPath` entsteht nur, nachdem geprüft wurde, dass das Objekt innerhalb eines Roots liegt
+  (siehe SECURITY.md 4). Er hält das geprüfte Objekt offen; alle Operationen arbeiten an diesem Handle.
 - **Abhängigkeiten:** std, windows, thiserror, notify, blake3, (Evaluierung: trash [D-109]); kein cap-std [D-132].
 - **Verboten:** nexus-db, nexus-core, nexus-protocol, tokio-Laufzeit in der öffentlichen API
   (blockierende API; der Core ruft sie über `spawn_blocking`).

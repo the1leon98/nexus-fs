@@ -118,7 +118,15 @@ und sich der Zustand zwischen Prüfen und Benutzen ändern kann (TOCTOU). Verbin
 5. Nach dem Öffnen: `GetFinalPathNameByHandleW` + Volume-Vergleich als zweite Sicherung.
 
 Umgesetzt in `nexus-filesystem` ohne `cap-std` [D-132]: `NtCreateFile` relativ zum Handle des Elternordners, jede Komponente mit
-`FILE_OPEN_REPARSE_POINT`.
+`FILE_OPEN_REPARSE_POINT`. Festlegungen (S2-05):
+- **Links folgen:** Das Ziel wird nur aus dem Link **ausgelesen**, nie geöffnet. Liegt es in einem erlaubten Root, beginnt die Auflösung ab dessen
+  Handle neu. So wird nie etwas außerhalb geöffnet, auch kein Netzwerkpfad. Schritt 5 prüft danach den wirklichen Ort. Ziele ohne
+  Laufwerksbuchstaben gelten als außerhalb, nach 32 Links wird abgebrochen.
+- **Erlaubte Roots** gibt der Core bei jeder Auflösung mit (`Links::FollowInto`), weil sie vom Principal abhängen.
+- **Root-Pfad:** Er darf selbst über keinen Link führen, sonst `REPARSE_POINT_DENIED`. Beim Anlegen löst `canonical_dir` Links auf.
+- **Dateisysteme ohne Reparse Points** (exFAT, FAT32): Meldet eines trotzdem einen, gilt er als Link und wird abgelehnt.
+- **Mit Standardprogramm öffnen:** Windows nimmt hier nur einen Pfad an. Die Datei wird deshalb bis zum Start so gehalten, dass niemand sie umbenennen
+  oder ersetzen kann. Programme, Skripte, Verknüpfungen und ähnliche Typen werden abgelehnt (eigene Liste und `AssocIsDangerous`).
 
 ### 4.3 Hardlinks
 Hat eine Datei `link_count > 1`, kann ein anderer Name (auch außerhalb des Roots) auf denselben Inhalt

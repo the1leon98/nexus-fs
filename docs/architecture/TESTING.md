@@ -15,6 +15,8 @@ version: 0.1-draft
 - Flaky Tests werden als Bug gemeldet (GitHub-Issue), nicht wiederholt bis grün.
 - Dateisystem-Tests laufen **auf Windows auf echtem NTFS** (Temp-Ordner), nicht gegen Mocks.
   Mocks nur für Netzwerk (KI-Anbieter) und für die UI.
+  `NEXUS_TEST_DIR` legt die Testordner von `nexus-filesystem` auf ein anderes Laufwerk. Auf exFAT schlagen Tests mit Junctions
+  erwartungsgemäß fehl, weil es dort keine gibt.
 
 ## 2. Testebenen
 
@@ -104,7 +106,7 @@ prüft die Größenbudgets: 500 KB je Bild, für `s01-shell.png` mit offenem Det
 | SEC-12 | Pfad > 260 Zeichen innerhalb Root | funktioniert |
 | SEC-13 | NFC- und NFD-Name im selben Ordner | zwei getrennte Einträge |
 | SEC-14 | Hardlink im Root auf Datei außerhalb, Agent schreibt | Freigabe `high`; nach Ausführung bleibt externe Datei unverändert (Link aufgebrochen) |
-| SEC-15 | TOCTOU: Ordner während Operation durch Junction ersetzen (Test-Hook) | Operation schlägt fehl, nichts außerhalb verändert |
+| SEC-15 | TOCTOU: Ordner während Operation durch Junction ersetzen (Test-Hook) | Operation schlägt fehl oder arbeitet am geprüften Ordner weiter; außerhalb wird nichts gelesen oder verändert |
 | SEC-16 | Agent ohne Grant liest Root | `PERMISSION_DENIED` + Audit-Event |
 | SEC-17 | Agent versucht `files.delete` | `PERMISSION_DENIED` |
 | SEC-18 | Agent liest `.env` | `SENSITIVE_FILE` |
