@@ -1,0 +1,32 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "roots": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "kind": "native",
+        "display_name": "Projects",
+        "path": "D:\\Projects",
+        "volume_label": "Data",
+        "fs_type": "NTFS",
+        "status": "online",
+        "free_bytes": 212000000000,
+        "total_bytes": 500000000000,
+        "created_at": 1764832800000
+      },
+      {
+        "root_id": "01900000-0000-7000-8000-000000000002",
+        "kind": "managed",
+        "display_name": "USB",
+        "path": "F:\\Backup",
+        "volume_label": null,
+        "fs_type": "exFAT",
+        "status": "offline",
+        "free_bytes": null,
+        "total_bytes": null,
+        "created_at": 1764832900000
+      }
+    ]
+  }
+}

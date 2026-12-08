@@ -1,5 +1,177 @@
 {
   "$defs": {
+    "FsType": {
+      "description": "File system of a volume.",
+      "oneOf": [
+        {
+          "const": "NTFS",
+          "description": "NTFS.",
+          "type": "string"
+        },
+        {
+          "const": "ReFS",
+          "description": "ReFS.",
+          "type": "string"
+        },
+        {
+          "const": "exFAT",
+          "description": "exFAT.",
+          "type": "string"
+        },
+        {
+          "const": "FAT32",
+          "description": "FAT32.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Any other file system.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootDto": {
+      "description": "A storage root.",
+      "properties": {
+        "created_at": {
+          "description": "Time when the root was added, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "display_name": {
+          "description": "Name shown to the user.",
+          "type": "string"
+        },
+        "free_bytes": {
+          "description": "Free space of the volume in bytes, or `null` if it is offline.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "fs_type": {
+          "$ref": "#/$defs/FsType",
+          "description": "File system of the volume."
+        },
+        "kind": {
+          "$ref": "#/$defs/RootKind",
+          "description": "Native or managed."
+        },
+        "path": {
+          "description": "Absolute path of the folder. For an offline root, the last known path.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "Identifier of the root."
+        },
+        "status": {
+          "$ref": "#/$defs/RootStatus",
+          "description": "Availability."
+        },
+        "total_bytes": {
+          "description": "Size of the volume in bytes, or `null` if it is offline.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "volume_label": {
+          "description": "Label of the volume, or `null` if it has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "root_id",
+        "kind",
+        "display_name",
+        "path",
+        "fs_type",
+        "status",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "RootKind": {
+      "description": "Who owns the folder structure of a storage root.",
+      "oneOf": [
+        {
+          "const": "native",
+          "description": "An existing folder of the user.",
+          "type": "string"
+        },
+        {
+          "const": "managed",
+          "description": "A folder created by NEXUS.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootStatus": {
+      "description": "Availability of a storage root.",
+      "oneOf": [
+        {
+          "const": "online",
+          "description": "The folder can be used.",
+          "type": "string"
+        },
+        {
+          "const": "offline",
+          "description": "The volume is not available, for example because a drive was unplugged.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "The volume is available, but the folder is missing or cannot be opened.",
+          "type": "string"
+        },
+        {
+          "const": "scanning",
+          "description": "A scan is running.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootsListResult": {
+      "description": "Result of `roots.list`.",
+      "properties": {
+        "roots": {
+          "description": "Roots the caller may read, in the order in which they were added.",
+          "items": {
+            "$ref": "#/$defs/RootDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "roots"
+      ],
+      "type": "object"
+    },
+    "RootsRemoveResult": {
+      "description": "Result of `roots.remove`.",
+      "properties": {
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The root that was removed."
+        }
+      },
+      "required": [
+        "root_id"
+      ],
+      "type": "object"
+    },
     "StatusInfo": {
       "description": "Result of `system.status`: version, uptime, and root availability.",
       "properties": {
@@ -38,6 +210,74 @@
         "roots_total"
       ],
       "type": "object"
+    },
+    "VolumeDto": {
+      "description": "A volume that is currently available.",
+      "properties": {
+        "free_bytes": {
+          "description": "Free space in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fs_type": {
+          "$ref": "#/$defs/FsType",
+          "description": "File system."
+        },
+        "is_removable": {
+          "description": "Whether Windows reports a removable medium.",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "Label, or `null` if the volume has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mount_points": {
+          "description": "Drive letters and folders where the volume is mounted, for example `D:\\`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total_bytes": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "volume_id": {
+          "description": "Volume GUID path. It stays the same when the drive letter changes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "volume_id",
+        "fs_type",
+        "mount_points",
+        "is_removable",
+        "total_bytes",
+        "free_bytes"
+      ],
+      "type": "object"
+    },
+    "VolumesListResult": {
+      "description": "Result of `volumes.list`.",
+      "properties": {
+        "volumes": {
+          "description": "Volumes that are available and mounted at a drive letter or folder.",
+          "items": {
+            "$ref": "#/$defs/VolumeDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "volumes"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -52,6 +292,91 @@
         },
         "result": {
           "$ref": "#/$defs/StatusInfo"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.list`: storage roots with their availability.",
+      "properties": {
+        "method": {
+          "const": "roots.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RootsListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.add`: the new storage root.",
+      "properties": {
+        "method": {
+          "const": "roots.add",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RootDto"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.update`: the changed storage root.",
+      "properties": {
+        "method": {
+          "const": "roots.update",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RootDto"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.remove`: the removed storage root.",
+      "properties": {
+        "method": {
+          "const": "roots.remove",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RootsRemoveResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`volumes.list`: available volumes.",
+      "properties": {
+        "method": {
+          "const": "volumes.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/VolumesListResult"
         }
       },
       "required": [

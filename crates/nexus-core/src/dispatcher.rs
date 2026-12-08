@@ -1,48 +1,52 @@
 //! Request dispatch from the protocol contract to core logic.
 //!
-//! [`dispatch`] is the single place where a [`Request`] is routed to a method implementation.
-//! For Sprint 1 the only method is `system.status`; later tasks add the remaining arms.
+//! [`dispatch`] is the single place where a [`Request`] is routed to a method implementation and
+//! where methods reserved for the user are protected.
 
-use nexus_protocol::{Request, Response};
+use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
-use crate::Core;
 use crate::context::RequestContext;
+use crate::error::Result;
+use crate::{Core, roots};
 
 /// Routes one request to its implementation.
-///
-/// The caller context is threaded through every arm; authorization checks are added with the
-/// permissions module. `system.status` currently needs no principal.
-pub(crate) fn dispatch(core: &Core, _context: &RequestContext, request: Request) -> Response {
+pub(crate) async fn dispatch(
+    core: &Core,
+    context: &RequestContext,
+    request: Request,
+) -> Result<Response> {
     match request {
-        Request::SystemStatus(_params) => Response::SystemStatus(core.status()),
+        Request::SystemStatus(_) => core.status().await.map(Response::SystemStatus),
+        Request::RootsList(_) => roots::list(core, context).await.map(Response::RootsList),
+        Request::RootsAdd(params) => {
+            require_user(context)?;
+            let root = roots::add(core, context, params).await?;
+            Ok(Response::RootsAdd(root))
+        }
+        Request::RootsUpdate(params) => {
+            require_user(context)?;
+            let root = roots::update(core, context, params).await?;
+            Ok(Response::RootsUpdate(root))
+        }
+        Request::RootsRemove(params) => {
+            require_user(context)?;
+            let removed = roots::remove(core, context, params).await?;
+            Ok(Response::RootsRemove(removed))
+        }
+        Request::VolumesList(_) => {
+            require_user(context)?;
+            roots::list_volumes().await.map(Response::VolumesList)
+        }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use nexus_protocol::{ClientInfo, Principal, SessionId, SystemStatusParams};
-
-    #[test]
-    fn dispatches_system_status_to_core() {
-        let core = Core::start(crate::CoreConfig::new("9.9.9-test")).unwrap();
-        let context = RequestContext::new(
-            Principal::UserDesktop,
-            SessionId::new(),
-            ClientInfo::new("dispatcher-test", "0.0.0"),
-        );
-
-        let response = dispatch(
-            &core,
-            &context,
-            Request::SystemStatus(SystemStatusParams {}),
-        );
-
-        match response {
-            Response::SystemStatus(info) => {
-                assert_eq!(info.server_version, "9.9.9-test");
-                assert_eq!(info.protocol_version, "1.0");
-            }
-        }
+fn require_user(context: &RequestContext) -> Result<()> {
+    if context.principal.is_user() {
+        Ok(())
+    } else {
+        Err(NexusError::new(
+            ErrorCode::PermissionDenied,
+            "Only the user may do this",
+        ))
     }
 }

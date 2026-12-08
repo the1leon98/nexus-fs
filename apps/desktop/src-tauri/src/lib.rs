@@ -33,8 +33,7 @@ struct CoreHandler(Arc<Core>);
 
 impl Handler for CoreHandler {
     fn handle<'a>(&'a self, context: &'a RequestContext, request: Request) -> ResponseFuture<'a> {
-        let response = self.0.handle(context, request);
-        Box::pin(std::future::ready(response))
+        Box::pin(self.0.handle(context, request))
     }
 }
 
@@ -68,19 +67,17 @@ fn invalid_argument(id: Option<RpcId>, message: impl Into<String>) -> Value {
 }
 
 fn serialize_result(id: RpcId, response: Response) -> Value {
-    let result = match response {
-        Response::SystemStatus(status) => match serde_json::to_value(status) {
-            Ok(value) => value,
-            Err(error) => {
-                return error_response(
-                    Some(id),
-                    NexusError::new(
-                        ErrorCode::Internal,
-                        format!("The desktop host could not serialize the response: {error}"),
-                    ),
-                );
-            }
-        },
+    let result = match response.into_result() {
+        Ok(value) => value,
+        Err(error) => {
+            return error_response(
+                Some(id),
+                NexusError::new(
+                    ErrorCode::Internal,
+                    format!("The desktop host could not serialize the response: {error}"),
+                ),
+            );
+        }
     };
 
     let response = RpcResponse {
@@ -123,9 +120,10 @@ async fn handle_request(handler: Arc<dyn Handler>, session_id: SessionId, reques
         ClientInfo::new(CLIENT_NAME, env!("CARGO_PKG_VERSION")),
     );
     let transport = InProcessTransport::new(handler, context);
-    let response = transport.call(rpc_request.request).await;
-
-    serialize_result(rpc_request.id, response)
+    match transport.call(rpc_request.request).await {
+        Ok(response) => serialize_result(rpc_request.id, response),
+        Err(error) => error_response(Some(rpc_request.id), error),
+    }
 }
 
 /// The single frontend-facing command: forward one protocol request to the core.
@@ -140,7 +138,8 @@ async fn nexus_call(state: State<'_, AppState>, request: Value) -> Result<Value,
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let core = Arc::new(Core::start(CoreConfig::new(env!("CARGO_PKG_VERSION")))?);
+            let config = CoreConfig::from_env(env!("CARGO_PKG_VERSION"))?;
+            let core = Arc::new(tauri::async_runtime::block_on(Core::start(config))?);
             let handler: Arc<dyn Handler> = Arc::new(CoreHandler(core));
             app.manage(AppState {
                 handler,
@@ -157,9 +156,18 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    fn test_handler(server_version: &str) -> Arc<dyn Handler> {
-        let core = Core::start(CoreConfig::new(server_version)).expect("test core starts");
-        Arc::new(CoreHandler(Arc::new(core)))
+    /// Sends one request to a core with an empty database in a temporary folder.
+    async fn call(request: Value) -> Value {
+        let temp = tempfile::tempdir().expect("temp folder");
+        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path()))
+            .await
+            .expect("test core starts");
+        let core = Arc::new(core);
+        let handler = Arc::new(CoreHandler(Arc::clone(&core)));
+        let response = handle_request(handler, SessionId::new(), request).await;
+        core.shutdown().await;
+        temp.close().expect("temp folder is deleted");
+        response
     }
 
     fn status_request(id: u64) -> Value {
@@ -173,12 +181,7 @@ mod tests {
 
     #[tokio::test]
     async fn nexus_call_returns_status_for_a_valid_request() {
-        let response = handle_request(
-            test_handler("0.1.0-test"),
-            SessionId::new(),
-            status_request(1),
-        )
-        .await;
+        let response = call(status_request(1)).await;
 
         assert_eq!(response["jsonrpc"], "2.0");
         assert_eq!(response["id"], 1);
@@ -190,6 +193,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nexus_call_returns_results_and_errors_of_the_core() {
+        let request = json!({ "jsonrpc": "2.0", "id": 2, "method": "roots.list", "params": {} });
+        let response = call(request).await;
+        assert_eq!(
+            response,
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "roots": [] } })
+        );
+
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "roots.add",
+            "params": { "path": "C:\\Windows" }
+        });
+        let response = call(request).await;
+        assert_eq!(response["id"], 3);
+        let data = &response["error"]["data"];
+        assert_eq!(data["nexus_code"], "INVALID_ARGUMENT");
+        assert_eq!(data["details"]["reason"], "system_folder");
+    }
+
+    #[tokio::test]
     async fn nexus_call_rejects_an_unknown_method_with_invalid_argument() {
         let request = json!({
             "jsonrpc": "2.0",
@@ -198,7 +223,7 @@ mod tests {
             "params": {}
         });
 
-        let response = handle_request(test_handler("0.1.0-test"), SessionId::new(), request).await;
+        let response = call(request).await;
 
         assert_eq!(response["id"], 7);
         assert_eq!(response["error"]["code"], nexus_protocol::NEXUS_ERROR_CODE);
@@ -215,7 +240,7 @@ mod tests {
             "params": { "unexpected": true }
         });
 
-        let response = handle_request(test_handler("0.1.0-test"), SessionId::new(), request).await;
+        let response = call(request).await;
 
         assert_eq!(response["id"], "status-1");
         assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
@@ -230,7 +255,7 @@ mod tests {
             "params": {}
         });
 
-        let response = handle_request(test_handler("0.1.0-test"), SessionId::new(), request).await;
+        let response = call(request).await;
 
         assert_eq!(response["id"], 11);
         assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");

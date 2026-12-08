@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "FsType": {
+      "description": "File system of a volume.",
+      "oneOf": [
+        {
+          "const": "NTFS",
+          "description": "NTFS.",
+          "type": "string"
+        },
+        {
+          "const": "ReFS",
+          "description": "ReFS.",
+          "type": "string"
+        },
+        {
+          "const": "exFAT",
+          "description": "exFAT.",
+          "type": "string"
+        },
+        {
+          "const": "FAT32",
+          "description": "FAT32.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Any other file system.",
+          "type": "string"
+        }
+      ]
+    },
+    "VolumeDto": {
+      "description": "A volume that is currently available.",
+      "properties": {
+        "free_bytes": {
+          "description": "Free space in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fs_type": {
+          "$ref": "#/$defs/FsType",
+          "description": "File system."
+        },
+        "is_removable": {
+          "description": "Whether Windows reports a removable medium.",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "Label, or `null` if the volume has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mount_points": {
+          "description": "Drive letters and folders where the volume is mounted, for example `D:\\`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total_bytes": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "volume_id": {
+          "description": "Volume GUID path. It stays the same when the drive letter changes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "volume_id",
+        "fs_type",
+        "mount_points",
+        "is_removable",
+        "total_bytes",
+        "free_bytes"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `volumes.list`.",
+  "properties": {
+    "volumes": {
+      "description": "Volumes that are available and mounted at a drive letter or folder.",
+      "items": {
+        "$ref": "#/$defs/VolumeDto"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "volumes"
+  ],
+  "title": "VolumesListResult",
+  "type": "object"
+}

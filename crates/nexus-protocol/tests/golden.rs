@@ -1,8 +1,10 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    ErrorCode, JsonRpcVersion, NexusError, Request, RpcError, RpcErrorResponse, RpcId, RpcRequest,
-    RpcResponse, StatusInfo, SystemStatusParams,
+    ErrorCode, FsType, JsonRpcVersion, NexusError, Request, Response, RootDto, RootId, RootKind,
+    RootStatus, RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams,
+    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
+    RpcResponse, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -107,4 +109,184 @@ fn golden_error_deserializes_to_typed_error() {
     let data = response.error.data.expect("error data");
     assert_eq!(data.nexus_code, ErrorCode::PathOutsideRoot);
     assert!(!data.retryable);
+}
+
+const ROOT_ID: &str = "01900000-0000-7000-8000-000000000001";
+
+fn root_id(text: &str) -> RootId {
+    serde_json::from_value(json!(text)).expect("root id")
+}
+
+fn root() -> RootDto {
+    RootDto {
+        root_id: root_id(ROOT_ID),
+        kind: RootKind::Native,
+        display_name: "Projects".to_owned(),
+        path: r"D:\Projects".to_owned(),
+        volume_label: Some("Data".to_owned()),
+        fs_type: FsType::Ntfs,
+        status: RootStatus::Online,
+        free_bytes: Some(212_000_000_000),
+        total_bytes: Some(500_000_000_000),
+        created_at: 1_764_832_800_000,
+    }
+}
+
+/// Checks request, response and error of one method in both directions.
+fn check_method(request: Request, response: Response, error: NexusError, golden: [&str; 3]) {
+    let request = RpcRequest {
+        jsonrpc: JsonRpcVersion::V2,
+        id: RpcId::Number(1),
+        request,
+    };
+    assert_matches_golden(&request, golden[0]);
+    let parsed: RpcRequest = serde_json::from_str(golden[0]).expect("parse request golden");
+    assert_eq!(parsed, request);
+
+    let tagged = serde_json::to_value(&response).expect("serialize response");
+    let result = response.clone().into_result().expect("serialize result");
+    let envelope = RpcResponse {
+        jsonrpc: JsonRpcVersion::V2,
+        id: Some(RpcId::Number(1)),
+        result: result.clone(),
+    };
+    assert_matches_golden(&envelope, golden[1]);
+    let parsed: Response =
+        serde_json::from_value(json!({ "method": tagged["method"], "result": result }))
+            .expect("parse response golden");
+    assert_eq!(parsed, response);
+
+    let error = RpcErrorResponse {
+        jsonrpc: JsonRpcVersion::V2,
+        id: Some(RpcId::Number(1)),
+        error: RpcError::from(error),
+    };
+    assert_matches_golden(&error, golden[2]);
+}
+
+macro_rules! golden {
+    ($method:literal) => {
+        [
+            include_str!(concat!("golden/", $method, ".request.json")),
+            include_str!(concat!("golden/", $method, ".response.json")),
+            include_str!(concat!("golden/", $method, ".error.json")),
+        ]
+    };
+}
+
+#[test]
+fn roots_list_matches_golden() {
+    let offline = RootDto {
+        root_id: root_id("01900000-0000-7000-8000-000000000002"),
+        kind: RootKind::Managed,
+        display_name: "USB".to_owned(),
+        path: r"F:\Backup".to_owned(),
+        volume_label: None,
+        fs_type: FsType::ExFat,
+        status: RootStatus::Offline,
+        free_bytes: None,
+        total_bytes: None,
+        created_at: 1_764_832_900_000,
+    };
+    check_method(
+        Request::RootsList(RootsListParams {}),
+        Response::RootsList(RootsListResult {
+            roots: vec![root(), offline],
+        }),
+        NexusError::new(ErrorCode::InvalidArgument, "Unknown parameter"),
+        golden!("roots.list"),
+    );
+}
+
+#[test]
+fn roots_add_matches_golden() {
+    check_method(
+        Request::RootsAdd(RootsAddParams {
+            path: r"D:\Projects".to_owned(),
+            display_name: Some("Projects".to_owned()),
+        }),
+        Response::RootsAdd(root()),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The folder overlaps with an existing storage root",
+        )
+        .with_details(json!({
+            "reason": "overlaps_root",
+            "root_id": ROOT_ID,
+            "path": r"D:\Projects",
+        })),
+        golden!("roots.add"),
+    );
+}
+
+#[test]
+fn roots_add_works_without_a_display_name() {
+    let request: Request =
+        serde_json::from_str(r#"{"method":"roots.add","params":{"path":"D:\\Projects"}}"#)
+            .expect("parse request");
+    let Request::RootsAdd(params) = request else {
+        panic!("wrong method: {request:?}");
+    };
+    assert_eq!(params.display_name, None);
+}
+
+#[test]
+fn roots_update_matches_golden() {
+    check_method(
+        Request::RootsUpdate(RootsUpdateParams {
+            root_id: root_id(ROOT_ID),
+            display_name: "Projects".to_owned(),
+        }),
+        Response::RootsUpdate(root()),
+        NexusError::new(ErrorCode::NotFound, "The storage root does not exist"),
+        golden!("roots.update"),
+    );
+}
+
+#[test]
+fn roots_remove_matches_golden() {
+    check_method(
+        Request::RootsRemove(RootsRemoveParams {
+            root_id: root_id(ROOT_ID),
+        }),
+        Response::RootsRemove(RootsRemoveResult {
+            root_id: root_id(ROOT_ID),
+        }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("roots.remove"),
+    );
+}
+
+#[test]
+fn volumes_list_matches_golden() {
+    check_method(
+        Request::VolumesList(VolumesListParams {}),
+        Response::VolumesList(VolumesListResult {
+            volumes: vec![VolumeDto {
+                volume_id: r"\\?\Volume{00000000-0000-0000-0000-000000000001}\".to_owned(),
+                label: Some("Data".to_owned()),
+                fs_type: FsType::Ntfs,
+                mount_points: vec![r"D:\".to_owned()],
+                is_removable: false,
+                total_bytes: 500_000_000_000,
+                free_bytes: 212_000_000_000,
+            }],
+        }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("volumes.list"),
+    );
+}
+
+#[test]
+fn unknown_parameters_are_rejected_for_every_method() {
+    for request in [
+        json!({ "method": "roots.list", "params": { "x": 1 } }),
+        json!({ "method": "roots.add", "params": { "path": "C:\\a", "x": 1 } }),
+        json!({ "method": "roots.update", "params": { "root_id": ROOT_ID, "display_name": "a", "x": 1 } }),
+        json!({ "method": "roots.remove", "params": { "root_id": ROOT_ID, "x": 1 } }),
+        json!({ "method": "volumes.list", "params": { "x": 1 } }),
+    ] {
+        let result = serde_json::from_value::<Request>(request.clone());
+        assert!(result.is_err(), "{request}");
+    }
 }

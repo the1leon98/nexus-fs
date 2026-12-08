@@ -29,6 +29,12 @@ pub enum Principal {
 }
 
 impl Principal {
+    /// Whether a human is calling, through the desktop application or the command line.
+    #[must_use]
+    pub const fn is_user(&self) -> bool {
+        matches!(self, Self::UserDesktop | Self::UserCli)
+    }
+
     /// Returns the stable wire/log name, e.g. `user:desktop` or `agent:coding`.
     #[must_use]
     pub fn as_wire_name(&self) -> String {
@@ -112,6 +118,7 @@ mod tests {
         for (principal, expected) in cases {
             assert_eq!(principal.as_wire_name(), expected, "{principal:?}");
             assert_eq!(principal.to_string(), expected, "{principal:?}");
+            assert_eq!(principal.is_user(), expected.starts_with("user:"));
         }
     }
 }

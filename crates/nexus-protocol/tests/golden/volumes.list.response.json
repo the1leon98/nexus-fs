@@ -1,0 +1,19 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "volumes": [
+      {
+        "volume_id": "\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\",
+        "label": "Data",
+        "fs_type": "NTFS",
+        "mount_points": [
+          "D:\\"
+        ],
+        "is_removable": false,
+        "total_bytes": 500000000000,
+        "free_bytes": 212000000000
+      }
+    ]
+  }
+}

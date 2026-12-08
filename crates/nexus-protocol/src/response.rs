@@ -1,9 +1,12 @@
 //! Typed responses and the JSON-RPC 2.0 envelope (API.md 2).
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::system::StatusInfo;
+use crate::methods::volumes::VolumesListResult;
 use crate::request::Request;
 
 /// An internal, typed successful protocol response.
@@ -16,6 +19,32 @@ pub enum Response {
     /// `system.status`: server version, uptime, and root status.
     #[serde(rename = "system.status")]
     SystemStatus(StatusInfo),
+    /// `roots.list`: storage roots with their availability.
+    #[serde(rename = "roots.list")]
+    RootsList(RootsListResult),
+    /// `roots.add`: the new storage root.
+    #[serde(rename = "roots.add")]
+    RootsAdd(RootDto),
+    /// `roots.update`: the changed storage root.
+    #[serde(rename = "roots.update")]
+    RootsUpdate(RootDto),
+    /// `roots.remove`: the removed storage root.
+    #[serde(rename = "roots.remove")]
+    RootsRemove(RootsRemoveResult),
+    /// `volumes.list`: available volumes.
+    #[serde(rename = "volumes.list")]
+    VolumesList(VolumesListResult),
+}
+
+impl Response {
+    /// Serializes only the method-specific payload, the content of `result` on the wire.
+    ///
+    /// # Errors
+    /// Fails if the payload cannot be represented as JSON.
+    pub fn into_result(self) -> serde_json::Result<Value> {
+        let mut tagged = serde_json::to_value(self)?;
+        Ok(tagged["result"].take())
+    }
 }
 
 /// The JSON-RPC protocol version carried by every envelope (API.md 2).

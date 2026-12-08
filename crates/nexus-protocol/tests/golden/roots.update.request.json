@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "roots.update",
+  "params": {
+    "root_id": "01900000-0000-7000-8000-000000000001",
+    "display_name": "Projects"
+  }
+}

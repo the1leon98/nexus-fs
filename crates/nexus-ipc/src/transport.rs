@@ -8,10 +8,11 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use nexus_protocol::{Request, RequestContext, Response};
+use nexus_protocol::{NexusError, Request, RequestContext, Response};
 
-/// A boxed, sendable future that resolves to a protocol response.
-pub type ResponseFuture<'a> = Pin<Box<dyn Future<Output = Response> + Send + 'a>>;
+/// A boxed, sendable future that resolves to a protocol response or error.
+pub type ResponseFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Response, NexusError>> + Send + 'a>>;
 
 /// Handles protocol requests on behalf of a host.
 ///

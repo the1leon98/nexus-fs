@@ -2190,6 +2190,10 @@ dependencies = [
  "nexus-filesystem",
  "nexus-index",
  "nexus-protocol",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2216,6 +2220,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "tokio",
 ]
 
@@ -2273,6 +2278,7 @@ version = "0.1.0"
 dependencies = [
  "nexus-core",
  "nexus-ipc",
+ "tempfile",
  "tokio",
 ]
 

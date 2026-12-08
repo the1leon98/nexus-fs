@@ -40,6 +40,11 @@ export type ErrorCode =
 export type FileId = string;
 
 /**
+ * File system of a volume.
+ */
+export type FsType = "NTFS" | "ReFS" | "exFAT" | "FAT32" | "other";
+
+/**
  * The JSON-RPC protocol version carried by every envelope (API.md 2).
  */
 export type JsonRpcVersion = "2.0";
@@ -151,10 +156,31 @@ export type OperationId = string;
  *
  * Serialized form: `{"method": "system.status", "params": {}}`.
  */
-export type Request = {
-  method: "system.status";
-  params: SystemStatusParams;
-};
+export type Request =
+  | {
+      method: "system.status";
+      params: SystemStatusParams;
+    }
+  | {
+      method: "roots.list";
+      params: RootsListParams;
+    }
+  | {
+      method: "roots.add";
+      params: RootsAddParams;
+    }
+  | {
+      method: "roots.update";
+      params: RootsUpdateParams;
+    }
+  | {
+      method: "roots.remove";
+      params: RootsRemoveParams;
+    }
+  | {
+      method: "volumes.list";
+      params: VolumesListParams;
+    };
 
 /**
  * An internal, typed successful protocol response.
@@ -162,15 +188,155 @@ export type Request = {
  * The wire envelope ([`RpcResponse`]) serializes only the variant payload in `result`; the
  * method tag never appears on the wire.
  */
-export type Response = {
-  method: "system.status";
-  result: StatusInfo;
-};
+export type Response =
+  | {
+      method: "system.status";
+      result: StatusInfo;
+    }
+  | {
+      method: "roots.list";
+      result: RootsListResult;
+    }
+  | {
+      method: "roots.add";
+      result: RootDto;
+    }
+  | {
+      method: "roots.update";
+      result: RootDto;
+    }
+  | {
+      method: "roots.remove";
+      result: RootsRemoveResult;
+    }
+  | {
+      method: "volumes.list";
+      result: VolumesListResult;
+    };
+
+/**
+ * A storage root.
+ */
+export interface RootDto {
+  /**
+   * Time when the root was added, in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Name shown to the user.
+   */
+  display_name: string;
+  /**
+   * Free space of the volume in bytes, or `null` if it is offline.
+   */
+  free_bytes?: number | null;
+  /**
+   * File system of the volume.
+   */
+  fs_type: "NTFS" | "ReFS" | "exFAT" | "FAT32" | "other";
+  /**
+   * Native or managed.
+   */
+  kind: "native" | "managed";
+  /**
+   * Absolute path of the folder. For an offline root, the last known path.
+   */
+  path: string;
+  /**
+   * Identifier of the root.
+   */
+  root_id: string;
+  /**
+   * Availability.
+   */
+  status: "online" | "offline" | "error" | "scanning";
+  /**
+   * Size of the volume in bytes, or `null` if it is offline.
+   */
+  total_bytes?: number | null;
+  /**
+   * Label of the volume, or `null` if it has none.
+   */
+  volume_label?: string | null;
+}
 
 /**
  * Identifier of a configured storage root.
  */
 export type RootId = string;
+
+/**
+ * Who owns the folder structure of a storage root.
+ */
+export type RootKind = "native" | "managed";
+
+/**
+ * Availability of a storage root.
+ */
+export type RootStatus = "online" | "offline" | "error" | "scanning";
+
+/**
+ * Parameters for `roots.add`.
+ */
+export interface RootsAddParams {
+  /**
+   * Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.
+   */
+  display_name?: string | null;
+  /**
+   * Absolute path of an existing folder.
+   */
+  path: string;
+}
+
+/**
+ * Parameters for `roots.list`. The method takes no parameters.
+ */
+export interface RootsListParams {}
+
+/**
+ * Result of `roots.list`.
+ */
+export interface RootsListResult {
+  /**
+   * Roots the caller may read, in the order in which they were added.
+   */
+  roots: RootDto[];
+}
+
+/**
+ * Parameters for `roots.remove`.
+ */
+export interface RootsRemoveParams {
+  /**
+   * The root to remove from NEXUS. Its files are not touched.
+   */
+  root_id: string;
+}
+
+/**
+ * Result of `roots.remove`.
+ */
+export interface RootsRemoveResult {
+  /**
+   * The root that was removed.
+   */
+  root_id: string;
+}
+
+/**
+ * Parameters for `roots.update`.
+ */
+export interface RootsUpdateParams {
+  /**
+   * New name, 1 to 100 characters.
+   */
+  display_name: string;
+  /**
+   * The root to change.
+   */
+  root_id: string;
+}
 
 /**
  * A JSON-RPC error object (API.md 2 and 4).
@@ -227,10 +393,32 @@ export type RpcRequest = {
    * The JSON-RPC protocol version.
    */
   jsonrpc: "2.0";
-} & {
-  method: "system.status";
-  params: SystemStatusParams;
-};
+} & (
+  | {
+      method: "system.status";
+      params: SystemStatusParams;
+    }
+  | {
+      method: "roots.list";
+      params: RootsListParams;
+    }
+  | {
+      method: "roots.add";
+      params: RootsAddParams;
+    }
+  | {
+      method: "roots.update";
+      params: RootsUpdateParams;
+    }
+  | {
+      method: "roots.remove";
+      params: RootsRemoveParams;
+    }
+  | {
+      method: "volumes.list";
+      params: VolumesListParams;
+    }
+);
 
 /**
  * A successful JSON-RPC response envelope.
@@ -286,3 +474,52 @@ export interface StatusInfo {
  * Parameters for `system.status`. The method takes no parameters.
  */
 export interface SystemStatusParams {}
+
+/**
+ * A volume that is currently available.
+ */
+export interface VolumeDto {
+  /**
+   * Free space in bytes.
+   */
+  free_bytes: number;
+  /**
+   * File system.
+   */
+  fs_type: "NTFS" | "ReFS" | "exFAT" | "FAT32" | "other";
+  /**
+   * Whether Windows reports a removable medium.
+   */
+  is_removable: boolean;
+  /**
+   * Label, or `null` if the volume has none.
+   */
+  label?: string | null;
+  /**
+   * Drive letters and folders where the volume is mounted, for example `D:\`.
+   */
+  mount_points: string[];
+  /**
+   * Size in bytes.
+   */
+  total_bytes: number;
+  /**
+   * Volume GUID path. It stays the same when the drive letter changes.
+   */
+  volume_id: string;
+}
+
+/**
+ * Parameters for `volumes.list`. The method takes no parameters.
+ */
+export interface VolumesListParams {}
+
+/**
+ * Result of `volumes.list`.
+ */
+export interface VolumesListResult {
+  /**
+   * Volumes that are available and mounted at a drive letter or folder.
+   */
+  volumes: VolumeDto[];
+}

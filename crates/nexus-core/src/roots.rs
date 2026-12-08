@@ -1,0 +1,541 @@
+//! Storage roots and volumes (DATABASE.md 6.1 and 6.2).
+//!
+//! A root is stored as volume GUID plus relative path, so it is found again when the drive letter
+//! changes. Whether a root is available is determined at the time of the request; the database
+//! only knows the last mount point.
+
+use std::env;
+use std::path::Path;
+
+use nexus_db::repo::roots::{self as root_repo, StorageRoot};
+use nexus_db::repo::volumes::{self as volume_repo, Volume};
+use nexus_filesystem::{
+    FsError, FsType as DiskFsType, NormalizedPath, PathKey, RootHandle, VolumeInfo, canonical_dir,
+    volume_for_path,
+};
+use nexus_protocol::{
+    ErrorCode, FsType, NexusError, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, VolumeDto,
+    VolumesListResult,
+};
+use serde_json::json;
+
+use crate::Core;
+use crate::audit::{self, now_ms};
+use crate::context::RequestContext;
+use crate::error::{Result, blocking, db_error, fs_error};
+
+const MAX_NAME_LENGTH: usize = 100;
+/// `volumes.last_seen_at` does not have to be exact, so listing rarely needs to write.
+const LAST_SEEN_INTERVAL_MS: i64 = 60 * 60 * 1000;
+const SYSTEM_FOLDERS: [&str; 4] = [
+    r"C:\Windows",
+    r"C:\Program Files",
+    r"C:\Program Files (x86)",
+    r"C:\ProgramData",
+];
+/// Windows can be installed on another drive.
+const SYSTEM_VARIABLES: [&str; 5] = [
+    "SystemRoot",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "ProgramData",
+];
+
+/// Folders that must be neither inside a root nor contain one.
+#[derive(Debug, Clone)]
+pub(crate) struct ProtectedFolders {
+    system: Vec<NormalizedPath>,
+    data_dir: NormalizedPath,
+}
+
+impl ProtectedFolders {
+    /// Determines the folders. `data_dir` must exist.
+    pub(crate) fn detect(data_dir: &Path) -> Result<Self> {
+        let data_dir = data_dir
+            .to_str()
+            .ok_or(FsError::NameNotUnicode)
+            .and_then(|path| Ok(NormalizedPath::parse(path)?))
+            .and_then(|path| canonical_dir(&path))
+            .map_err(fs_error)?;
+        let variables = SYSTEM_VARIABLES
+            .iter()
+            .filter_map(|name| env::var(name).ok());
+        let system = SYSTEM_FOLDERS
+            .into_iter()
+            .map(String::from)
+            .chain(variables)
+            .filter_map(|path| NormalizedPath::parse(&path).ok())
+            .map(|path| canonical_dir(&path).unwrap_or(path))
+            .collect();
+        Ok(Self { system, data_dir })
+    }
+
+    fn check(&self, path: &NormalizedPath) -> Result<()> {
+        let overlaps = |folder: &NormalizedPath| {
+            path.relative_to(folder).is_some() || folder.relative_to(path).is_some()
+        };
+        let (reason, message) = if self.system.iter().any(overlaps) {
+            (
+                "system_folder",
+                "The folder belongs to Windows or installed programs, or contains such folders",
+            )
+        } else if overlaps(&self.data_dir) {
+            (
+                "nexus_data",
+                "The folder belongs to the data of NEXUS itself, or contains it",
+            )
+        } else {
+            return Ok(());
+        };
+        Err(invalid(message).with_details(json!({ "reason": reason, "path": path.as_str() })))
+    }
+}
+
+/// `roots.list`
+pub(crate) async fn list(core: &Core, context: &RequestContext) -> Result<RootsListResult> {
+    // Agents only see roots they were granted, and grants do not exist yet.
+    let roots = if context.principal.is_user() {
+        load(core).await?
+    } else {
+        Vec::new()
+    };
+    Ok(RootsListResult { roots })
+}
+
+/// Number of available roots and of all roots.
+pub(crate) async fn count(core: &Core) -> Result<(u32, u32)> {
+    let roots = load(core).await?;
+    let online = roots
+        .iter()
+        .filter(|root| root.status == RootStatus::Online)
+        .count();
+    let number = |count| u32::try_from(count).unwrap_or(u32::MAX);
+    Ok((number(online), number(roots.len())))
+}
+
+/// `roots.add`
+pub(crate) async fn add(
+    core: &Core,
+    context: &RequestContext,
+    params: RootsAddParams,
+) -> Result<RootDto> {
+    let name = params.display_name.as_deref().map(valid_name).transpose()?;
+    let protected = core.protected.clone();
+    let (path, rel_path, info) = blocking(move || locate(&params.path, &protected)).await?;
+
+    let now = now_ms();
+    let root = StorageRoot {
+        root_id: RootId::new(),
+        kind: root_repo::RootKind::Native,
+        display_name: name.unwrap_or_else(|| default_name(&path, &info)),
+        volume_id: info.volume_id.clone(),
+        rel_path_key: PathKey::of(&rel_path).as_str().to_owned(),
+        rel_path,
+        status: root_repo::RootStatus::Online,
+        follow_reparse_points: false,
+        index_content: true,
+        ai_cloud_allowed: false,
+        last_full_scan_at: None,
+        created_at: now,
+        updated_at: now,
+    };
+    let volume = volume_row(&info, now);
+
+    // The check and the insert share a transaction, so two requests cannot add overlapping roots.
+    // Nothing has been written when the check fails.
+    core.db
+        .write(async |conn| {
+            for other in root_repo::list(conn).await? {
+                if let Some(error) = overlap(&root, &other, &path) {
+                    return Ok(Err(error));
+                }
+            }
+            if !volume_repo::update(conn, &volume).await? {
+                volume_repo::insert(conn, &volume).await?;
+            }
+            root_repo::insert(conn, &root).await?;
+            let details = json!({
+                "action": "added",
+                "root_id": root.root_id,
+                "display_name": root.display_name,
+            });
+            audit::root_changed(conn, context, path.to_string(), details).await?;
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(db_error)??;
+
+    let path = path.to_string();
+    Ok(dto(root, &volume, path, RootStatus::Online, Some(&info)))
+}
+
+/// `roots.update`
+pub(crate) async fn update(
+    core: &Core,
+    context: &RequestContext,
+    params: RootsUpdateParams,
+) -> Result<RootDto> {
+    let name = valid_name(&params.display_name)?;
+    core.db
+        .write(async |conn| {
+            let Some(mut root) = root_repo::get(conn, params.root_id).await? else {
+                return Ok(Err(not_found()));
+            };
+            let details = json!({
+                "action": "renamed",
+                "root_id": root.root_id,
+                "from": root.display_name,
+                "to": name,
+            });
+            root.display_name.clone_from(&name);
+            root.updated_at = now_ms();
+            root_repo::update(conn, &root).await?;
+            let volume = volume_repo::get(conn, &root.volume_id).await?;
+            audit::root_changed(conn, context, last_path(&root, volume.as_ref()), details).await?;
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(db_error)??;
+
+    load(core)
+        .await?
+        .into_iter()
+        .find(|root| root.root_id == params.root_id)
+        .ok_or_else(not_found)
+}
+
+/// `roots.remove`: deletes database entries only, never files.
+pub(crate) async fn remove(
+    core: &Core,
+    context: &RequestContext,
+    params: RootsRemoveParams,
+) -> Result<RootsRemoveResult> {
+    let root_id = params.root_id;
+    core.db
+        .write(async |conn| {
+            let Some(root) = root_repo::get(conn, root_id).await? else {
+                return Ok(Err(not_found()));
+            };
+            let volume = volume_repo::get(conn, &root.volume_id).await?;
+            root_repo::delete(conn, root_id).await?;
+            let details = json!({
+                "action": "removed",
+                "root_id": root_id,
+                "display_name": root.display_name,
+            });
+            audit::root_changed(conn, context, last_path(&root, volume.as_ref()), details).await?;
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(db_error)??;
+    Ok(RootsRemoveResult { root_id })
+}
+
+/// `volumes.list`
+pub(crate) async fn list_volumes() -> Result<VolumesListResult> {
+    let mut volumes: Vec<_> = blocking(available_volumes)
+        .await?
+        .into_iter()
+        // Recovery and boot partitions have no mount point and are of no use here.
+        .filter(|volume| !volume.mount_points.is_empty())
+        .map(|volume| VolumeDto {
+            volume_id: volume.volume_id,
+            label: volume.label,
+            fs_type: wire_fs_type(stored_fs_type(volume.fs_type)),
+            mount_points: volume.mount_points,
+            is_removable: volume.is_removable,
+            total_bytes: volume.total_bytes,
+            free_bytes: volume.free_bytes,
+        })
+        .collect();
+    volumes.sort_by(|a, b| a.mount_points.cmp(&b.mount_points));
+    Ok(VolumesListResult { volumes })
+}
+
+/// Reads all roots and determines their current path and availability.
+async fn load(core: &Core) -> Result<Vec<RootDto>> {
+    let (roots, volumes) = stored(core).await.map_err(db_error)?;
+    if roots.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let (roots, outdated) = blocking(move || {
+        let available = available_volumes()?;
+        let find = |id: &str| available.iter().find(|info| info.volume_id == id);
+        let now = now_ms();
+        let outdated: Vec<Volume> = volumes
+            .iter()
+            .filter_map(|old| {
+                let new = volume_row(find(&old.volume_id)?, now);
+                let recent = (0..LAST_SEEN_INTERVAL_MS).contains(&(now - old.last_seen_at));
+                let same = *old == volume_row(find(&old.volume_id)?, old.last_seen_at);
+                (!same || !recent).then_some(new)
+            })
+            .collect();
+        let roots = roots
+            .into_iter()
+            .filter_map(|root| {
+                // Always present, the database enforces the reference.
+                let volume = volumes.iter().find(|v| v.volume_id == root.volume_id)?;
+                let info = find(&root.volume_id);
+                Some(current_state(root, volume, info))
+            })
+            .collect();
+        Ok((roots, outdated))
+    })
+    .await?;
+
+    if !outdated.is_empty() {
+        core.db
+            .write(async |conn| {
+                for volume in &outdated {
+                    volume_repo::update(conn, volume).await?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(db_error)?;
+    }
+    Ok(roots)
+}
+
+async fn stored(core: &Core) -> nexus_db::Result<(Vec<StorageRoot>, Vec<Volume>)> {
+    let mut conn = core.db.read().await?;
+    // In this order: a root that is added in between is missing, but never without its volume.
+    let roots = root_repo::list(&mut conn).await?;
+    let volumes = volume_repo::list(&mut conn).await?;
+    Ok((roots, volumes))
+}
+
+fn current_state(root: StorageRoot, stored: &Volume, info: Option<&VolumeInfo>) -> RootDto {
+    let mounted = info.and_then(|info| {
+        let path = absolute(preferred_mount_point(info)?, &root.rel_path)?;
+        Some((info, path))
+    });
+    let Some((info, path)) = mounted else {
+        let path = last_path(&root, Some(stored));
+        return dto(root, stored, path, RootStatus::Offline, None);
+    };
+    let status = match RootHandle::open(&path) {
+        Ok(_) => RootStatus::Online,
+        Err(error) => {
+            tracing::warn!(%path, ?error, "storage root cannot be opened");
+            RootStatus::Error
+        }
+    };
+    let volume = volume_row(info, stored.last_seen_at);
+    dto(root, &volume, path.to_string(), status, Some(info))
+}
+
+fn dto(
+    root: StorageRoot,
+    volume: &Volume,
+    path: String,
+    status: RootStatus,
+    info: Option<&VolumeInfo>,
+) -> RootDto {
+    RootDto {
+        root_id: root.root_id,
+        kind: match root.kind {
+            root_repo::RootKind::Native => RootKind::Native,
+            root_repo::RootKind::Managed => RootKind::Managed,
+        },
+        display_name: root.display_name,
+        path,
+        volume_label: volume.label.clone(),
+        fs_type: wire_fs_type(volume.fs_type),
+        status,
+        free_bytes: info.map(|info| info.free_bytes),
+        total_bytes: info.map(|info| info.total_bytes),
+        created_at: root.created_at,
+    }
+}
+
+/// Validates the folder for a new root and splits its path into volume and relative path.
+fn locate(
+    input: &str,
+    protected: &ProtectedFolders,
+) -> Result<(NormalizedPath, String, VolumeInfo)> {
+    let path = NormalizedPath::parse(input).map_err(|error| fs_error(error.into()))?;
+    // Links are resolved first. Otherwise a link could hide a system folder or an overlap, and
+    // the volume would not match the path.
+    let path = canonical_dir(&path).map_err(fs_error)?;
+    protected.check(&path)?;
+    let info = volume_for_path(&path).map_err(|error| fs_error(error.into()))?;
+    let rel_path = info
+        .mount_points
+        .iter()
+        .filter_map(|mount_point| NormalizedPath::parse(mount_point).ok())
+        .filter_map(|mount_point| path.relative_to(&mount_point).map(String::from))
+        .min_by_key(String::len)
+        .ok_or_else(|| invalid("The drive of the folder is not supported"))?;
+    Ok((path, rel_path, info))
+}
+
+fn overlap(new: &StorageRoot, other: &StorageRoot, path: &NormalizedPath) -> Option<NexusError> {
+    if new.volume_id != other.volume_id {
+        return None;
+    }
+    let (new_key, other_key) = (&new.rel_path_key, &other.rel_path_key);
+    let (reason, message) = if new_key == other_key {
+        ("already_added", "The folder is already a storage root")
+    } else if contains(new_key, other_key) || contains(other_key, new_key) {
+        (
+            "overlaps_root",
+            "The folder overlaps with an existing storage root",
+        )
+    } else {
+        return None;
+    };
+    Some(invalid(message).with_details(json!({
+        "reason": reason,
+        "root_id": other.root_id,
+        "path": path.as_str(),
+    })))
+}
+
+/// Whether the folder `inner` is below `outer`. Both are keys relative to the same volume.
+fn contains(outer: &str, inner: &str) -> bool {
+    outer.is_empty()
+        || inner
+            .strip_prefix(outer)
+            .is_some_and(|rest| rest.starts_with('\\'))
+}
+
+fn valid_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    let length = name.chars().count();
+    if length == 0 || length > MAX_NAME_LENGTH || name.chars().any(char::is_control) {
+        return Err(invalid(
+            "The name must have 1 to 100 characters and no control characters",
+        ));
+    }
+    Ok(name.to_owned())
+}
+
+/// The name of the folder. For a whole drive its label, or the drive letter.
+fn default_name(path: &NormalizedPath, info: &VolumeInfo) -> String {
+    let text = path.as_str().trim_end_matches('\\');
+    let name = match text.rsplit_once('\\') {
+        Some((_, name)) => name,
+        None => info.label.as_deref().unwrap_or(text),
+    };
+    name.chars().take(MAX_NAME_LENGTH).collect()
+}
+
+/// Drive letters are preferred over folders.
+fn preferred_mount_point(info: &VolumeInfo) -> Option<&str> {
+    info.mount_points
+        .iter()
+        .map(String::as_str)
+        .min_by_key(|mount_point| mount_point.len())
+}
+
+fn absolute(mount_point: &str, rel_path: &str) -> Option<NormalizedPath> {
+    let mount_point = NormalizedPath::parse(mount_point).ok()?;
+    NormalizedPath::join_relative(&mount_point, rel_path).ok()
+}
+
+/// Last known path of a root, for display and the audit log.
+fn last_path(root: &StorageRoot, volume: Option<&Volume>) -> String {
+    volume
+        .and_then(|volume| volume.last_mount_point.as_deref())
+        .and_then(|mount_point| absolute(mount_point, &root.rel_path))
+        .map_or_else(
+            || format!("{}{}", root.volume_id, root.rel_path),
+            |path| path.to_string(),
+        )
+}
+
+fn available_volumes() -> Result<Vec<VolumeInfo>> {
+    nexus_filesystem::list_volumes().map_err(|error| fs_error(error.into()))
+}
+
+fn volume_row(info: &VolumeInfo, last_seen_at: i64) -> Volume {
+    Volume {
+        volume_id: info.volume_id.clone(),
+        serial: i64::from(info.serial),
+        fs_type: stored_fs_type(info.fs_type),
+        label: info.label.clone(),
+        last_mount_point: preferred_mount_point(info).map(String::from),
+        supports_file_ids: info.supports_file_ids,
+        is_removable: info.is_removable,
+        last_seen_at,
+    }
+}
+
+const fn stored_fs_type(fs_type: DiskFsType) -> volume_repo::FsType {
+    match fs_type {
+        DiskFsType::Ntfs => volume_repo::FsType::Ntfs,
+        DiskFsType::Refs => volume_repo::FsType::Refs,
+        DiskFsType::ExFat => volume_repo::FsType::ExFat,
+        DiskFsType::Fat32 => volume_repo::FsType::Fat32,
+        DiskFsType::Other => volume_repo::FsType::Other,
+    }
+}
+
+const fn wire_fs_type(fs_type: volume_repo::FsType) -> FsType {
+    match fs_type {
+        volume_repo::FsType::Ntfs => FsType::Ntfs,
+        volume_repo::FsType::Refs => FsType::Refs,
+        volume_repo::FsType::ExFat => FsType::ExFat,
+        volume_repo::FsType::Fat32 => FsType::Fat32,
+        volume_repo::FsType::Other => FsType::Other,
+    }
+}
+
+fn invalid(message: &str) -> NexusError {
+    NexusError::new(ErrorCode::InvalidArgument, message)
+}
+
+fn not_found() -> NexusError {
+    NexusError::new(ErrorCode::NotFound, "The storage root does not exist")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn containment_respects_folder_names() {
+        assert!(contains("", "PROJECTS"));
+        assert!(contains("PROJECTS", r"PROJECTS\A"));
+        assert!(!contains("PROJECTS", "PROJECTS2"));
+        assert!(!contains(r"PROJECTS\A", "PROJECTS"));
+    }
+
+    #[test]
+    fn names_are_trimmed_and_limited() {
+        assert_eq!(valid_name("  Projekte ä ").unwrap(), "Projekte ä");
+        assert!(valid_name(&"ä".repeat(100)).is_ok());
+        for name in ["", "   ", "a\nb", &"a".repeat(101)] {
+            let error = valid_name(name).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidArgument, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn default_name_is_the_folder_or_the_drive() {
+        let mut info = VolumeInfo {
+            volume_id: String::new(),
+            serial: 0,
+            fs_type: DiskFsType::Ntfs,
+            label: Some("Data".to_owned()),
+            mount_points: vec![r"D:\".to_owned()],
+            supports_file_ids: true,
+            is_removable: false,
+            total_bytes: 0,
+            free_bytes: 0,
+        };
+        let name = |path: &str, info: &VolumeInfo| {
+            default_name(&NormalizedPath::parse(path).unwrap(), info)
+        };
+        assert_eq!(name(r"D:\a\Projects", &info), "Projects");
+        assert_eq!(name(r"D:\", &info), "Data");
+        assert_eq!(name(&format!(r"D:\{}", "x".repeat(200)), &info).len(), 100);
+        info.label = None;
+        assert_eq!(name(r"D:\", &info), "D:");
+    }
+}

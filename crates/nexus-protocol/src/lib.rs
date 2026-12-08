@@ -22,7 +22,12 @@ pub mod version;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use ids::{FileId, OperationId, RootId, SessionId};
+pub use methods::roots::{
+    RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
+    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+};
 pub use methods::system::{StatusInfo, SystemStatusParams};
+pub use methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 pub use request::Request;
 pub use response::{
     JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse,

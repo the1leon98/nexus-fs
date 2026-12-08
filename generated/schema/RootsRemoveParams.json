@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `roots.remove`.",
+  "properties": {
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "The root to remove from NEXUS. Its files are not touched."
+    }
+  },
+  "required": [
+    "root_id"
+  ],
+  "title": "RootsRemoveParams",
+  "type": "object"
+}

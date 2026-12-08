@@ -6,7 +6,12 @@ use schemars::{Schema, schema_for};
 
 use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::ids::{FileId, OperationId, RootId, SessionId};
+use crate::methods::roots::{
+    RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
+    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+};
 use crate::methods::system::{StatusInfo, SystemStatusParams};
+use crate::methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 use crate::request::Request;
 use crate::response::{
     JsonRpcVersion, Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse,
@@ -27,6 +32,19 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("SessionId", schema_for!(SessionId)),
         ("SystemStatusParams", schema_for!(SystemStatusParams)),
         ("StatusInfo", schema_for!(StatusInfo)),
+        ("RootKind", schema_for!(RootKind)),
+        ("RootStatus", schema_for!(RootStatus)),
+        ("RootDto", schema_for!(RootDto)),
+        ("RootsListParams", schema_for!(RootsListParams)),
+        ("RootsListResult", schema_for!(RootsListResult)),
+        ("RootsAddParams", schema_for!(RootsAddParams)),
+        ("RootsUpdateParams", schema_for!(RootsUpdateParams)),
+        ("RootsRemoveParams", schema_for!(RootsRemoveParams)),
+        ("RootsRemoveResult", schema_for!(RootsRemoveResult)),
+        ("FsType", schema_for!(FsType)),
+        ("VolumeDto", schema_for!(VolumeDto)),
+        ("VolumesListParams", schema_for!(VolumesListParams)),
+        ("VolumesListResult", schema_for!(VolumesListResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

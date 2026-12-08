@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Availability of a storage root.",
+  "oneOf": [
+    {
+      "const": "online",
+      "description": "The folder can be used.",
+      "type": "string"
+    },
+    {
+      "const": "offline",
+      "description": "The volume is not available, for example because a drive was unplugged.",
+      "type": "string"
+    },
+    {
+      "const": "error",
+      "description": "The volume is available, but the folder is missing or cannot be opened.",
+      "type": "string"
+    },
+    {
+      "const": "scanning",
+      "description": "A scan is running.",
+      "type": "string"
+    }
+  ],
+  "title": "RootStatus"
+}

@@ -9,6 +9,7 @@ nexus-core = { path = "../../crates/nexus-core" }
 nexus-ipc = { path = "../../crates/nexus-ipc" }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [lints]

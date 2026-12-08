@@ -1,0 +1,21 @@
+{
+  "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `roots.remove`.",
+  "properties": {
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "The root that was removed."
+    }
+  },
+  "required": [
+    "root_id"
+  ],
+  "title": "RootsRemoveResult",
+  "type": "object"
+}

@@ -1,26 +1,34 @@
 //! The business logic of NEXUS FS.
 //!
-//! The single entry point is `Core::handle(ctx, Request) -> Response`. Its modules cover
-//! dispatching, roots, files, operations, safety, permissions, approvals, audit, projects,
-//! tags, settings, AI orchestration, events, and path locks.
+//! The single entry point is [`Core::handle`]. Its modules cover dispatching, roots, files,
+//! operations, safety, permissions, approvals, audit, projects, tags, settings, AI orchestration,
+//! events, and path locks.
 //!
-//! Sprint 1 runs the core in-process without a database. [`Core::start`] therefore only needs a
-//! [`CoreConfig`], and `system.status` reports the configured server version, the protocol
-//! version, uptime, and zero roots.
+//! [`Core::start`] opens the database in the folder given by [`CoreConfig`]. The core needs a
+//! running Tokio runtime.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod audit;
 pub mod config;
 pub mod context;
 mod dispatcher;
+mod error;
+mod roots;
 
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
-pub use nexus_protocol::{Request, Response, SessionId, StatusInfo, SystemStatusParams};
+pub use nexus_protocol::{
+    NexusError, Request, Response, SessionId, StatusInfo, SystemStatusParams,
+};
 
 use std::time::Instant;
 
-use nexus_protocol::{NexusError, protocol_version_string};
+use nexus_db::Db;
+use nexus_protocol::protocol_version_string;
+
+use crate::error::{blocking, db_error};
+use crate::roots::ProtectedFolders;
 
 /// The NEXUS FS core.
 ///
@@ -30,39 +38,54 @@ use nexus_protocol::{NexusError, protocol_version_string};
 pub struct Core {
     config: CoreConfig,
     started_at: Instant,
+    db: Db,
+    protected: ProtectedFolders,
 }
 
 impl Core {
-    /// Creates a core from static configuration.
+    /// Opens the database, creating or migrating it if necessary.
     ///
-    /// The result is fallible because later tasks add database and root startup steps that can
-    /// fail. In Sprint 1 startup cannot fail yet.
-    pub fn start(config: CoreConfig) -> Result<Self, NexusError> {
+    /// # Errors
+    /// Returns `SCHEMA_TOO_NEW` for a database of a newer version, and other errors if the data
+    /// folder or the database cannot be used.
+    pub async fn start(config: CoreConfig) -> Result<Self, NexusError> {
+        let db = Db::open(config.database_path()).await.map_err(db_error)?;
+        db.migrate(config.backup_dir()).await.map_err(db_error)?;
+        let data_dir = config.data_dir.clone();
+        let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
         Ok(Self {
             config,
             started_at: Instant::now(),
+            db,
+            protected,
         })
     }
 
     /// Handles one protocol request for the given caller context.
     ///
     /// This is the only entry point clients use; it never depends on the transport.
-    #[must_use]
-    pub fn handle(&self, context: &RequestContext, request: Request) -> Response {
-        dispatcher::dispatch(self, context, request)
+    ///
+    /// # Errors
+    /// Returns the error that the client receives (API.md 4).
+    pub async fn handle(
+        &self,
+        context: &RequestContext,
+        request: Request,
+    ) -> Result<Response, NexusError> {
+        dispatcher::dispatch(self, context, request).await
     }
 
     /// Builds the `system.status` result.
-    #[must_use]
-    pub fn status(&self) -> StatusInfo {
+    async fn status(&self) -> Result<StatusInfo, NexusError> {
         let uptime_ms = u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
-        StatusInfo {
+        let (roots_online, roots_total) = roots::count(self).await?;
+        Ok(StatusInfo {
             server_version: self.config.server_version.clone(),
             protocol_version: protocol_version_string(),
             uptime_ms,
-            roots_online: 0,
-            roots_total: 0,
-        }
+            roots_online,
+            roots_total,
+        })
     }
 
     /// Returns the configuration this core was started with.
@@ -70,65 +93,9 @@ impl Core {
     pub fn config(&self) -> &CoreConfig {
         &self.config
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use nexus_protocol::{ClientInfo, Principal, SessionId, SystemStatusParams};
-
-    fn context(principal: Principal) -> RequestContext {
-        RequestContext::new(
-            principal,
-            SessionId::new(),
-            ClientInfo::new("core-test", "0.0.0"),
-        )
+    /// Closes the database. Later requests fail.
+    pub async fn shutdown(&self) {
+        self.db.close().await;
     }
-
-    #[test]
-    fn start_succeeds_with_config() {
-        let core = Core::start(CoreConfig::new("0.1.0-test")).unwrap();
-        assert_eq!(core.config().server_version, "0.1.0-test");
-    }
-
-    #[test]
-    fn handle_system_status_reports_version_and_empty_roots() {
-        let core = Core::start(CoreConfig::new("0.1.0-test")).unwrap();
-
-        let response = core.handle(
-            &context(Principal::UserDesktop),
-            Request::SystemStatus(SystemStatusParams {}),
-        );
-
-        match response {
-            Response::SystemStatus(info) => {
-                assert_eq!(info.server_version, "0.1.0-test");
-                assert_eq!(info.protocol_version, "1.0");
-                assert_eq!(info.roots_online, 0);
-                assert_eq!(info.roots_total, 0);
-            }
-        }
-    }
-
-    #[test]
-    fn every_principal_may_read_status() {
-        let core = Core::start(CoreConfig::default()).unwrap();
-        let principals = [
-            Principal::UserDesktop,
-            Principal::UserCli,
-            Principal::Agent("test-agent".to_owned()),
-            Principal::AiWorkspace,
-        ];
-
-        for principal in principals {
-            let response = core.handle(
-                &context(principal),
-                Request::SystemStatus(SystemStatusParams {}),
-            );
-            assert!(matches!(response, Response::SystemStatus(_)));
-        }
-    }
-
-    #[test]
-    fn it_compiles() {}
 }

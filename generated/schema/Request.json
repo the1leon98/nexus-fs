@@ -1,8 +1,76 @@
 {
   "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "RootsAddParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `roots.add`.",
+      "properties": {
+        "display_name": {
+          "description": "Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Absolute path of an existing folder.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "RootsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `roots.list`. The method takes no parameters.",
+      "type": "object"
+    },
+    "RootsRemoveParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `roots.remove`.",
+      "properties": {
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The root to remove from NEXUS. Its files are not touched."
+        }
+      },
+      "required": [
+        "root_id"
+      ],
+      "type": "object"
+    },
+    "RootsUpdateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `roots.update`.",
+      "properties": {
+        "display_name": {
+          "description": "New name, 1 to 100 characters.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The root to change."
+        }
+      },
+      "required": [
+        "root_id",
+        "display_name"
+      ],
+      "type": "object"
+    },
     "SystemStatusParams": {
       "additionalProperties": false,
       "description": "Parameters for `system.status`. The method takes no parameters.",
+      "type": "object"
+    },
+    "VolumesListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `volumes.list`. The method takes no parameters.",
       "type": "object"
     }
   },
@@ -18,6 +86,91 @@
         },
         "params": {
           "$ref": "#/$defs/SystemStatusParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.list`: storage roots with their availability.",
+      "properties": {
+        "method": {
+          "const": "roots.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RootsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.add`: use an existing folder as a storage root.",
+      "properties": {
+        "method": {
+          "const": "roots.add",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RootsAddParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.update`: rename a storage root in NEXUS.",
+      "properties": {
+        "method": {
+          "const": "roots.update",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RootsUpdateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.remove`: forget a storage root without touching its files.",
+      "properties": {
+        "method": {
+          "const": "roots.remove",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RootsRemoveParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`volumes.list`: available volumes.",
+      "properties": {
+        "method": {
+          "const": "volumes.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/VolumesListParams"
         }
       },
       "required": [

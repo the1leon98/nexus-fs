@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `roots.add`.",
+  "properties": {
+    "display_name": {
+      "description": "Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "description": "Absolute path of an existing folder.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "RootsAddParams",
+  "type": "object"
+}

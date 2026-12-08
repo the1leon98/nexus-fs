@@ -30,8 +30,7 @@ impl Handler for CoreHandler {
         context: &'a RequestContext,
         request: Request,
     ) -> ResponseFuture<'a> {
-        let response = self.0.handle(context, request);
-        Box::pin(std::future::ready(response))
+        Box::pin(self.0.handle(context, request))
     }
 }
 ```

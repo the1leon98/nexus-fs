@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The folder overlaps with an existing storage root",
+    "data": {
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false,
+      "details": {
+        "reason": "overlaps_root",
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "path": "D:\\Projects"
+      }
+    }
+  }
+}

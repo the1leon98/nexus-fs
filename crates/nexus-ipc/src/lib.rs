@@ -21,8 +21,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use nexus_protocol::{
-        ClientInfo, Principal, Request, RequestContext, Response, SessionId, StatusInfo,
-        SystemStatusParams,
+        ClientInfo, ErrorCode, NexusError, Principal, Request, RequestContext, Response,
+        RootsListParams, SessionId, StatusInfo, SystemStatusParams,
     };
 
     use super::*;
@@ -44,13 +44,14 @@ mod tests {
                 .push((context.principal.clone(), context.client.name.clone()));
 
             let response = match request {
-                Request::SystemStatus(_) => Response::SystemStatus(StatusInfo {
+                Request::SystemStatus(_) => Ok(Response::SystemStatus(StatusInfo {
                     server_version: "mock-server".to_owned(),
                     protocol_version: "1.0".to_owned(),
                     uptime_ms: 1,
                     roots_online: 0,
                     roots_total: 0,
-                }),
+                })),
+                _ => Err(NexusError::new(ErrorCode::NotFound, "mock-error")),
             };
 
             Box::pin(std::future::ready(response))
@@ -75,7 +76,8 @@ mod tests {
             .await;
 
         match response {
-            Response::SystemStatus(info) => assert_eq!(info.server_version, "mock-server"),
+            Ok(Response::SystemStatus(info)) => assert_eq!(info.server_version, "mock-server"),
+            other => panic!("wrong response: {other:?}"),
         }
         let seen = handler.seen.lock().unwrap();
         assert_eq!(seen.len(), 1);
@@ -96,6 +98,19 @@ mod tests {
             .await;
 
         assert_eq!(handler.seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn returns_the_error_of_the_handler() {
+        let transport = InProcessTransport::new(Arc::new(RecordingHandler::default()), context());
+
+        let error = transport
+            .call(Request::RootsList(RootsListParams {}))
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code, ErrorCode::NotFound);
+        assert_eq!(error.message, "mock-error");
     }
 
     #[test]

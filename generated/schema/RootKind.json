@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Who owns the folder structure of a storage root.",
+  "oneOf": [
+    {
+      "const": "native",
+      "description": "An existing folder of the user.",
+      "type": "string"
+    },
+    {
+      "const": "managed",
+      "description": "A folder created by NEXUS.",
+      "type": "string"
+    }
+  ],
+  "title": "RootKind"
+}
