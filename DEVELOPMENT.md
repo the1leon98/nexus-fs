@@ -115,6 +115,8 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   lokale Platte klonen oder kopieren. `target/` und `node_modules` niemals auf den Datenträger schreiben:
   Builds sind dort sehr langsam, und exFAT bietet weder Journaling noch Symlink-Unterstützung.
   Änderungen werden über Git (Commit/Pull) transportiert, nicht durch Kopieren von Build-Ordnern.
+- **Daten der App:** Die App legt ihre Datenbank in `%LOCALAPPDATA%\NEXUS` an. Für Versuche vor dem Start
+  `$env:NEXUS_DATA_DIR` auf einen anderen absoluten Ordner setzen. Tests nutzen immer temporäre Ordner.
 - **Ein Terminal pro Sitzung:** `dev-env.ps1` nach jedem neuen Terminal erneut laden.
 - **Generierte Protokolltypen:** `npm --prefix apps/desktop run gen:types` exportiert die JSON-Schemas
   aus `nexus-protocol` über das Rust-Programm `tools/schema-export` nach `generated/schema/` und

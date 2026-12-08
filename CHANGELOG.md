@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   connections. Migration `0001_init` creates `volumes`, `storage_roots`, `settings` and the append-only
   `audit_events`, all as `STRICT` tables, with typed repository functions for each of them. Existing data
   is backed up before a migration, databases of a newer version are rejected, and `Db::backup_to` and
-  `Db::quick_check` cover backups and integrity checks. The app does not use the database yet.
+  `Db::quick_check` cover backups and integrity checks.
 - `nexus-filesystem` validates and normalizes paths: `NormalizedPath` accepts only absolute drive paths and
   rejects device and network paths, alternate data streams, reserved names and forbidden characters;
   `join_relative` never leaves the storage root; `validate_new_name` checks names before something is
@@ -22,6 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   denied or followed only into allowed roots, and a folder that is replaced in the meantime cannot redirect
   an access. On top of it: listing folders, metadata with file IDs and hard link count, reading ranges,
   BLAKE3 hashes, and opening files with the default program, except for programs, scripts and shortcuts.
+- Storage roots are managed through `roots.list`, `roots.add`, `roots.update` and `roots.remove`, and
+  `volumes.list` shows the available drives. Roots are stored permanently and found again when a drive letter
+  changes; unplugged drives are reported as offline. Overlapping roots, system folders and the data folder of
+  NEXUS are rejected, removing a root never touches files, and every change is written to the audit log.
+  The user interface does not use these methods yet.
+
+### Changed
+- The app opens its database in `%LOCALAPPDATA%\NEXUS` when it starts. `NEXUS_DATA_DIR` selects another folder.
+- `Core::start` and `Core::handle` are asynchronous, and the transport returns errors of the core to the client.
 
 ## [0.1.0-dev.1] - 2026-12-08
 

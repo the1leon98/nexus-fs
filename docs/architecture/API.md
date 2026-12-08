@@ -113,6 +113,10 @@ Gemeinsame Typen:
   `OperationResult { op_id, status, summary, items[], approval_id? }`.
 - Listen: `limit` (1–1000, Standard 200), `cursor` (undurchsichtig). Antwort `next_cursor`.
 
+`roots.add` lehnt Ordner mit `INVALID_ARGUMENT` ab und nennt den Grund in `details.reason`: `already_added`,
+`overlaps_root` (beide mit `root_id` des vorhandenen Roots), `system_folder` oder `nexus_data`. Ein fehlender Ordner ist
+`NOT_FOUND`. Solange es keine Freigaben für Agenten gibt, ist `roots.list` für sie leer.
+
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
 | `session.hello` | Handshake | – | S6 (In-Process: implizit) |

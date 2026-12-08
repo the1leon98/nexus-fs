@@ -171,13 +171,14 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Tests:** Adapter gegen lokalen Mock-Server; keine echten Cloud-Aufrufe in automatischen Tests.
 
 #### nexus-core
-- **Verantwortung:** Die Geschäftslogik. Einziger Einstiegspunkt: `Core::handle(ctx, Request) -> Response`.
+- **Verantwortung:** Die Geschäftslogik. Einziger Einstiegspunkt: `Core::handle(ctx, Request) -> Result<Response, NexusError>` (async).
   Module: `dispatcher`, `roots` (Native/Managed), `files` (Lesen/Listen), `ops` (Operations-Pipeline,
   Undo), `safety` (Snapshots, Wiederherstellung nach Absturz), `permissions` (Grants, Prüfung),
   `approvals`, `audit`, `projects`, `tags`, `settings`, `ai` (Freigaben + Orchestrierung von nexus-ai),
   `events` (Benachrichtigungen an Clients), `locks` (Pfadsperren).
-- **Öffentliche Schnittstelle:** `Core::start(config) -> Core`, `Core::handle(&RequestContext, Request)`,
-  `Core::subscribe() -> Receiver<Event>`, `Core::shutdown()`.
+- **Öffentliche Schnittstelle:** `Core::start(config)` (async; öffnet und migriert die Datenbank),
+  `Core::handle(&RequestContext, Request)`, `Core::subscribe() -> Receiver<Event>`, `Core::shutdown()`.
+  `CoreConfig::from_env` nutzt `%LOCALAPPDATA%\NEXUS` oder die Umgebungsvariable `NEXUS_DATA_DIR`.
   `RequestContext { principal, session_id, client_info }` wird **vom Transport** gesetzt, nie vom Client-JSON.
 - **Abhängigkeiten:** alle Bibliotheks-Crates außer nexus-ipc.
 - **Verboten:** nexus-ipc, tauri, clap, rmcp.
@@ -188,7 +189,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Verantwortung:** Transport des Protokolls. `InProcessTransport` (direkter Funktionsaufruf) und
   `PipeServer`/`PipeClient` (Windows Named Pipe, JSON-RPC 2.0, zeilenweise oder längenpräfixiert).
   Handshake `session.hello`, Weiterleiten von Server-Events.
-- **Öffentliche Schnittstelle:** `trait Transport { async fn call(Request) -> Response; fn events() }`,
+- **Öffentliche Schnittstelle:** `trait Transport { async fn call(Request) -> Result<Response, NexusError>; fn events() }`,
   `PipeServer::bind(handler)`, `PipeClient::connect_or_spawn()`.
 - **Abhängigkeiten:** nexus-protocol, tokio (net/named_pipe), serde_json, windows (ACL, Prozess-ID).
 - **Verboten:** nexus-core (bekommt Handler als `Arc<dyn Handler>` übergeben), nexus-filesystem, nexus-db.

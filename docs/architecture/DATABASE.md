@@ -133,7 +133,12 @@ Roots muss der Pfad deshalb aufgelöst werden, sonst passen `volume_id` und `rel
 
 - **U** (volume_id, rel_path_key).
 - Validierung (Core): Roots dürfen sich **nicht überlappen** (keiner darf innerhalb eines anderen liegen).
-  Systemordner (`C:\Windows`, `C:\Program Files*`, `%LOCALAPPDATA%\NEXUS`) sind als Root verboten.
+  Systemordner (`C:\Windows`, `C:\Program Files*`, `C:\ProgramData`, bei anderer Installation die Ordner aus den
+  Windows-Umgebungsvariablen) und der Datenordner von NEXUS sind als Root verboten. Das gilt auch für jeden Ordner,
+  der einen davon **enthält**, zum Beispiel `C:\` oder das Benutzerprofil: Sonst wäre die eigene Datenbank über die
+  Dateifunktionen erreichbar. Links werden vor allen Prüfungen aufgelöst.
+- `roots.list` ermittelt die Verfügbarkeit bei jeder Abfrage neu: `offline` ohne Laufwerk, `error` bei vorhandenem
+  Laufwerk ohne nutzbaren Ordner. Die Spalte `status` enthält bisher nur den Wert vom Anlegen.
 - Löschen eines Roots: Index-Einträge `CASCADE`; Operationen/Audit behalten (FK `SET NULL`).
   **Dateien auf der Platte werden niemals berührt.**
 
