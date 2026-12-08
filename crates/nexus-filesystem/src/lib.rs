@@ -12,6 +12,8 @@
 
 mod error;
 pub mod path;
+mod volume;
 
 pub use error::{InvalidPath, PathError};
 pub use path::{NormalizedPath, PathKey, validate_new_name};
+pub use volume::{FsType, VolumeInfo, list_volumes, volume_for_path};
