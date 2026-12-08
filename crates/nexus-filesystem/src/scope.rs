@@ -78,7 +78,8 @@ impl RootHandle {
         self.resolve(relative, links, &mut |_| {})
     }
 
-    /// `opened` is called after each component was opened and checked. Tests use it to change the
+    /// `opened` is called after each component was opened and checked, and after the target of a link
+    /// was read. Tests use it to change the
     /// disk at the worst possible moment.
     fn resolve(
         &self,
@@ -117,6 +118,7 @@ impl RootHandle {
             let Some(text) = handle::link_target(&child)? else {
                 return Err(FsError::ReparsePointDenied);
             };
+            opened(&name);
             let link_target = absolute_target(&position.path, &text)?;
             let remaining = Vec::from(rest).join("\\");
             let target = NormalizedPath::join_relative(&link_target, &remaining)?;
@@ -243,7 +245,7 @@ mod tests {
 
     use super::*;
     use crate::handle::tests::convert_to_junction;
-    use crate::read::read_range;
+    use crate::read::{read_dir, read_range};
 
     /// `root\dir\file.txt` contains INSIDE, `outside\file.txt` contains OUTSIDE.
     struct Setup {
@@ -349,6 +351,68 @@ mod tests {
         });
         assert!(
             matches!(result, Err(FsError::Path(PathError::OutsideRoot))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn sec_15_link_target_swapped_after_the_link_was_read() {
+        let s = setup();
+        let link = s.dir.with_file_name("link");
+        junction(&link, &s.dir);
+        let mut swapped = false;
+        let result = s
+            .root
+            .resolve(r"link\file.txt", Links::FollowInto(&[]), &mut |name| {
+                if name == "link" {
+                    fs::rename(&s.dir, s.dir.with_file_name("parked")).unwrap();
+                    junction(&s.dir, &s.outside);
+                    swapped = true;
+                }
+            });
+        assert!(swapped);
+        assert_eq!(
+            fs::read_to_string(link.join("file.txt")).unwrap(),
+            "OUTSIDE"
+        );
+        assert!(
+            matches!(result, Err(FsError::Path(PathError::OutsideRoot))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn sec_15_link_redirected_after_it_was_read() {
+        let s = setup();
+        let link = s.dir.with_file_name("link");
+        junction(&link, &s.dir);
+        let path = s
+            .root
+            .resolve(r"link\file.txt", Links::FollowInto(&[]), &mut |name| {
+                if name == "link" {
+                    fs::remove_dir(&link).unwrap();
+                    junction(&link, &s.outside);
+                }
+            })
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(link.join("file.txt")).unwrap(),
+            "OUTSIDE"
+        );
+        assert_eq!(content(&path), "INSIDE");
+    }
+
+    #[test]
+    fn sec_15_folder_turned_into_a_junction_is_not_listed() {
+        let s = setup();
+        let empty = s.dir.with_file_name("empty");
+        fs::create_dir(&empty).unwrap();
+        let path = s.root.scope("empty", Links::Deny).unwrap();
+        convert_to_junction(&empty, s.outside.to_str().unwrap());
+        assert_eq!(fs::read_dir(&empty).unwrap().count(), 1);
+        let result = read_dir(&path);
+        assert!(
+            matches!(result, Err(FsError::ReparsePointDenied)),
             "{result:?}"
         );
     }

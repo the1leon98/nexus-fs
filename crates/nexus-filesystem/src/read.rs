@@ -95,13 +95,20 @@ pub struct ReadResult {
 /// Lists a folder in the order of the file system.
 ///
 /// # Errors
-/// Fails if the path is not a folder or cannot be listed.
+/// Returns [`FsError::NotADirectory`] for files and [`FsError::ReparsePointDenied`] if the folder
+/// has become a link since it was resolved.
 pub fn read_dir(dir: &ScopedPath) -> Result<ReadDir, FsError> {
     if !handle::attributes(dir.file())?.is_dir() {
         return Err(FsError::NotADirectory);
     }
+    let dir = handle::reopen(dir.file(), FILE_LIST_DIRECTORY, SHARE_ALL)?;
+    // The folder can have been turned into a link since it was resolved. Listing it would not lead
+    // outside, but the empty result would be misleading.
+    if handle::attributes(&dir)?.is_link() {
+        return Err(FsError::ReparsePointDenied);
+    }
     Ok(ReadDir {
-        dir: handle::reopen(dir.file(), FILE_LIST_DIRECTORY, SHARE_ALL)?,
+        dir,
         buffer: vec![0; 8 * 1024],
         next: None,
         finished: false,
