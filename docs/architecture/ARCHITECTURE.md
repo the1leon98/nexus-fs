@@ -387,7 +387,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 | KI | reqwest (rustls), keyring | ab Sprint 7 |
 | Tests (dev) | tempfile, proptest, insta (Golden-Files) | |
 | Frontend | react, react-dom, typescript, vite, tailwindcss, @tauri-apps/api, @tanstack/react-query, @tanstack/react-virtual, lucide-react | |
-| Frontend-Tests (dev) | vitest, @testing-library/react, @testing-library/dom, jsdom, @playwright/test, eslint, prettier, json-schema-to-typescript | |
+| Frontend-Tests (dev) | vitest, @testing-library/react, @testing-library/dom, jsdom, @playwright/test, eslint, typescript-eslint, prettier, json-schema-to-typescript | |
 
 Zu evaluieren (Entscheidung bei Bedarf): `cap-std` [D-118], `trash` [D-109].
 

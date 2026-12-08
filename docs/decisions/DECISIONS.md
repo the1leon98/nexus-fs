@@ -47,6 +47,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-127 | Agentenrechte in der UI als drei Stufen | accepted |
 | D-128 | Zusätzliche UI-Daten: Ordnerfarben, Angeheftet, Zuletzt geöffnet | accepted |
 | D-120 | BLAKE3 als Hash | accepted |
+| D-130 | typescript-eslint als dev-Abhängigkeit | accepted |
 
 ---
 
@@ -251,6 +252,19 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Begründung:** deutlich schneller als SHA-256 bei großen Dateien; nur für Integrität/Konflikterkennung,
   nicht für Kryptografie gegenüber Dritten. Format nach außen `blake3:<hex>`, damit später wechselbar.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-04.
+
+### D-130 typescript-eslint als dev-Abhängigkeit — accepted
+- **Kontext:** Das Frontend ist in TypeScript geschrieben; ESLint allein kann `.ts`/`.tsx` nicht parsen.
+  Seit S1-11 ist `npm run lint` ein Sammelbefehl aus ESLint und der Farbprüfung.
+- **Entscheidung:** `typescript-eslint` wird als dev-Abhängigkeit in `apps/desktop` verwendet, zusammen
+  mit `eslint`. Regelsatz zunächst `recommended` ohne typbasiertes Linting.
+- **Begründung:** ESLint soll den vorhandenen TypeScript-Code prüfen; `typescript-eslint` ist die
+  offizielle Integration dafür. Ohne sie bliebe Linting auf JavaScript beschränkt.
+- **Alternativen:** Kein Linting (nur Farbprüfung und `tsc --noEmit`); ESLint ohne TypeScript-Parser
+  (für `.ts`/`.tsx` unbrauchbar).
+- **Konsequenzen:** Eine zusätzliche dev-Abhängigkeit neben `eslint` (in ARCHITECTURE.md 11 ergänzt).
+  Typbasierte Regeln und React-Hooks-Regeln sind nicht enthalten und brauchen einen eigenen Beschluss.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
 
 ---
 
