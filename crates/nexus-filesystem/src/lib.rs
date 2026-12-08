@@ -10,8 +10,8 @@
 //  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn it_compiles() {}
-}
+mod error;
+pub mod path;
+
+pub use error::{InvalidPath, PathError};
+pub use path::{NormalizedPath, PathKey, validate_new_name};
