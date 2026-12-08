@@ -122,7 +122,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
   `move_to_recycle_bin(..)`, `hash_file(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
   `ScopedDir`/`ScopedPath` sind Typen, die nur erzeugt werden können, nachdem geprüft wurde,
   dass der Pfad innerhalb eines Roots liegt (siehe SECURITY.md 4).
-- **Abhängigkeiten:** std, windows, thiserror, notify, blake3, (Evaluierung: cap-std [D-118], trash [D-109]).
+- **Abhängigkeiten:** std, windows, thiserror, notify, blake3, (Evaluierung: trash [D-109]); kein cap-std [D-132].
 - **Verboten:** nexus-db, nexus-core, nexus-protocol, tokio-Laufzeit in der öffentlichen API
   (blockierende API; der Core ruft sie über `spawn_blocking`).
 - **Besonderheit:** Einziges Crate mit `unsafe` (Windows-API). Jede `unsafe`-Stelle braucht
@@ -141,7 +141,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Abhängigkeiten:** sqlx (sqlite, runtime-tokio, migrate, macros), serde_json, thiserror, tracing, uuid,
   nexus-protocol (nur ID-Typen). `macros` wird nur für `migrate!` und die Zeilen-Derives gebraucht,
   nicht für `query!` [D-115].
-- **Dateizugriff:** legt nur die eigenen Ordner für Datenbank und Sicherungen an, nie Benutzerdateien.
+- **Dateizugriff:** legt nur die eigenen Ordner für Datenbank und Sicherungen an, nie Benutzerdateien [D-134].
 - **Verboten:** nexus-filesystem, nexus-core, nexus-index.
 - **Tests:** Migration auf leerer DB; Migration von jedem früheren Schema-Stand (Fixtures);
   Constraints (FK, UNIQUE, CHECK) greifen; FTS-Trigger synchron.
@@ -396,7 +396,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 | Frontend | react, react-dom, typescript, vite, tailwindcss, @tauri-apps/api, @tanstack/react-query, @tanstack/react-virtual, lucide-react | |
 | Frontend-Tests (dev) | vitest, @testing-library/react, @testing-library/dom, jsdom, @playwright/test, eslint, typescript-eslint, prettier, json-schema-to-typescript | |
 
-Zu evaluieren (Entscheidung bei Bedarf): `cap-std` [D-118], `trash` [D-109].
+Zu evaluieren (Entscheidung bei Bedarf): `trash` [D-109].
 
 ## 12. Nicht-Ziele v0.1
 

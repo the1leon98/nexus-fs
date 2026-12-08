@@ -117,9 +117,8 @@ und sich der Zustand zwischen Prüfen und Benutzen ändern kann (TOCTOU). Verbin
    `FileRenameInfoEx`, `FileDispositionInfoEx` usw.), nicht erneut über den Pfadstring.
 5. Nach dem Öffnen: `GetFinalPathNameByHandleW` + Volume-Vergleich als zweite Sicherung.
 
-`cap-std` implementiert genau dieses Muster (fähigkeitsbasierter Verzeichniszugriff) und wird in
-Sprint 2 evaluiert [D-118]. Ergebnis: entweder `cap-std` verwenden oder das Verfahren selbst in
-`nexus-filesystem` umsetzen. **Nicht** beides mischen.
+Umgesetzt in `nexus-filesystem` ohne `cap-std` [D-132]: `NtCreateFile` relativ zum Handle des Elternordners, jede Komponente mit
+`FILE_OPEN_REPARSE_POINT`.
 
 ### 4.3 Hardlinks
 Hat eine Datei `link_count > 1`, kann ein anderer Name (auch außerhalb des Roots) auf denselben Inhalt
@@ -221,7 +220,7 @@ Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-
 ## 13. Sicherheits-Checkliste für Code-Reviews
 
 - [ ] Neuer Dateizugriff läuft über `ScopedPath`/Handle-Verfahren (4.2)?
-- [ ] Keine direkten `std::fs`-Aufrufe außerhalb `nexus-filesystem`?
+- [ ] Keine direkten `std::fs`-Aufrufe außerhalb `nexus-filesystem` (einzige Ausnahme: D-134)?
 - [ ] Ändernde Methode erzeugt Operation + Items (Write-Ahead) + Audit?
 - [ ] Rechteprüfung **vor** jeder Wirkung, auch bei `dry_run`?
 - [ ] Keine Secrets/Inhalte in Logs, Fehlern, Audit?

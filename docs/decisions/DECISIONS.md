@@ -49,7 +49,8 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-120 | BLAKE3 als Hash | accepted |
 | D-130 | typescript-eslint als dev-Abhängigkeit | accepted |
 | D-131 | Ordnerauswahl über Tauri-Dialog im Host | accepted |
-| D-132 | Eigenes Handle-Verfahren statt cap-std | proposed |
+| D-132 | Eigenes Handle-Verfahren statt cap-std | accepted |
+| D-134 | nexus-db legt seine eigenen Ordner an | accepted |
 
 ---
 
@@ -284,7 +285,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Zweites Tauri-Kommando neben `nexus_call`; die Capability-Datei erlaubt nur dieses eine zusätzliche Kommando.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
 
-### D-132 Eigenes Handle-Verfahren statt cap-std — proposed
+### D-132 Eigenes Handle-Verfahren statt cap-std — accepted
 - **Kontext:** D-118 verlangt die Prüfung, ob `cap-std` das Verfahren aus SECURITY.md 4.2 unter Windows vollständig
   abdeckt. Getestet wurde `cap-std` 4.0.3 in S2-03 auf NTFS mit echten Junctions und Symlinks.
 - **Entscheidung:** `nexus-filesystem` setzt SECURITY.md 4.2 selbst um. Jede Pfadkomponente wird mit `NtCreateFile` relativ
@@ -303,7 +304,17 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** Mehr eigener `unsafe`-Code und volle Verantwortung für die Sicherheit. Deshalb: ein kleines, abgeschlossenes
   Modul, `// SAFETY:` an jeder Stelle und SEC-01 bis SEC-07, SEC-12, SEC-13 und SEC-15 als Pflichttests. OneDrive-Platzhalter, ReFS und
   exFAT sind noch nicht geprüft.
-- Entschieden von/am: — (Vorschlag, 2026-12-08)
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
+
+### D-134 nexus-db legt seine eigenen Ordner an — accepted
+- **Kontext:** Direkter Dateizugriff ist `nexus-filesystem` vorbehalten. `nexus-db` muss aber die Ordner für Datenbank und Sicherungen
+  anlegen und darf `nexus-filesystem` nicht verwenden (ARCHITECTURE.md 3.1).
+- **Entscheidung:** `nexus-db` darf in `backup.rs` mit `std::fs::create_dir_all` den Elternordner der Datenbank und einer Sicherung anlegen und prüfen, ob
+  eine Sicherungsdatei existiert. Mehr nicht.
+- **Begründung:** Es geht nur um Ordner von NEXUS selbst. Benutzerdateien sind nie betroffen.
+- **Alternativen:** Ordner vom Aufrufer anlegen lassen (verteilt dieselbe Aufgabe auf mehrere Stellen); Abhängigkeit auf `nexus-filesystem` (widerspricht 3.1).
+- **Konsequenzen:** Jeder weitere `std::fs`-Aufruf in `nexus-db` braucht einen eigenen Beschluss.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
 
 ---
 
