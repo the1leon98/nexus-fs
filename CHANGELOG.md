@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0-dev.2] - 2026-12-08
+
+Sprint 2 – storage and file engine (reading): a folder can be added as a storage area and browsed
+directly from the file system. Paths are resolved on open handles, so junctions and symlinks cannot
+lead out of a storage area, and every read runs through the core.
+
 ### Added
 - The desktop app shows real storage areas and folder contents. The sidebar loads the configured
   roots, the `+` button opens the Windows folder dialog through a host command and adds the selection
@@ -13,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   sorting, paging while scrolling, folder cards with type labels, a details panel fed by
   `files.get_metadata`, and double-click opens folders or starts the default program
   (`files.open_external`). The status bar shows real counters and "Not indexed yet"; a database that
-  cannot be opened is reported in the window instead of closing the app. Folder colors and other
+  cannot be opened is reported in the window instead of closing the app. Folder colours and other
   actions without a backend still report "Available in a later version".
 - `nexus-db` opens the SQLite database in WAL mode with one writing connection and up to four read-only
   connections. Migration `0001_init` creates `volumes`, `storage_roots`, `settings` and the append-only
@@ -34,11 +40,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `volumes.list` shows the available drives. Roots are stored permanently and found again when a drive letter
   changes; unplugged drives are reported as offline. Overlapping roots, system folders and the data folder of
   NEXUS are rejected, removing a root never touches files, and every change is written to the audit log.
-  The user interface does not use these methods yet.
 - Files can be read through the core: `files.list` sorts, filters and pages folders, `files.get_metadata` returns
   properties and the content hash, `files.read` returns text (UTF-8, UTF-16) or Base64 in parts, and
   `files.open_external` starts the default program. Links are listed but not followed, and agents have no access
   as long as there are no grants.
+- A manual test plan for this version covers storage areas, three folder levels, opening files, junctions
+  and long paths, removable drives, a folder with 50,000 files and the start error of a release build
+  (`docs/test-plans/sprint-2-manual.md`).
 
 ### Changed
 - The app opens its database in `%LOCALAPPDATA%\NEXUS` when it starts. `NEXUS_DATA_DIR` selects another folder.
