@@ -49,6 +49,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-120 | BLAKE3 als Hash | accepted |
 | D-130 | typescript-eslint als dev-Abhängigkeit | accepted |
 | D-131 | Ordnerauswahl über Tauri-Dialog im Host | accepted |
+| D-132 | Eigenes Handle-Verfahren statt cap-std | proposed |
 
 ---
 
@@ -282,6 +283,27 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** Neue Abhängigkeit `tauri-plugin-dialog` (nur `apps/desktop/src-tauri`), Eintrag in ARCHITECTURE.md 11.
   Zweites Tauri-Kommando neben `nexus_call`; die Capability-Datei erlaubt nur dieses eine zusätzliche Kommando.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
+
+### D-132 Eigenes Handle-Verfahren statt cap-std — proposed
+- **Kontext:** D-118 verlangt die Prüfung, ob `cap-std` das Verfahren aus SECURITY.md 4.2 unter Windows vollständig
+  abdeckt. Getestet wurde `cap-std` 4.0.3 in S2-03 auf NTFS mit echten Junctions und Symlinks.
+- **Entscheidung:** `nexus-filesystem` setzt SECURITY.md 4.2 selbst um. Jede Pfadkomponente wird mit `NtCreateFile` relativ
+  zum Handle des Elternordners und mit `FILE_OPEN_REPARSE_POINT` geöffnet. Umbenennen, Auflisten und Metadaten laufen am
+  Handle. `cap-std` wird keine Abhängigkeit.
+- **Begründung:** `cap-std` verhinderte im Test jeden Ausbruch aus dem Root, erfüllt aber die NEXUS-Regeln nicht:
+  1. Relativen Symlinks innerhalb des Roots folgt es in der Mitte eines Pfads immer, auch beim Schreiben. Abschalten lässt sich
+     das nur für die letzte Komponente. NEXUS verlangt `REPARSE_POINT_DENIED`.
+  2. Links mit absolutem Ziel lehnt es immer ab. Junctions haben stets absolute Ziele, das Folgen in einen anderen erlaubten Root
+     (`follow_reparse_points = 1`) ist damit nicht möglich.
+  3. Umbenennen und Löschen laufen unter Windows über den Pfadtext statt am Handle. Bei Namen mit Punkt am Ende traf das im Test die
+     **falsche Datei**: `rename("twin.")` und `remove_file("twin.")` wirkten auf `twin`.
+  4. Offene Ordner lassen sich von anderen Programmen nicht umbenennen, solange `cap-std` sie hält.
+- **Alternativen:** `cap-std` nur zum Öffnen und eigene Funktionen am Handle (Punkte 1, 2 und 4 bleiben; SECURITY.md 4.2 verbietet das
+  Mischen); `cap-std` mit gelockerten Regeln (schwächere Zusagen); Änderungen an `cap-std` beitragen (Zeitpunkt und Annahme ungewiss).
+- **Konsequenzen:** Mehr eigener `unsafe`-Code und volle Verantwortung für die Sicherheit. Deshalb: ein kleines, abgeschlossenes
+  Modul, `// SAFETY:` an jeder Stelle und SEC-01 bis SEC-07, SEC-12, SEC-13 und SEC-15 als Pflichttests. OneDrive-Platzhalter, ReFS und
+  exFAT sind noch nicht geprüft.
+- Entschieden von/am: — (Vorschlag, 2026-12-08)
 
 ---
 
