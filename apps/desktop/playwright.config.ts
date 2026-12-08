@@ -15,6 +15,8 @@ const baseURL = `http://localhost:${port}`;
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
+  // Screenshots write checked-in files; they have their own config (`playwright.screenshots.config.ts`).
+  testIgnore: "**/screenshots.spec.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

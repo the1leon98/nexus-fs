@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:ui": "playwright test",
     "test:ui:install": "playwright install chromium",
+    "screenshots": "playwright test --config playwright.screenshots.config.ts",
     "check:bundle": "node scripts/check-mock-bundle.mjs",
     "gen:types": "node scripts/gen-types.mjs",
     "lint": "npm run lint:eslint && npm run lint:colors",

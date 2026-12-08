@@ -41,10 +41,24 @@ permissions, and safety nets on top – it is not a new file system.
 | 🔒 **Local first, private by default** | Local and cloud AI models are supported, but file contents never leave your machine without an explicit three-way consent (provider, folder, request). API keys live in Windows Credential Manager. |
 | ⚡ **Fast** | SQLite + FTS5 index, incremental updates via file-system notifications, virtualized lists. Targets: folder open < 100 ms, search < 100 ms on 100k files. |
 
+## Screenshots
+
+These images come from the running app on invented demo data (`npm --prefix apps/desktop run screenshots`).
+The script is reproducible – two runs are byte-identical – and no personal folder or file names appear.
+More views: [`docs/screenshots/`](docs/screenshots/).
+
+![NEXUS FS – Explorer with demo data](docs/screenshots/s01-shell.png)
+
+*Explorer – folder cards, sortable file list and the live status bar, on demo data.*
+
+![NEXUS FS – Activity with agent proposals](docs/screenshots/s01-activity.png)
+
+*Activity – every agent change waits for your approval, with a diff, and stays undoable.*
+
 ## Design preview
 
-The approved UI design – the app is being built to match it. Screenshots of the running app will replace
-these images as the sprints land ([`docs/screenshots/`](docs/screenshots/)).
+The approved UI design that the app is being built to match. The screenshots above show the current
+implementation; these references cover the remaining views and states.
 
 ![Explorer – list view with details panel](docs/ui/screens/explorer.png)
 

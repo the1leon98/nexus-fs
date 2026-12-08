@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Reproducible app screenshots (D-124): `npm --prefix apps/desktop run screenshots` starts Vite with
+  the fixture transport on port 1423 and writes `docs/screenshots/s01-shell.png` and
+  `docs/screenshots/s01-activity.png` at 1440×900 with device scale factor 2. The script waits for
+  the bundled Inter font and every icon, disables animations and the text caret, keeps each PNG below
+  500 KB, and produces byte-identical files on repeated runs. The public README and
+  `docs/screenshots/README.md` present the images; the normal UI suite ignores the screenshot spec.
 - `scripts/check.ps1` starts with the `public-repo-guard` step: `scripts/public-repo-guard.ps1`
   scans every tracked and unignored file of this repository
   (`git ls-files --cached --others --exclude-standard`), skips binary content and fails on any

@@ -28,6 +28,7 @@ version: 0.1-draft
 | Fehlerinjektion | Feature `fault-injection` in nexus-core | `nexus-core/tests/recovery.rs` | ab Sprint 5 |
 | Frontend-Unit | Vitest + Testing Library | `apps/desktop/src/**/*.test.tsx` | jede UI-Änderung |
 | UI (gemockt) | Playwright gegen Vite-Dev-Server mit Mock-Transport | `apps/desktop/e2e/ui/` | jede UI-Änderung |
+| Screenshots | Playwright mit eigener Konfiguration gegen Mock-Transport | `apps/desktop/e2e/screenshots.spec.ts` | Sprint-Ende, README |
 | E2E (echt) | Playwright über CDP an WebView2 der gebauten App | `apps/desktop/e2e/app/` | Sprint-Ende [D-116] |
 | MCP | Test-Client (rmcp) gegen `nexus-mcp` + nexusd | `crates/nexus-mcp/tests/` | ab Sprint 6 |
 | Sicherheit | Rust-Integrationstests, Liste in Abschnitt 4 | `nexus-filesystem/tests/security.rs`, `nexus-core/tests/permissions.rs` | jede Änderung am Zugriffspfad |
@@ -74,6 +75,11 @@ unter `%USERPROFILE%\.cargo\bin`; es installiert nichts.
 Ein Task ist erst `review`-fähig, wenn `check.ps1` vollständig grün ist. Der Fixture-Transport ist
 nur bei `VITE_NEXUS_MOCK=1` aktiv und wird per dynamischem Import geladen; `npm --prefix apps/desktop
 run build` prüft mit `scripts/check-mock-bundle.mjs`, dass er nicht im Produktionsbundle landet.
+
+Screenshots sind kein Teil von `check.ps1`, weil sie eingecheckte Dateien schreiben:
+`npm --prefix apps/desktop run screenshots` erzeugt `docs/screenshots/*.png` mit eigener
+Playwright-Konfiguration (Port 1423, 1440×900, Gerätefaktor 2), wartet auf Schrift und Icons und
+prüft die 500-KB-Grenze. `npm run test:ui` ignoriert `e2e/screenshots.spec.ts` über `testIgnore`.
 
 ## 4. Sicherheitstestfälle (Pflicht, wachsen mit jedem Sprint)
 
