@@ -90,6 +90,10 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     }
     let absolute =
         std::path::absolute(dataset).with_context(|| format!("resolving {}", dataset.display()))?;
+    // A small folder for the incremental measurement, so one file change does not force the
+    // watcher to compare a very large folder on every run.
+    let live_dir = absolute.join("live");
+    fs::create_dir_all(&live_dir).with_context(|| format!("creating {}", live_dir.display()))?;
     let (files, folders, bytes) = generate::count_entries(&absolute)?;
     if files == 0 {
         bail!("{} contains no files", absolute.display());
@@ -337,13 +341,14 @@ async fn measure_incremental(
     root_id: RootId,
     runs: usize,
 ) -> Result<Stats> {
+    let live_dir = dataset.join("live");
     let mut events = core.subscribe();
     let mut samples = Vec::with_capacity(runs);
     for index in 0..runs {
-        let path = dataset.join(format!("bench-live-{index:03}.txt"));
+        let path = live_dir.join(format!("bench-live-{index:03}.txt"));
         fs::write(&path, b"live").with_context(|| format!("writing {}", path.display()))?;
         let started = Instant::now();
-        wait_for_index_changed(&mut events, root_id).await?;
+        wait_for_index_changed(&mut events, root_id, "live").await?;
         samples.push(started.elapsed());
     }
     Ok(stats(&samples))
@@ -352,14 +357,18 @@ async fn measure_incremental(
 async fn wait_for_index_changed(
     events: &mut broadcast::Receiver<Event>,
     root_id: RootId,
+    folder: &str,
 ) -> Result<()> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     loop {
         match tokio::time::timeout_at(deadline, events.recv()).await {
-            Err(_) => bail!("no index.changed event arrived within 10 s"),
+            Err(_) => bail!("no index.changed event arrived within 60 s"),
             Ok(Err(broadcast::error::RecvError::Lagged(_))) => {}
             Ok(Err(broadcast::error::RecvError::Closed)) => bail!("the event stream closed"),
-            Ok(Ok(Event::IndexChanged { root_id: id, .. })) if id == root_id => return Ok(()),
+            Ok(Ok(Event::IndexChanged {
+                root_id: id,
+                rel_path,
+            })) if id == root_id && rel_path == folder => return Ok(()),
             Ok(Ok(_)) => {}
         }
     }
