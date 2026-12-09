@@ -12,6 +12,7 @@
 
 pub mod context;
 pub mod error;
+pub mod events;
 pub mod ids;
 pub mod methods;
 pub mod request;
@@ -21,6 +22,7 @@ pub mod version;
 
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+pub use events::Event;
 pub use ids::{FileId, OperationId, RootId, SessionId};
 pub use methods::files::{
     ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
@@ -31,7 +33,7 @@ pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
-pub use methods::system::{StatusInfo, SystemStatusParams};
+pub use methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
 pub use methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 pub use request::Request;
 pub use response::{

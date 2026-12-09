@@ -150,7 +150,10 @@ impl Db {
     where
         F: AsyncFnOnce(&mut SqliteConnection) -> Result<T>,
     {
-        let mut tx = self.writer.begin().await?;
+        // `IMMEDIATE` takes the write lock before the first statement. A deferred transaction that
+        // starts with a read would fail with `SQLITE_BUSY_SNAPSHOT` when another connection (the
+        // indexer) commits in between.
+        let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         let value = work(&mut tx).await?;
         tx.commit().await?;
         Ok(value)

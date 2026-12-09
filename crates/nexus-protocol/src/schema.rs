@@ -5,6 +5,7 @@
 use schemars::{Schema, schema_for};
 
 use crate::error::{ErrorCode, NexusError, NexusErrorData};
+use crate::events::Event;
 use crate::ids::{FileId, OperationId, RootId, SessionId};
 use crate::methods::files::{
     ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
@@ -15,7 +16,7 @@ use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
-use crate::methods::system::{StatusInfo, SystemStatusParams};
+use crate::methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
 use crate::methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 use crate::request::Request;
 use crate::response::{
@@ -37,6 +38,8 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("SessionId", schema_for!(SessionId)),
         ("SystemStatusParams", schema_for!(SystemStatusParams)),
         ("StatusInfo", schema_for!(StatusInfo)),
+        ("IndexStatusInfo", schema_for!(IndexStatusInfo)),
+        ("Event", schema_for!(Event)),
         ("RootKind", schema_for!(RootKind)),
         ("RootStatus", schema_for!(RootStatus)),
         ("RootDto", schema_for!(RootDto)),

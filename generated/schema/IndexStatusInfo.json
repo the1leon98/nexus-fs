@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Progress of the index across all roots.",
+  "properties": {
+    "files": {
+      "description": "Files that the running runs wrote so far, summed over all roots.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "folders": {
+      "description": "Folders that the running runs wrote so far, summed over all roots.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "scanning": {
+      "description": "Whether at least one root is being indexed right now.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "scanning",
+    "folders",
+    "files"
+  ],
+  "title": "IndexStatusInfo",
+  "type": "object"
+}

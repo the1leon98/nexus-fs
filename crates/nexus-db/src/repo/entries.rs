@@ -249,6 +249,19 @@ pub async fn get(conn: &mut SqliteConnection, entry_id: i64) -> Result<Option<Fi
     )
 }
 
+/// Returns the number of index entries of a root, including the root entry itself.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn count_root(conn: &mut SqliteConnection, root_id: RootId) -> Result<i64> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM file_entries WHERE root_id = ?1")
+            .bind(root_id.to_string())
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 /// Returns the entry at a path below a root.
 ///
 /// # Errors

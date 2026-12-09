@@ -50,6 +50,7 @@ mod tests {
                     uptime_ms: 1,
                     roots_online: 0,
                     roots_total: 0,
+                    index: None,
                 })),
                 _ => Err(NexusError::new(ErrorCode::NotFound, "mock-error")),
             };

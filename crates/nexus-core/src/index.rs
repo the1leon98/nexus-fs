@@ -1,0 +1,642 @@
+//! Background indexing: scan or reconcile every root, then watch it (S3-05).
+//!
+//! One task per root runs in the background. It first compares the root with the index (or scans it
+//! completely when it was never scanned), then watches it and applies changes. A second task
+//! checks every [`VOLUME_CHECK_INTERVAL`] whether the volumes are still present, so an unplugged
+//! drive is reported and its entries stay untouched (DATABASE.md 11).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use nexus_db::Db;
+use nexus_db::repo::roots::{self, StorageRoot};
+use nexus_filesystem::FsEvent;
+use nexus_index::{Indexer, ScanProgress};
+use nexus_protocol::{Event, IndexStatusInfo, RootId, RootStatus};
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
+
+use crate::audit::now_ms;
+use crate::events::EventBus;
+
+/// How often the presence of the volumes is checked.
+pub(crate) const VOLUME_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+/// Upper bound for a background task to stop.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often progress events are sent at most.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+
+/// Decides whether a volume is currently present. Tests replace it to simulate an unplugged drive.
+type VolumeProbe = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// Starts and stops the background tasks of all storage roots.
+#[derive(Clone)]
+pub(crate) struct IndexService {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    db: Db,
+    indexer: Indexer,
+    events: EventBus,
+    roots: Mutex<HashMap<RootId, RootRuntime>>,
+    /// Roots that are being removed; they must not be started again by the monitor.
+    paused: Mutex<HashSet<RootId>>,
+    progress: Mutex<HashMap<RootId, Progress>>,
+    statuses: Mutex<HashMap<RootId, RootStatus>>,
+    volumes: VolumeProbe,
+    generation: AtomicI64,
+    shutdown: watch::Sender<bool>,
+    monitor: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// A running task of one root together with the handles that stop it.
+struct RootRuntime {
+    cancel: Arc<AtomicBool>,
+    stop: watch::Sender<bool>,
+    task: Option<JoinHandle<()>>,
+}
+
+/// Last reported counters of one root.
+#[derive(Debug, Clone, Copy, Default)]
+struct Progress {
+    folders: u64,
+    files: u64,
+    done: bool,
+}
+
+/// Locks a mutex and ignores poisoning: a panicked task must not stop the index for everybody.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl std::fmt::Debug for IndexService {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("IndexService")
+    }
+}
+
+impl IndexService {
+    pub(crate) fn new(db: Db, events: EventBus) -> Self {
+        let volumes: VolumeProbe =
+            Arc::new(|volume_id| nexus_filesystem::volume_by_id(volume_id).is_ok());
+        Self::with_volumes(db, events, volumes)
+    }
+
+    fn with_volumes(db: Db, events: EventBus, volumes: VolumeProbe) -> Self {
+        let (shutdown, _) = watch::channel(false);
+        Self {
+            inner: Arc::new(Inner {
+                indexer: Indexer::new(db.clone()),
+                db,
+                events,
+                roots: Mutex::new(HashMap::new()),
+                paused: Mutex::new(HashSet::new()),
+                progress: Mutex::new(HashMap::new()),
+                statuses: Mutex::new(HashMap::new()),
+                volumes,
+                generation: AtomicI64::new(now_ms()),
+                shutdown,
+                monitor: Mutex::new(None),
+            }),
+        }
+    }
+
+    /// Starts the monitor task. It indexes all existing roots and then checks the volumes.
+    pub(crate) fn spawn(&self) {
+        let service = self.clone();
+        let task = tokio::spawn(async move {
+            service.run_monitor().await;
+        });
+        *lock(&self.inner.monitor) = Some(task);
+    }
+
+    /// Aggregated index progress for `system.status`.
+    pub(crate) fn status(&self) -> Option<IndexStatusInfo> {
+        let progress = lock(&self.inner.progress);
+        if progress.is_empty() {
+            return None;
+        }
+        Some(IndexStatusInfo {
+            scanning: progress.values().any(|entry| !entry.done),
+            folders: progress.values().map(|entry| entry.folders).sum(),
+            files: progress.values().map(|entry| entry.files).sum(),
+        })
+    }
+
+    /// Starts indexing and watching a new root. Returns once its task is registered.
+    pub(crate) async fn add_root(&self, root: StorageRoot) {
+        self.ensure_started(root).await;
+    }
+
+    /// Stops everything that belongs to a root. Called before its database rows are deleted.
+    pub(crate) async fn remove_root(&self, root_id: RootId) {
+        lock(&self.inner.paused).insert(root_id);
+        self.stop_root(root_id).await;
+        lock(&self.inner.progress).remove(&root_id);
+        lock(&self.inner.statuses).remove(&root_id);
+    }
+
+    /// Stops all tasks in an orderly way.
+    pub(crate) async fn shutdown(&self) {
+        let _ = self.inner.shutdown.send(true);
+        let monitor = lock(&self.inner.monitor).take();
+        if let Some(mut monitor) = monitor {
+            match tokio::time::timeout(STOP_TIMEOUT, &mut monitor).await {
+                Ok(_) => {}
+                Err(_) => monitor.abort(),
+            }
+        }
+        let roots: Vec<RootId> = lock(&self.inner.roots).keys().copied().collect();
+        for root_id in roots {
+            self.stop_root(root_id).await;
+        }
+    }
+
+    async fn run_monitor(self) {
+        let mut shutdown = self.inner.shutdown.subscribe();
+        self.sweep().await;
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(VOLUME_CHECK_INTERVAL) => {}
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        return;
+                    }
+                }
+            }
+            if *shutdown.borrow() {
+                return;
+            }
+            self.sweep().await;
+        }
+    }
+
+    /// Compares the stored roots with the volumes that are present right now.
+    async fn sweep(&self) {
+        let stored = match self.stored_roots().await {
+            Ok(roots) => roots,
+            Err(error) => {
+                tracing::warn!(%error, "roots could not be read for the volume check");
+                return;
+            }
+        };
+        let known: Vec<RootId> = lock(&self.inner.roots).keys().copied().collect();
+        for root_id in known {
+            if !stored.iter().any(|root| root.root_id == root_id) {
+                self.remove_root(root_id).await;
+            }
+        }
+        for root in stored {
+            let root_id = root.root_id;
+            let present = (self.inner.volumes)(&root.volume_id);
+            let running = lock(&self.inner.roots).contains_key(&root_id);
+            if present {
+                if !running {
+                    self.ensure_started(root).await;
+                }
+            } else if running {
+                self.mark_offline(root_id).await;
+            } else if lock(&self.inner.statuses).get(&root_id) != Some(&RootStatus::Offline) {
+                self.set_status(root_id, RootStatus::Offline);
+            }
+        }
+    }
+
+    async fn stored_roots(&self) -> nexus_db::Result<Vec<StorageRoot>> {
+        let mut conn = self.inner.db.read().await?;
+        roots::list(&mut conn).await
+    }
+
+    async fn ensure_started(&self, root: StorageRoot) {
+        let root_id = root.root_id;
+        if lock(&self.inner.paused).contains(&root_id)
+            || lock(&self.inner.roots).contains_key(&root_id)
+        {
+            return;
+        }
+        if !(self.inner.volumes)(&root.volume_id) {
+            self.set_status(root_id, RootStatus::Offline);
+            return;
+        }
+        let (stop, stop_rx) = watch::channel(false);
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut running = lock(&self.inner.roots);
+            if running.contains_key(&root_id) {
+                return;
+            }
+            running.insert(
+                root_id,
+                RootRuntime {
+                    cancel: Arc::clone(&cancel),
+                    stop,
+                    task: None,
+                },
+            );
+        }
+        *lock(&self.inner.progress).entry(root_id).or_default() = Progress::default();
+        let task = tokio::spawn(self.clone().run_root(root, cancel, stop_rx));
+        let mut running = lock(&self.inner.roots);
+        if let Some(runtime) = running.get_mut(&root_id) {
+            runtime.task = Some(task);
+        } else {
+            task.abort();
+        }
+    }
+
+    /// Stops the tasks of one root; the index entries stay.
+    async fn stop_root(&self, root_id: RootId) {
+        let Some(mut runtime) = lock(&self.inner.roots).remove(&root_id) else {
+            return;
+        };
+        runtime.cancel.store(true, Ordering::Relaxed);
+        self.finish_progress(root_id);
+        let _ = runtime.stop.send(true);
+        if let Some(mut task) = runtime.task.take() {
+            match tokio::time::timeout(STOP_TIMEOUT, &mut task).await {
+                Ok(_) => {}
+                Err(_) => {
+                    tracing::warn!(%root_id, "index task did not stop in time");
+                    task.abort();
+                }
+            }
+        }
+    }
+
+    async fn mark_offline(&self, root_id: RootId) {
+        self.stop_root(root_id).await;
+        self.set_status(root_id, RootStatus::Offline);
+    }
+
+    fn set_status(&self, root_id: RootId, status: RootStatus) {
+        let previous = lock(&self.inner.statuses).insert(root_id, status);
+        if previous != Some(status) {
+            self.inner
+                .events
+                .send(Event::RootStatusChanged { root_id, status });
+        }
+    }
+
+    fn next_generation(&self) -> i64 {
+        self.inner.generation.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn update_progress(&self, root_id: RootId, folders: u64, files: u64, done: bool) {
+        let mut progress = lock(&self.inner.progress);
+        let entry = progress.entry(root_id).or_default();
+        entry.folders = folders;
+        entry.files = files;
+        entry.done = done;
+    }
+
+    fn finish_progress(&self, root_id: RootId) {
+        let mut progress = lock(&self.inner.progress);
+        if let Some(entry) = progress.get_mut(&root_id) {
+            entry.done = true;
+        }
+    }
+
+    fn emit_progress(&self, root_id: RootId, folders: u64, files: u64, done: bool) {
+        self.inner.events.send(Event::IndexProgress {
+            root_id,
+            folders,
+            files,
+            done,
+        });
+    }
+
+    /// Builds the progress callback: the counters are always current, the events are throttled.
+    fn progress_callback(&self, root_id: RootId) -> impl FnMut(ScanProgress) + Send + 'static {
+        let service = self.clone();
+        let mut last_event = Instant::now() - PROGRESS_INTERVAL;
+        move |progress: ScanProgress| {
+            service.update_progress(root_id, progress.folders, progress.files, false);
+            if last_event.elapsed() >= PROGRESS_INTERVAL {
+                last_event = Instant::now();
+                service.emit_progress(root_id, progress.folders, progress.files, false);
+            }
+        }
+    }
+
+    /// Scans or compares one root, then watches it until it is stopped.
+    async fn run_root(
+        self,
+        root: StorageRoot,
+        cancel: Arc<AtomicBool>,
+        stop: watch::Receiver<bool>,
+    ) {
+        let root_id = root.root_id;
+        self.clone().run_root_inner(root, cancel, stop).await;
+        // The task is over; a later volume check may start it again.
+        lock(&self.inner.roots).remove(&root_id);
+    }
+
+    async fn run_root_inner(
+        self,
+        root: StorageRoot,
+        cancel: Arc<AtomicBool>,
+        mut stop: watch::Receiver<bool>,
+    ) {
+        let root_id = root.root_id;
+        if *stop.borrow() {
+            return;
+        }
+        if !(self.inner.volumes)(&root.volume_id) {
+            self.set_status(root_id, RootStatus::Offline);
+            return;
+        }
+        self.set_status(root_id, RootStatus::Scanning);
+        let generation = self.next_generation();
+        let full_scan = root.last_full_scan_at.is_none();
+        let progress = self.progress_callback(root_id);
+        let result: nexus_index::Result<()> = if full_scan {
+            self.inner
+                .indexer
+                .scan_root(&root, generation, progress, Arc::clone(&cancel))
+                .await
+                .map(|_| ())
+        } else {
+            self.inner
+                .indexer
+                .reconcile_root(&root, generation, progress, Arc::clone(&cancel))
+                .await
+                .map(|_| ())
+        };
+        let counters = {
+            let progress = lock(&self.inner.progress).get(&root_id).copied();
+            progress.unwrap_or_default()
+        };
+        self.update_progress(root_id, counters.folders, counters.files, true);
+
+        match result {
+            Ok(_) if !cancel.load(Ordering::Relaxed) => {}
+            Ok(_) => {
+                self.emit_progress(root_id, counters.folders, counters.files, true);
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(%root_id, %error, "indexing a root failed");
+                self.emit_progress(root_id, counters.folders, counters.files, true);
+                let status = match error {
+                    nexus_index::IndexError::VolumeUnavailable(_)
+                    | nexus_index::IndexError::NoMountPoint(_) => RootStatus::Offline,
+                    _ => RootStatus::Error,
+                };
+                self.set_status(root_id, status);
+                return;
+            }
+        }
+
+        if full_scan {
+            self.mark_full_scan(root_id).await;
+        }
+        if *stop.borrow() {
+            return;
+        }
+
+        let (watcher, events) = match self.inner.indexer.watch_root(&root).await {
+            Ok(watcher) => watcher,
+            Err(error) => {
+                tracing::warn!(%root_id, %error, "a root cannot be watched");
+                self.emit_progress(root_id, counters.folders, counters.files, true);
+                self.set_status(root_id, RootStatus::Error);
+                return;
+            }
+        };
+        // `done` is reported only once the watcher is installed, so a change right after `done`
+        // cannot fall between the scan and the watcher.
+        self.emit_progress(root_id, counters.folders, counters.files, true);
+        self.set_status(root_id, RootStatus::Online);
+        let (sender, mut receiver) = mpsc::unbounded_channel::<FsEvent>();
+        let pump = tokio::task::spawn_blocking(move || {
+            while let Ok(event) = events.recv() {
+                if sender.send(event).is_err() {
+                    break;
+                }
+            }
+        });
+
+        loop {
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        break;
+                    }
+                }
+                event = receiver.recv() => {
+                    let Some(first) = event else { break; };
+                    let mut batch = vec![first];
+                    while let Ok(event) = receiver.try_recv() {
+                        batch.push(event);
+                    }
+                    self.apply_events(&root, &batch).await;
+                }
+            }
+        }
+        drop(watcher);
+        let _ = pump.await;
+    }
+
+    async fn apply_events(&self, root: &StorageRoot, batch: &[FsEvent]) {
+        let generation = self.next_generation();
+        match self
+            .inner
+            .indexer
+            .apply_events(root, batch, generation)
+            .await
+        {
+            Ok(summary) => {
+                for folder in summary.folders {
+                    self.inner.events.send(Event::IndexChanged {
+                        root_id: root.root_id,
+                        rel_path: folder,
+                    });
+                }
+            }
+            Err(error) => {
+                tracing::warn!(root_id = %root.root_id, %error, "watcher events could not be applied");
+            }
+        }
+    }
+
+    /// Remembers that a root was scanned completely, so the next start only compares.
+    async fn mark_full_scan(&self, root_id: RootId) {
+        let now = now_ms();
+        let db = self.inner.db.clone();
+        let result = db
+            .write(async |conn| {
+                let Some(mut root) = roots::get(conn, root_id).await? else {
+                    return Ok(());
+                };
+                root.last_full_scan_at = Some(now);
+                root.updated_at = now;
+                roots::update(conn, &root).await?;
+                Ok(())
+            })
+            .await;
+        if let Err(error) = result {
+            tracing::warn!(%root_id, %error, "the end of the full scan could not be stored");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+    use std::sync::atomic::AtomicBool;
+
+    use nexus_db::repo::roots::{RootKind, StorageRoot};
+    use nexus_db::repo::volumes::{self, Volume};
+    use nexus_filesystem::{NormalizedPath, PathKey, canonical_dir, volume_for_path};
+    use nexus_protocol::Event;
+
+    use super::*;
+
+    struct Setup {
+        temp: tempfile::TempDir,
+        db: Db,
+        dir: std::path::PathBuf,
+        root: StorageRoot,
+        present: Arc<AtomicBool>,
+        service: IndexService,
+        events: tokio::sync::broadcast::Receiver<Event>,
+    }
+
+    async fn setup() -> Setup {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("root");
+        fs::create_dir_all(dir.join("folder")).unwrap();
+        fs::write(dir.join(r"folder\a.txt"), "a").unwrap();
+        let path = canonical_dir(&NormalizedPath::parse(dir.to_str().unwrap()).unwrap()).unwrap();
+        let info = volume_for_path(&path).unwrap();
+        let mount = info.mount_points.first().unwrap().clone();
+        let rel_path = path
+            .as_str()
+            .strip_prefix(mount.trim_end_matches('\\'))
+            .unwrap_or_default()
+            .trim_start_matches('\\')
+            .to_owned();
+        let db = Db::open(temp.path().join("database").join("nexus.db"))
+            .await
+            .unwrap();
+        db.migrate(temp.path().join("backups")).await.unwrap();
+        let volume = Volume {
+            volume_id: info.volume_id.clone(),
+            serial: i64::from(info.serial),
+            fs_type: nexus_db::repo::volumes::FsType::Ntfs,
+            label: info.label.clone(),
+            last_mount_point: Some(mount),
+            supports_file_ids: info.supports_file_ids,
+            is_removable: false,
+            last_seen_at: 1,
+        };
+        let root = StorageRoot {
+            root_id: RootId::new(),
+            kind: RootKind::Native,
+            display_name: "Test".to_owned(),
+            volume_id: info.volume_id.clone(),
+            rel_path_key: PathKey::of(&rel_path).as_str().to_owned(),
+            rel_path,
+            status: nexus_db::repo::roots::RootStatus::Online,
+            follow_reparse_points: false,
+            index_content: true,
+            ai_cloud_allowed: false,
+            last_full_scan_at: None,
+            created_at: 1,
+            updated_at: 1,
+        };
+        db.write(async |conn| {
+            volumes::insert(&mut *conn, &volume).await?;
+            roots::insert(&mut *conn, &root).await.unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        let present = Arc::new(AtomicBool::new(true));
+        let flag = Arc::clone(&present);
+        let volumes: VolumeProbe = Arc::new(move |_id| flag.load(Ordering::Relaxed));
+        let bus = EventBus::new();
+        let events = bus.subscribe();
+        let service = IndexService::with_volumes(db.clone(), bus, volumes);
+        Setup {
+            temp,
+            db,
+            dir,
+            root,
+            present,
+            service,
+            events,
+        }
+    }
+
+    impl Setup {
+        async fn wait_for_scan(&self) {
+            for _ in 0..100 {
+                if self.service.status().is_some_and(|status| !status.scanning) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("the scan did not finish");
+        }
+
+        async fn next_status(&mut self) -> RootStatus {
+            loop {
+                if let Ok(Event::RootStatusChanged { status, .. }) = self.events.recv().await {
+                    return status;
+                }
+            }
+        }
+
+        async fn count_entries(&self) -> i64 {
+            let mut conn = self.db.read().await.unwrap();
+            nexus_db::repo::entries::count_root(&mut conn, self.root.root_id)
+                .await
+                .unwrap()
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unplugged_volume_is_reported_and_keeps_the_entries() {
+        let mut setup = setup().await;
+        setup.service.ensure_started(setup.root.clone()).await;
+        assert_eq!(setup.next_status().await, RootStatus::Scanning);
+        assert_eq!(setup.next_status().await, RootStatus::Online);
+        setup.wait_for_scan().await;
+        let indexed = setup.count_entries().await;
+        assert!(indexed >= 3, "root, folder and file are indexed");
+
+        // The drive disappears.
+        setup.present.store(false, Ordering::Relaxed);
+        setup.service.sweep().await;
+        assert_eq!(setup.next_status().await, RootStatus::Offline);
+        assert_eq!(
+            setup.count_entries().await,
+            indexed,
+            "entries stay untouched"
+        );
+
+        // And comes back.
+        setup.present.store(true, Ordering::Relaxed);
+        setup.service.sweep().await;
+        assert_eq!(setup.next_status().await, RootStatus::Scanning);
+        assert_eq!(setup.next_status().await, RootStatus::Online);
+        setup.wait_for_scan().await;
+        assert_eq!(setup.count_entries().await, indexed);
+        assert!(
+            Path::new(&setup.dir).exists(),
+            "the test folder is still there"
+        );
+
+        setup.service.shutdown().await;
+        setup.db.close().await;
+        setup.temp.close().unwrap();
+    }
+}

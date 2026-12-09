@@ -15,15 +15,19 @@ pub mod config;
 pub mod context;
 mod dispatcher;
 mod error;
+mod events;
 mod files;
+mod index;
 mod permissions;
 mod roots;
 
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use nexus_protocol::{
-    NexusError, Request, Response, SessionId, StatusInfo, SystemStatusParams,
+    Event, IndexStatusInfo, NexusError, Request, Response, SessionId, StatusInfo,
+    SystemStatusParams,
 };
+use tokio::sync::broadcast;
 
 use std::time::Instant;
 
@@ -31,6 +35,8 @@ use nexus_db::Db;
 use nexus_protocol::protocol_version_string;
 
 use crate::error::{blocking, db_error};
+use crate::events::EventBus;
+use crate::index::IndexService;
 use crate::roots::ProtectedFolders;
 
 /// The NEXUS FS core.
@@ -43,6 +49,8 @@ pub struct Core {
     started_at: Instant,
     db: Db,
     protected: ProtectedFolders,
+    events: EventBus,
+    index: IndexService,
 }
 
 impl Core {
@@ -56,12 +64,18 @@ impl Core {
         db.migrate(config.backup_dir()).await.map_err(db_error)?;
         let data_dir = config.data_dir.clone();
         let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
-        Ok(Self {
+        let events = EventBus::new();
+        let index = IndexService::new(db.clone(), events.clone());
+        let core = Self {
             config,
             started_at: Instant::now(),
             db,
             protected,
-        })
+            events,
+            index,
+        };
+        core.index.spawn();
+        Ok(core)
     }
 
     /// Handles one protocol request for the given caller context.
@@ -88,7 +102,16 @@ impl Core {
             uptime_ms,
             roots_online,
             roots_total,
+            index: self.index.status(),
         })
+    }
+
+    /// Subscribes to server events such as `index.progress` (ARCHITECTURE.md 3.2).
+    ///
+    /// Events that are sent before this call are not replayed.
+    #[must_use]
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
     }
 
     /// Returns the configuration this core was started with.
@@ -97,8 +120,9 @@ impl Core {
         &self.config
     }
 
-    /// Closes the database. Later requests fail.
+    /// Stops all background tasks and closes the database. Later requests fail.
     pub async fn shutdown(&self) {
+        self.index.shutdown().await;
         self.db.close().await;
     }
 }

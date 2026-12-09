@@ -40,6 +40,52 @@ export type ErrorCode =
   | "INTERNAL";
 
 /**
+ * An event that the core sends to subscribed clients.
+ */
+export type Event =
+  | {
+      /**
+       * Whether this run finished.
+       */
+      done: boolean;
+      event: "index.progress";
+      /**
+       * Files that were written so far.
+       */
+      files: number;
+      /**
+       * Folders that were written so far, including the root.
+       */
+      folders: number;
+      /**
+       * The root that is being indexed.
+       */
+      root_id: string;
+    }
+  | {
+      event: "index.changed";
+      /**
+       * The folder whose content changed, relative to the root; empty for the root itself.
+       */
+      rel_path: string;
+      /**
+       * The root whose index changed.
+       */
+      root_id: string;
+    }
+  | {
+      event: "root.status_changed";
+      /**
+       * The affected root.
+       */
+      root_id: string;
+      /**
+       * The new availability.
+       */
+      status: "online" | "offline" | "error" | "scanning";
+    };
+
+/**
  * An entry of a folder.
  */
 export interface FileEntryDto {
@@ -341,6 +387,24 @@ export interface FilesReadResult {
  * File system of a volume.
  */
 export type FsType = "NTFS" | "ReFS" | "exFAT" | "FAT32" | "other";
+
+/**
+ * Progress of the index across all roots.
+ */
+export interface IndexStatusInfo {
+  /**
+   * Files that the running runs wrote so far, summed over all roots.
+   */
+  files: number;
+  /**
+   * Folders that the running runs wrote so far, summed over all roots.
+   */
+  folders: number;
+  /**
+   * Whether at least one root is being indexed right now.
+   */
+  scanning: boolean;
+}
 
 /**
  * The JSON-RPC protocol version carried by every envelope (API.md 2).
@@ -828,9 +892,13 @@ export type SessionId = string;
 export type SortOrder = "asc" | "desc";
 
 /**
- * Result of `system.status`: version, uptime, and root availability.
+ * Result of `system.status`: version, uptime, root availability, and index progress.
  */
 export interface StatusInfo {
+  /**
+   * Index progress, if roots are configured. Optional so that the protocol stays 1.x.
+   */
+  index?: IndexStatusInfo | null;
   /**
    * Protocol version in `"MAJOR.MINOR"` form.
    */

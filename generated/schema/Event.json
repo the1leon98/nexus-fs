@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "RootStatus": {
+      "description": "Availability of a storage root.",
+      "oneOf": [
+        {
+          "const": "online",
+          "description": "The folder can be used.",
+          "type": "string"
+        },
+        {
+          "const": "offline",
+          "description": "The volume is not available, for example because a drive was unplugged.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "The volume is available, but the folder is missing or cannot be opened.",
+          "type": "string"
+        },
+        {
+          "const": "scanning",
+          "description": "A scan is running.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An event that the core sends to subscribed clients.",
+  "oneOf": [
+    {
+      "description": "The index of a root made progress.",
+      "properties": {
+        "done": {
+          "description": "Whether this run finished.",
+          "type": "boolean"
+        },
+        "event": {
+          "const": "index.progress",
+          "type": "string"
+        },
+        "files": {
+          "description": "Files that were written so far.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "description": "Folders that were written so far, including the root.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The root that is being indexed."
+        }
+      },
+      "required": [
+        "event",
+        "root_id",
+        "folders",
+        "files",
+        "done"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A folder of a root changed and the index was updated.",
+      "properties": {
+        "event": {
+          "const": "index.changed",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "The folder whose content changed, relative to the root; empty for the root itself.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The root whose index changed."
+        }
+      },
+      "required": [
+        "event",
+        "root_id",
+        "rel_path"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "The availability of a root changed, for example because a drive was unplugged.",
+      "properties": {
+        "event": {
+          "const": "root.status_changed",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The affected root."
+        },
+        "status": {
+          "$ref": "#/$defs/RootStatus",
+          "description": "The new availability."
+        }
+      },
+      "required": [
+        "event",
+        "root_id",
+        "status"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Event"
+}

@@ -31,6 +31,7 @@ fn status_info() -> StatusInfo {
         uptime_ms: 123_456,
         roots_online: 2,
         roots_total: 3,
+        index: None,
     }
 }
 

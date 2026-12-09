@@ -167,6 +167,9 @@ pub(crate) async fn add(
         .await
         .map_err(db_error)??;
 
+    // Index in the background; a failure there is reported through events, not to the caller.
+    core.index.add_root(root.clone()).await;
+
     let path = path.to_string();
     Ok(dto(root, &volume, path, RootStatus::Online, Some(&info)))
 }
@@ -213,6 +216,8 @@ pub(crate) async fn remove(
     params: RootsRemoveParams,
 ) -> Result<RootsRemoveResult> {
     let root_id = params.root_id;
+    // Stop the watcher and a running scan before their rows disappear (S3-05).
+    core.index.remove_root(root_id).await;
     core.db
         .write(async |conn| {
             let Some(root) = root_repo::get(conn, root_id).await? else {

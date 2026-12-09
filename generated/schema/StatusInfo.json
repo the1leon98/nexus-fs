@@ -1,7 +1,47 @@
 {
+  "$defs": {
+    "IndexStatusInfo": {
+      "description": "Progress of the index across all roots.",
+      "properties": {
+        "files": {
+          "description": "Files that the running runs wrote so far, summed over all roots.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "description": "Folders that the running runs wrote so far, summed over all roots.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scanning": {
+          "description": "Whether at least one root is being indexed right now.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scanning",
+        "folders",
+        "files"
+      ],
+      "type": "object"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Result of `system.status`: version, uptime, and root availability.",
+  "description": "Result of `system.status`: version, uptime, root availability, and index progress.",
   "properties": {
+    "index": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IndexStatusInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Index progress, if roots are configured. Optional so that the protocol stays 1.x."
+    },
     "protocol_version": {
       "description": "Protocol version in `\"MAJOR.MINOR\"` form.",
       "type": "string"

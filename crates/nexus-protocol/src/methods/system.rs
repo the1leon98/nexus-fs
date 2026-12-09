@@ -9,7 +9,18 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct SystemStatusParams {}
 
-/// Result of `system.status`: version, uptime, and root availability.
+/// Progress of the index across all roots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct IndexStatusInfo {
+    /// Whether at least one root is being indexed right now.
+    pub scanning: bool,
+    /// Folders that the running runs wrote so far, summed over all roots.
+    pub folders: u64,
+    /// Files that the running runs wrote so far, summed over all roots.
+    pub files: u64,
+}
+
+/// Result of `system.status`: version, uptime, root availability, and index progress.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StatusInfo {
     /// Version of the running NEXUS server.
@@ -22,4 +33,7 @@ pub struct StatusInfo {
     pub roots_online: u32,
     /// Total number of configured roots.
     pub roots_total: u32,
+    /// Index progress, if roots are configured. Optional so that the protocol stays 1.x.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<IndexStatusInfo>,
 }
