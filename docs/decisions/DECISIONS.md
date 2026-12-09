@@ -52,6 +52,9 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-132 | Eigenes Handle-Verfahren statt cap-std | accepted |
 | D-134 | nexus-db legt seine eigenen Ordner an | accepted |
 | D-136 | Entwicklungswerkzeuge in `tools/` dürfen `std::fs` nutzen | accepted |
+| D-137 | Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge | proposed |
+| D-138 | Schnittstelle für UI-Daten (`ui.*`) | proposed |
+| D-139 | Dateivorschau ohne Ausführung von Inhalten | proposed |
 
 ---
 
@@ -327,6 +330,42 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Dateizugriffe über `nexus-filesystem` (neue Kante `tools → nexus-filesystem`, keine zusätzliche Sicherheit).
 - **Konsequenzen:** Crates unter `crates/` und Programme unter `bins/` und `apps/` bleiben an die Regel gebunden.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-09.
+
+### D-137 Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge — proposed
+- **Kontext:** Benchmark Sprint 3: In einem Ordner mit 100.000 Einträgen braucht `files.list` p95 1,57 s und eine geänderte Datei
+  p95 49,6 s bis zum Index. Die natürliche Sortierung läuft nur im Core, deshalb werden alle Kinder geladen; jedes Watcher-Ereignis
+  liest den ganzen Ordner neu.
+- **Entscheidung:**
+  1. `file_entries` erhält die Spalte `sort_key` (natürlicher Sortierschlüssel, Bytevergleich = `natural_cmp`) mit Indizes je
+     Sortierung (Migration 0003). `files.list` sortiert und paginiert aus dem Index in SQL.
+  2. Watcher-Ereignisse mit konkretem Pfad gleichen nur diesen Eintrag ab. Ein einzelner Eintrag darf gelöscht werden, wenn ein
+     gezielter Abruf genau dieses Pfads `NotFound` ergibt **und** der Elternordner lesbar ist. Ergänzung von DATABASE.md 11; die Regel
+     „Löschen nur nach vollständig gelesenem Elternordner“ gilt weiter für Ordner- und Root-Abgleiche.
+- **Begründung:** Beides behebt die Ursache, nicht das Symptom; der Index liest weiterhin selbst nach und vertraut keinem Ereignis.
+- **Alternativen:** Sortierung im Core mit Zwischenspeicher je Ordner (Speicher, Ungültigwerden schwierig); Sortierung nach `name_key`
+  statt natürlich (widerspricht der Entscheidung vom 2026-12-09); nur Ordner-Abgleich beschleunigen (bleibt linear).
+- **Konsequenzen:** Jeder Schreibweg muss `sort_key` setzen; ein Property-Test sichert die Gleichheit mit `natural_cmp`.
+
+### D-138 Schnittstelle für UI-Daten (`ui.*`) — proposed
+- **Kontext:** D-128 legt Tabellen für Ordnerfarben, Angeheftet und Zuletzt geöffnet fest, aber keine Methoden.
+- **Entscheidung:** Neue Methoden, nur für `user:*`: `ui.appearance.set {target, color}`, `ui.pins.list`, `ui.pins.add {target, placement?}`,
+  `ui.pins.remove {target}`, `ui.pins.reorder {entry_ids[]}`, `ui.recent.list {limit?}`, `ui.recent.touch {target}`. `target` ist ein
+  `PathRef`; das Ziel muss im Index sein. `files.list` und `files.get_metadata` liefern `color` und `tags` mit.
+- **Begründung:** Eigener Namensraum trennt reine Oberflächendaten von Dateioperationen und von Agentenrechten.
+- **Alternativen:** Speicherung nur im Frontend (geht beim Neuinstallieren verloren, nicht zwischen Clients teilbar); Teil von `settings.*`
+  (Einträge sind dateibezogen und brauchen Fremdschlüssel).
+- **Konsequenzen:** Protokoll bleibt 1.x (nur neue Methoden und optionale Felder).
+
+### D-139 Dateivorschau ohne Ausführung von Inhalten — proposed
+- **Kontext:** SECURITY.md 11 verlangt, dass HTML/SVG aus Benutzerdateien nie im App-Kontext ausgeführt werden; die genaue Regel war
+  für Sprint 4 offen.
+- **Entscheidung:** Die Vorschau zeigt nur Text (als reinen Text, auch HTML, SVG und Markdown) und Rasterbilder (`png`, `jpg`, `jpeg`,
+  `gif`, `webp`, `bmp`, `ico`, bis 8 MiB) als `data:`-URL in `<img>`. SVG zusätzlich als Bild nur über `<img>` (dort führt der Browser
+  keine Skripte aus) und nur bis 1 MiB. Keine `iframe`, kein `dangerouslySetInnerHTML`, keine PDF- oder Office-Vorschau in v0.1.
+- **Begründung:** `<img>` und Text sind die einzigen Darstellungen, die keinen Code aus der Datei ausführen; die CSP erlaubt `data:` für
+  Bilder bereits.
+- **Alternativen:** `iframe sandbox` (mehr Angriffsfläche, kaum Nutzen für v0.1); Vorschau im Host als Bild rendern (aufwendig).
+- **Konsequenzen:** Eine Prüfung im Build verhindert `iframe` und `dangerouslySetInnerHTML` in der Vorschau.
 
 ---
 
