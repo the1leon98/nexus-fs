@@ -54,7 +54,8 @@ test.describe("application shell", () => {
     await expect(photography.getByText("SVG", { exact: true })).toHaveCount(0);
   });
 
-  test("adds a storage area through the host folder dialog", async ({ page }) => {    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  test("adds a storage area through the host folder dialog", async ({ page }) => {
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await sidebar.getByRole("button", { name: "Add storage area" }).click();
 
     await expect(sidebar).toContainText("New Storage");

@@ -50,7 +50,8 @@ describe("ExplorerPage", () => {
     expect(within(photography).queryByText("SVG")).toBeNull();
   });
 
-  it("starts without a selection and shows real metadata after a click", async () => {    await renderExplorer();
+  it("starts without a selection and shows real metadata after a click", async () => {
+    await renderExplorer();
     const details = screen.getByRole("complementary", { name: "Details" });
     expect(details.textContent).toContain("Select a file to see its details.");
 
