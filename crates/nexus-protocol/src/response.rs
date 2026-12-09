@@ -8,6 +8,7 @@ use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult,
 };
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
+use crate::methods::settings::{SettingsGetResult, SettingsSetResult};
 use crate::methods::system::StatusInfo;
 use crate::methods::volumes::VolumesListResult;
 use crate::request::Request;
@@ -49,6 +50,12 @@ pub enum Response {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalResult),
+    /// `settings.get`: known settings with their values.
+    #[serde(rename = "settings.get")]
+    SettingsGet(SettingsGetResult),
+    /// `settings.set`: the stored setting.
+    #[serde(rename = "settings.set")]
+    SettingsSet(SettingsSetResult),
 }
 
 impl Response {

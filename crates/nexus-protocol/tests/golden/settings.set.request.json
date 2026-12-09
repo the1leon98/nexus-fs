@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "settings.set",
+  "params": {
+    "key": "index.content.enabled",
+    "value": false
+  }
+}

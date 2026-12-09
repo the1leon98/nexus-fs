@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "SettingValue": {
+      "anyOf": [
+        {
+          "description": "An on/off switch.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number, for example a size limit.",
+          "format": "int64",
+          "type": "integer"
+        }
+      ],
+      "description": "A value of a setting. Only the types that the core knows are part of the protocol."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `settings.set`.",
+  "properties": {
+    "key": {
+      "description": "Key in dot notation. Only the keys that the core allows are accepted.",
+      "type": "string"
+    },
+    "value": {
+      "$ref": "#/$defs/SettingValue",
+      "description": "New value. Its type and range must match the key."
+    }
+  },
+  "required": [
+    "key",
+    "value"
+  ],
+  "title": "SettingsSetParams",
+  "type": "object"
+}

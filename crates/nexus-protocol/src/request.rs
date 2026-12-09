@@ -8,6 +8,7 @@ use crate::methods::files::{
 use crate::methods::roots::{
     RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
+use crate::methods::settings::{SettingsGetParams, SettingsSetParams};
 use crate::methods::system::SystemStatusParams;
 use crate::methods::volumes::VolumesListParams;
 
@@ -47,4 +48,10 @@ pub enum Request {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalParams),
+    /// `settings.get`: read known settings.
+    #[serde(rename = "settings.get")]
+    SettingsGet(SettingsGetParams),
+    /// `settings.set`: change one known setting.
+    #[serde(rename = "settings.set")]
+    SettingsSet(SettingsSetParams),
 }

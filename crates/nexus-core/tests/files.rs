@@ -14,7 +14,7 @@ use nexus_protocol::{
     ContentEncoding, ErrorCode, FileFilter, FileId, FileKind, FileMetadataDto, FileSort,
     FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
     FilesReadParams, FilesReadResult, NexusError, PathRef, ReadEncoding, Request, Response, RootId,
-    RootsAddParams, SortOrder,
+    RootsAddParams, SortOrder, SystemStatusParams,
 };
 use tempfile::TempDir;
 
@@ -91,6 +91,24 @@ impl Setup {
         Ok(result)
     }
 
+    /// Waits until the background index has seen at least `files` files and has a watcher.
+    async fn wait_for_index(&self, files: u64) {
+        for _ in 0..600 {
+            let status = self
+                .user(Request::SystemStatus(SystemStatusParams {}))
+                .await;
+            if let Ok(Response::SystemStatus(status)) = status
+                && let Some(index) = status.index
+                && !index.scanning
+                && index.files >= files
+            {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the index did not become ready");
+    }
+
     async fn metadata(
         &self,
         target: PathRef,
@@ -160,7 +178,7 @@ async fn folder_is_listed_with_properties() {
     // The result uses the spelling on disk, not the one of the request.
     let result = setup.list(setup.list_params("docs")).await.unwrap();
     assert_eq!((result.folders, result.files, result.skipped), (1, 1, 0));
-    assert_eq!((result.next_cursor, result.index_fresh_at), (None, None));
+    assert_eq!(result.next_cursor, None);
     let [folder, file] = result.items.as_slice() else {
         panic!("wrong number of entries: {:?}", result.items);
     };
@@ -199,6 +217,92 @@ async fn pages_contain_every_entry_exactly_once() {
             let (mut sizes, mut names) = (Vec::new(), Vec::new());
             loop {
                 let page = setup.list(params.clone()).await.unwrap();
+                assert_eq!(page.files, 1234);
+                sizes.push(page.items.len());
+                names.extend(page.items.into_iter().map(|item| (item.size, item.name)));
+                params.cursor = page.next_cursor;
+                if params.cursor.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(sizes, [500, 500, 234], "{sort:?} {order:?}");
+            assert_eq!(names.iter().collect::<HashSet<_>>().len(), 1234);
+            if sort == FileSort::Size {
+                let is_sorted = match order {
+                    SortOrder::Asc => names.is_sorted_by_key(|(size, _)| *size),
+                    SortOrder::Desc => names.iter().rev().is_sorted_by_key(|(size, _)| *size),
+                };
+                assert!(is_sorted, "{order:?}");
+            }
+        }
+    }
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn index_and_file_system_return_the_same_entries() {
+    let setup = Setup::new().await;
+    for name in [
+        "1.txt", "2.txt", "10.txt", "010.txt", "a2.txt", "a10.txt", "B1.txt",
+    ] {
+        setup.write(name, name);
+    }
+    fs::create_dir(setup.folder.join("Dir2")).unwrap();
+    fs::create_dir(setup.folder.join("Dir10")).unwrap();
+    setup.write(r"Dir2\inner.txt", "x");
+
+    let before = setup.list(setup.list_params("")).await.unwrap();
+    setup.wait_for_index(8).await;
+    let after = setup.list(setup.list_params("")).await.unwrap();
+    assert!(after.index_fresh_at.is_some());
+    assert_eq!((after.folders, after.files), (before.folders, before.files));
+    let identity = |result: &FilesListResult| {
+        result
+            .items
+            .iter()
+            .map(|item| {
+                (
+                    item.name.clone(),
+                    item.rel_path.clone(),
+                    item.kind,
+                    item.size,
+                    item.hidden,
+                    item.read_only,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(identity(&after), identity(&before));
+    let names: Vec<_> = after.items.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Dir2", "Dir10", "1.txt", "2.txt", "010.txt", "10.txt", "a2.txt", "a10.txt", "B1.txt"
+        ]
+    );
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn pages_from_the_index_contain_every_entry_exactly_once() {
+    let setup = Setup::new().await;
+    for index in 0..1234_usize {
+        setup.write(&format!("{index}.txt"), vec![b'x'; index % 7]);
+    }
+    setup.wait_for_index(1234).await;
+    for sort in [
+        FileSort::Name,
+        FileSort::Modified,
+        FileSort::Size,
+        FileSort::Kind,
+    ] {
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            let mut params = setup.list_params("");
+            (params.sort, params.order, params.limit) = (sort, order, Some(500));
+            let (mut sizes, mut names) = (Vec::new(), Vec::new());
+            loop {
+                let page = setup.list(params.clone()).await.unwrap();
+                assert!(page.index_fresh_at.is_some(), "{sort:?} {order:?}");
                 assert_eq!(page.files, 1234);
                 sizes.push(page.items.len());
                 names.extend(page.items.into_iter().map(|item| (item.size, item.name)));

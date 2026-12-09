@@ -44,7 +44,7 @@ impl fmt::Display for PathKey {
 }
 
 /// Windows compares UTF-16 units, so characters outside the BMP (two units) have no case.
-fn upcase(c: char) -> char {
+pub(super) fn upcase(c: char) -> char {
     let Ok(unit) = u16::try_from(u32::from(c)) else {
         return c;
     };

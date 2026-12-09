@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The value does not fit the setting index.content.max_bytes",
+    "data": {
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false
+    }
+  }
+}

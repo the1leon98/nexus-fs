@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "settings.get",
+  "params": {
+    "keys": [
+      "index.content.enabled",
+      "index.content.max_bytes"
+    ]
+  }
+}

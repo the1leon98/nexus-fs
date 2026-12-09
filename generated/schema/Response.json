@@ -435,6 +435,67 @@
       ],
       "type": "object"
     },
+    "SettingDto": {
+      "description": "One setting with its current value.",
+      "properties": {
+        "key": {
+          "description": "Key in dot notation.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/SettingValue",
+          "description": "Stored value or the documented default."
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
+    "SettingValue": {
+      "anyOf": [
+        {
+          "description": "An on/off switch.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number, for example a size limit.",
+          "format": "int64",
+          "type": "integer"
+        }
+      ],
+      "description": "A value of a setting. Only the types that the core knows are part of the protocol."
+    },
+    "SettingsGetResult": {
+      "description": "Result of `settings.get`.",
+      "properties": {
+        "settings": {
+          "description": "The requested settings in the requested order, or all known settings.",
+          "items": {
+            "$ref": "#/$defs/SettingDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "type": "object"
+    },
+    "SettingsSetResult": {
+      "description": "Result of `settings.set`.",
+      "properties": {
+        "setting": {
+          "$ref": "#/$defs/SettingDto",
+          "description": "The stored setting."
+        }
+      },
+      "required": [
+        "setting"
+      ],
+      "type": "object"
+    },
     "StatusInfo": {
       "description": "Result of `system.status`: version, uptime, root availability, and index progress.",
       "properties": {
@@ -719,6 +780,40 @@
         },
         "result": {
           "$ref": "#/$defs/FilesOpenExternalResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`settings.get`: known settings with their values.",
+      "properties": {
+        "method": {
+          "const": "settings.get",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/SettingsGetResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`settings.set`: the stored setting.",
+      "properties": {
+        "method": {
+          "const": "settings.set",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/SettingsSetResult"
         }
       },
       "required": [

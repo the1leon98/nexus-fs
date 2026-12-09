@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "description": "An on/off switch.",
+      "type": "boolean"
+    },
+    {
+      "description": "A whole number, for example a size limit.",
+      "format": "int64",
+      "type": "integer"
+    }
+  ],
+  "description": "A value of a setting. Only the types that the core knows are part of the protocol.",
+  "title": "SettingValue"
+}

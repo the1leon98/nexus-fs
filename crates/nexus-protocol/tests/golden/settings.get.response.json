@@ -1,0 +1,16 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "settings": [
+      {
+        "key": "index.content.enabled",
+        "value": true
+      },
+      {
+        "key": "index.content.max_bytes",
+        "value": 2097152
+      }
+    ]
+  }
+}

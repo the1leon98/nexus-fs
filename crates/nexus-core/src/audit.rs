@@ -37,3 +37,24 @@ pub(crate) async fn root_changed(
     audit::insert(conn, &event).await?;
     Ok(())
 }
+
+/// Records a changed setting.
+///
+/// Call it in the same transaction as the settings row.
+pub(crate) async fn settings_changed(
+    conn: &mut SqliteConnection,
+    context: &RequestContext,
+    key: String,
+    value: Value,
+) -> nexus_db::Result<()> {
+    let event = NewAuditEvent {
+        ts: now_ms(),
+        principal: context.principal.to_string(),
+        event_type: AuditEventType::SettingsChanged,
+        op_id: None,
+        target: Some(key),
+        details: Some(serde_json::json!({ "value": value })),
+    };
+    audit::insert(conn, &event).await?;
+    Ok(())
+}

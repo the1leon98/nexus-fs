@@ -327,6 +327,56 @@
       ],
       "type": "object"
     },
+    "SettingValue": {
+      "anyOf": [
+        {
+          "description": "An on/off switch.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number, for example a size limit.",
+          "format": "int64",
+          "type": "integer"
+        }
+      ],
+      "description": "A value of a setting. Only the types that the core knows are part of the protocol."
+    },
+    "SettingsGetParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `settings.get`.",
+      "properties": {
+        "keys": {
+          "description": "Only these keys. Without it every known setting is returned.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SettingsSetParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `settings.set`.",
+      "properties": {
+        "key": {
+          "description": "Key in dot notation. Only the keys that the core allows are accepted.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/SettingValue",
+          "description": "New value. Its type and range must match the key."
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
     "SortOrder": {
       "description": "Direction of sorting.",
       "oneOf": [
@@ -518,6 +568,40 @@
         },
         "params": {
           "$ref": "#/$defs/FilesOpenExternalParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`settings.get`: read known settings.",
+      "properties": {
+        "method": {
+          "const": "settings.get",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SettingsGetParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`settings.set`: change one known setting.",
+      "properties": {
+        "method": {
+          "const": "settings.set",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SettingsSetParams"
         }
       },
       "required": [

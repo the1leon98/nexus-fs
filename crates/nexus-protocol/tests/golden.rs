@@ -6,8 +6,9 @@ use nexus_protocol::{
     FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, JsonRpcVersion, NexusError,
     PathRef, ReadEncoding, Request, Response, RootDto, RootId, RootKind, RootStatus,
     RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult,
-    RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SortOrder,
-    StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
+    RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SettingDto,
+    SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult,
+    SortOrder, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -413,6 +414,63 @@ fn files_open_external_matches_golden() {
         .with_details(json!({ "reason": "blocked_type" })),
         golden!("files.open_external"),
     );
+}
+
+#[test]
+fn settings_get_matches_golden() {
+    check_method(
+        Request::SettingsGet(SettingsGetParams {
+            keys: Some(vec![
+                "index.content.enabled".to_owned(),
+                "index.content.max_bytes".to_owned(),
+            ]),
+        }),
+        Response::SettingsGet(SettingsGetResult {
+            settings: vec![
+                SettingDto {
+                    key: "index.content.enabled".to_owned(),
+                    value: SettingValue::Bool(true),
+                },
+                SettingDto {
+                    key: "index.content.max_bytes".to_owned(),
+                    value: SettingValue::Number(2 * 1024 * 1024),
+                },
+            ],
+        }),
+        NexusError::new(ErrorCode::InvalidArgument, "Unknown setting unknown.key"),
+        golden!("settings.get"),
+    );
+}
+
+#[test]
+fn settings_set_matches_golden() {
+    check_method(
+        Request::SettingsSet(SettingsSetParams {
+            key: "index.content.enabled".to_owned(),
+            value: SettingValue::Bool(false),
+        }),
+        Response::SettingsSet(SettingsSetResult {
+            setting: SettingDto {
+                key: "index.content.enabled".to_owned(),
+                value: SettingValue::Bool(false),
+            },
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The value does not fit the setting index.content.max_bytes",
+        ),
+        golden!("settings.set"),
+    );
+}
+
+#[test]
+fn settings_get_without_keys_reads_every_setting() {
+    let request = json!({ "method": "settings.get", "params": {} });
+    let Request::SettingsGet(params) = serde_json::from_value(request).expect("parse request")
+    else {
+        panic!("wrong method");
+    };
+    assert_eq!(params.keys, None);
 }
 
 #[test]

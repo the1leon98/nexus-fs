@@ -310,6 +310,22 @@ pub async fn set_content_hash(
     Ok(result.rows_affected() > 0)
 }
 
+/// Returns all direct children of a folder without sorting them in SQL.
+///
+/// `files.list` sorts with the natural name comparison in the core, so the database has to return
+/// every child. The order is deterministic only to make failures reproducible.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn children_all(conn: &mut SqliteConnection, parent_id: i64) -> Result<Vec<FileEntry>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM file_entries WHERE parent_id = ?1 ORDER BY rel_path_key, entry_id",
+    )
+    .bind(parent_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Returns the entry at a path below a root.
 ///
 /// # Errors

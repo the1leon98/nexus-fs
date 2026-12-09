@@ -590,6 +590,14 @@ export type Request =
   | {
       method: "files.open_external";
       params: FilesOpenExternalParams;
+    }
+  | {
+      method: "settings.get";
+      params: SettingsGetParams;
+    }
+  | {
+      method: "settings.set";
+      params: SettingsSetParams;
     };
 
 /**
@@ -638,6 +646,14 @@ export type Response =
   | {
       method: "files.open_external";
       result: FilesOpenExternalResult;
+    }
+  | {
+      method: "settings.get";
+      result: SettingsGetResult;
+    }
+  | {
+      method: "settings.set";
+      result: SettingsSetResult;
     };
 
 /**
@@ -860,6 +876,14 @@ export type RpcRequest = {
       method: "files.open_external";
       params: FilesOpenExternalParams;
     }
+  | {
+      method: "settings.get";
+      params: SettingsGetParams;
+    }
+  | {
+      method: "settings.set";
+      params: SettingsSetParams;
+    }
 );
 
 /**
@@ -885,6 +909,66 @@ export interface RpcResponse {
  * Identifier of a client session.
  */
 export type SessionId = string;
+
+/**
+ * One setting with its current value.
+ */
+export interface SettingDto {
+  /**
+   * Key in dot notation.
+   */
+  key: string;
+  /**
+   * Stored value or the documented default.
+   */
+  value: boolean | number;
+}
+
+/**
+ * A value of a setting. Only the types that the core knows are part of the protocol.
+ */
+export type SettingValue = boolean | number;
+
+/**
+ * Parameters for `settings.get`.
+ */
+export interface SettingsGetParams {
+  /**
+   * Only these keys. Without it every known setting is returned.
+   */
+  keys?: string[] | null;
+}
+
+/**
+ * Result of `settings.get`.
+ */
+export interface SettingsGetResult {
+  /**
+   * The requested settings in the requested order, or all known settings.
+   */
+  settings: SettingDto[];
+}
+
+/**
+ * Parameters for `settings.set`.
+ */
+export interface SettingsSetParams {
+  /**
+   * Key in dot notation. Only the keys that the core allows are accepted.
+   */
+  key: string;
+  /**
+   * New value. Its type and range must match the key.
+   */
+  value: boolean | number;
+}
+
+/**
+ * Result of `settings.set`.
+ */
+export interface SettingsSetResult {
+  setting: SettingDto;
+}
 
 /**
  * Direction of sorting.

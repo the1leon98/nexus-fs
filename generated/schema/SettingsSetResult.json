@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "SettingDto": {
+      "description": "One setting with its current value.",
+      "properties": {
+        "key": {
+          "description": "Key in dot notation.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/SettingValue",
+          "description": "Stored value or the documented default."
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
+    "SettingValue": {
+      "anyOf": [
+        {
+          "description": "An on/off switch.",
+          "type": "boolean"
+        },
+        {
+          "description": "A whole number, for example a size limit.",
+          "format": "int64",
+          "type": "integer"
+        }
+      ],
+      "description": "A value of a setting. Only the types that the core knows are part of the protocol."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `settings.set`.",
+  "properties": {
+    "setting": {
+      "$ref": "#/$defs/SettingDto",
+      "description": "The stored setting."
+    }
+  },
+  "required": [
+    "setting"
+  ],
+  "title": "SettingsSetResult",
+  "type": "object"
+}

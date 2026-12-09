@@ -4,9 +4,11 @@
 //! whether a file really lies inside a storage root is decided on open handles (SECURITY.md 4.2).
 
 mod key;
+mod natural;
 mod normalize;
 mod validate;
 
 pub use key::PathKey;
+pub use natural::natural_cmp;
 pub use normalize::NormalizedPath;
 pub use validate::validate_new_name;

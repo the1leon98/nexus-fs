@@ -3,10 +3,13 @@
 mod list;
 mod text;
 
+use nexus_db::repo::entries::{self, EntryKind as DbEntryKind, FileEntry, IndexState};
 use nexus_db::repo::roots::StorageRoot;
+use nexus_db::repo::scans;
 use nexus_filesystem::{
-    Blake3Hash, EntryKind, FsError, Links, NormalizedPath, PathError, RootHandle, ScopedPath,
-    hash_bytes, hash_file, open_with_default_app, read_dir, read_range, stat,
+    Blake3Hash, EntryKind, FsError, Links, NormalizedPath, PathError, PathKey, RawEntry,
+    RootHandle, ScopedPath, hash_bytes, hash_file, open_with_default_app, read_dir, read_range,
+    stat, volume_by_id,
 };
 use nexus_protocol::{
     ErrorCode, FileEntryDto, FileMetadataDto, FilesGetMetadataParams, FilesListParams,
@@ -15,7 +18,7 @@ use nexus_protocol::{
 };
 
 use crate::context::RequestContext;
-use crate::error::{Result, blocking, fs_error};
+use crate::error::{Result, blocking, db_error, fs_error};
 use crate::permissions::{Permission, authorize, denied};
 use crate::{Core, roots};
 
@@ -39,6 +42,47 @@ pub(crate) async fn list(
     }
     authorize(context, params.root_id, Permission::Read)?;
     let root = roots::find(core, params.root_id).await?;
+
+    // A completed scan makes the index the source for this folder. It is never mixed with the
+    // file system: changes arrive through the watcher (DATABASE.md 11, S3-07).
+    if let Some((folder_rel, entries, fresh_at)) =
+        indexed_entries(core, &root, &params.rel_path).await?
+    {
+        let page = list::page(
+            entries.into_iter(),
+            &params.filter,
+            (params.sort, params.order),
+            limit as usize,
+            params.cursor.as_deref(),
+        )?;
+        let items = page
+            .entries
+            .into_iter()
+            .map(|entry| FileEntryDto {
+                rel_path: if folder_rel.is_empty() {
+                    entry.name.clone()
+                } else {
+                    format!("{folder_rel}\\{}", entry.name)
+                },
+                name: entry.name,
+                kind: list::file_kind(entry.kind),
+                size: entry.size,
+                created_at: entry.created_at,
+                modified_at: entry.modified_at,
+                hidden: entry.attributes & ATTRIBUTE_HIDDEN != 0,
+                read_only: entry.attributes & ATTRIBUTE_READ_ONLY != 0,
+            })
+            .collect();
+        return Ok(FilesListResult {
+            items,
+            next_cursor: page.next_cursor,
+            folders: page.folders,
+            files: page.files,
+            skipped: 0,
+            index_fresh_at: Some(fresh_at),
+        });
+    }
+
     blocking(move || {
         let (root, dir) = open(&root, &params.rel_path)?;
         let parent = relative(&root, &dir)?;
@@ -93,6 +137,75 @@ pub(crate) async fn list(
         })
     })
     .await
+}
+
+/// Reads one folder from the index if it is trustworthy.
+///
+/// The root's volume must still be present, at least one scan must have finished and the folder
+/// entry must be `ok`. Otherwise the caller lists the folder directly from the file system.
+async fn indexed_entries(
+    core: &Core,
+    root: &StorageRoot,
+    rel_path: &str,
+) -> Result<Option<(String, Vec<RawEntry>, i64)>> {
+    let volume_id = root.volume_id.clone();
+    let present = blocking(move || Ok(volume_by_id(&volume_id).is_ok())).await?;
+    if !present {
+        return Ok(None);
+    }
+    let mut conn = core.db.read().await.map_err(db_error)?;
+    let Some(fresh_at) = scans::last_succeeded_at(&mut conn, root.root_id)
+        .await
+        .map_err(db_error)?
+    else {
+        return Ok(None);
+    };
+    let Some(folder) = entries::get_by_rel_path(&mut conn, root.root_id, &rel_path_key(rel_path))
+        .await
+        .map_err(db_error)?
+    else {
+        return Ok(None);
+    };
+    if folder.entry.kind != DbEntryKind::Dir || folder.entry.index_state != IndexState::Ok {
+        return Ok(None);
+    }
+    let children = entries::children_all(&mut conn, folder.entry_id)
+        .await
+        .map_err(db_error)?;
+    Ok(Some((
+        folder.entry.rel_path.clone(),
+        children.iter().map(raw_entry).collect(),
+        fresh_at,
+    )))
+}
+
+/// Case-insensitive key of a path relative to the root, as the scanner stores it.
+fn rel_path_key(rel_path: &str) -> String {
+    let normalized = rel_path.replace('/', "\\");
+    PathKey::of(normalized.trim_matches('\\'))
+        .as_str()
+        .to_owned()
+}
+
+fn raw_entry(entry: &FileEntry) -> RawEntry {
+    RawEntry {
+        name: entry.entry.name.clone(),
+        kind: match entry.entry.kind {
+            DbEntryKind::File => EntryKind::File,
+            DbEntryKind::Dir => EntryKind::Dir,
+            DbEntryKind::Symlink => EntryKind::Symlink,
+            DbEntryKind::Junction => EntryKind::Junction,
+            DbEntryKind::ReparseOther => EntryKind::ReparseOther,
+        },
+        size: entry.entry.size.and_then(|size| u64::try_from(size).ok()),
+        created_at: entry.entry.created_at,
+        modified_at: entry.entry.modified_at,
+        attributes: u32::try_from(entry.entry.attributes).unwrap_or(u32::MAX),
+        reparse_tag: entry
+            .entry
+            .reparse_tag
+            .and_then(|tag| u32::try_from(tag).ok()),
+    }
 }
 
 /// `files.get_metadata`

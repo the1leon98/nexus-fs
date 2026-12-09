@@ -20,6 +20,7 @@ mod files;
 mod index;
 mod permissions;
 mod roots;
+mod settings;
 
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};

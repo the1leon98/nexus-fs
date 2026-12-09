@@ -16,6 +16,10 @@ use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
+use crate::methods::settings::{
+    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
+    SettingsSetResult,
+};
 use crate::methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
 use crate::methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 use crate::request::Request;
@@ -75,6 +79,12 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ),
         ("FilesReadParams", schema_for!(FilesReadParams)),
         ("FilesReadResult", schema_for!(FilesReadResult)),
+        ("SettingDto", schema_for!(SettingDto)),
+        ("SettingValue", schema_for!(SettingValue)),
+        ("SettingsGetParams", schema_for!(SettingsGetParams)),
+        ("SettingsGetResult", schema_for!(SettingsGetResult)),
+        ("SettingsSetParams", schema_for!(SettingsSetParams)),
+        ("SettingsSetResult", schema_for!(SettingsSetResult)),
         ("PathRef", schema_for!(PathRef)),
         ("ReadEncoding", schema_for!(ReadEncoding)),
         ("SortOrder", schema_for!(SortOrder)),

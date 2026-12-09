@@ -7,7 +7,7 @@ use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
 use crate::context::RequestContext;
 use crate::error::Result;
-use crate::{Core, files, roots};
+use crate::{Core, files, roots, settings};
 
 /// Routes one request to its implementation.
 pub(crate) async fn dispatch(
@@ -53,6 +53,18 @@ pub(crate) async fn dispatch(
             require_user(context)?;
             let result = files::open_external(core, context, params).await?;
             Ok(Response::FilesOpenExternal(result))
+        }
+        Request::SettingsGet(params) => {
+            require_user(context)?;
+            settings::get(core, context, params)
+                .await
+                .map(Response::SettingsGet)
+        }
+        Request::SettingsSet(params) => {
+            require_user(context)?;
+            settings::set(core, context, params)
+                .await
+                .map(Response::SettingsSet)
         }
     }
 }

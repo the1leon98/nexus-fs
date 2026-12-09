@@ -5,12 +5,15 @@
 
 use std::cmp::Ordering;
 
-use nexus_filesystem::{EntryKind, PathKey, RawEntry};
+use nexus_filesystem::{EntryKind, PathKey, RawEntry, natural_cmp};
 use nexus_protocol::{ErrorCode, FileFilter, FileKind, FileSort, NexusError, SortOrder};
 use serde::{Deserialize, Serialize};
 
 use crate::base64;
 use crate::error::Result;
+
+/// Cursors from before the natural sort are rejected.
+const CURSOR_VERSION: u8 = 2;
 
 /// The part of the listing that belongs to one page.
 #[derive(Debug)]
@@ -27,9 +30,7 @@ struct Key {
     /// Folders come first in both directions.
     is_folder: bool,
     value: KeyValue,
-    /// [`PathKey`] of the name.
-    name_key: String,
-    /// Distinguishes names that differ only in case.
+    /// Name exactly as on disk; the natural comparison ignores the case.
     name: String,
 }
 
@@ -43,6 +44,7 @@ enum KeyValue {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Cursor {
+    version: u8,
     sort: FileSort,
     order: SortOrder,
     after: Key,
@@ -61,17 +63,18 @@ impl Key {
         Self {
             is_folder,
             value,
-            name_key: PathKey::of(&entry.name).as_str().to_owned(),
             name: entry.name.clone(),
         }
     }
 
     fn compare(&self, other: &Self, order: SortOrder) -> Ordering {
-        let by_value = (&self.value, &self.name_key, &self.name).cmp(&(
-            &other.value,
-            &other.name_key,
-            &other.name,
-        ));
+        let by_value = self
+            .value
+            .cmp(&other.value)
+            .then_with(|| natural_cmp(&self.name, &other.name))
+            // Two names that differ only in case are equal for Windows; the exact spelling keeps
+            // the order deterministic.
+            .then_with(|| self.name.cmp(&other.name));
         other.is_folder.cmp(&self.is_folder).then(match order {
             SortOrder::Asc => by_value,
             SortOrder::Desc => by_value.reverse(),
@@ -126,6 +129,7 @@ pub(super) fn page(
 
     let next_cursor = match rest.last() {
         Some((after, _)) if has_more => Some(write_cursor(Cursor {
+            version: CURSOR_VERSION,
             sort,
             order,
             after: after.clone(),
@@ -180,7 +184,9 @@ fn write_cursor(cursor: Cursor) -> Result<String> {
 fn parse_cursor(text: &str, sort: FileSort, order: SortOrder) -> Result<Key> {
     base64::decode(text)
         .and_then(|json| serde_json::from_slice::<Cursor>(&json).ok())
-        .filter(|cursor| (cursor.sort, cursor.order) == (sort, order))
+        .filter(|cursor| {
+            (cursor.version, cursor.sort, cursor.order) == (CURSOR_VERSION, sort, order)
+        })
         .map(|cursor| cursor.after)
         .ok_or_else(|| {
             NexusError::new(

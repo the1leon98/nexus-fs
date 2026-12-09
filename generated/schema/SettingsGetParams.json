@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `settings.get`.",
+  "properties": {
+    "keys": {
+      "description": "Only these keys. Without it every known setting is returned.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "SettingsGetParams",
+  "type": "object"
+}

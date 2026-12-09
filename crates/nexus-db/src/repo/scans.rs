@@ -132,3 +132,20 @@ pub async fn get(conn: &mut SqliteConnection, scan_id: &str) -> Result<Option<Sc
         .fetch_optional(conn)
         .await?)
 }
+
+/// Returns the time at which the last successful scan of a root finished.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn last_succeeded_at(
+    conn: &mut SqliteConnection,
+    root_id: RootId,
+) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT max(finished_at) FROM scan_runs \
+         WHERE root_id = ?1 AND status = 'succeeded' AND finished_at IS NOT NULL",
+    )
+    .bind(root_id.to_string())
+    .fetch_one(conn)
+    .await?)
+}

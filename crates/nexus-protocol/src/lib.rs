@@ -33,6 +33,10 @@ pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
+pub use methods::settings::{
+    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
+    SettingsSetResult,
+};
 pub use methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
 pub use methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 pub use request::Request;
