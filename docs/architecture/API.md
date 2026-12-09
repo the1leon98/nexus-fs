@@ -117,6 +117,9 @@ Gemeinsame Typen:
 `overlaps_root` (beide mit `root_id` des vorhandenen Roots), `system_folder` oder `nexus_data`. Ein fehlender Ordner ist
 `NOT_FOUND`. Solange es keine Freigaben für Agenten gibt, ist `roots.list` für sie leer.
 
+`system.status` enthält das optionale Feld `index` mit `scanning` und den Zählern `folders` und `files` über alle Roots.
+Das Feld fehlt, solange kein Root eingerichtet ist; die Erweiterung ist additiv (Protokoll bleibt 1.x).
+
 Lesende Dateimethoden (S2-07):
 - Alle außer `files.list` haben ein Feld `target` vom Typ `PathRef`. `file_id` braucht den Index und ergibt bis dahin
   `INVALID_ARGUMENT`.

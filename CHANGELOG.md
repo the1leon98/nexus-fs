@@ -23,8 +23,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   children by path first and by file ID second, so renames and moved folders keep their `uid`,
   atomic saves update the file ID at the same path, disappeared entries are only deleted after
   their parent folder was read completely, and a reconciliation without changes writes no rows.
+  Two entries that exchange their names in one folder are moved out of the way first, so the
+  comparison cannot fail on the unique path constraint.
+- `nexus-filesystem::Watcher` reports changes below a storage root with paths relative to it
+  (`Created`, `Modified`, `Removed`, `Renamed`, `Overflow`), collects them for 200 ms, discards
+  events outside the root and ends its thread when it is stopped.
+- `nexus-index` applies watcher events through `Indexer::apply_events`: it re-reads the affected
+  folders instead of trusting the events, compares the whole root after an overflow or a burst over
+  many folders, and skips folders that disappeared in the meantime.
+- The core indexes and watches every root in the background: `roots.add` starts a scan,
+  `roots.remove` stops the watcher and the scan before the rows are deleted, volumes are checked
+  every five seconds (an unplugged drive becomes `offline` and keeps its entries), and
+  `Core::subscribe()` delivers `index.progress`, `index.changed` and `root.status_changed`.
+  `system.status` reports the index progress in the optional field `index`.
 
 ### Fixed
+- Writing transactions take the write lock immediately (`BEGIN IMMEDIATE`), so a write that starts
+  with a read cannot fail with `SQLITE_BUSY_SNAPSHOT` while the indexer writes at the same time.
 - The startup error window now shows the normal title bar, so it can be dragged, minimized,
   maximized and closed with the window buttons.
 - Folder cards in the Explorer show the two most common file types of their own subfolder (first
