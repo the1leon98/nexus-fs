@@ -1,0 +1,498 @@
+//! In-process measurements through the NEXUS core (TESTING.md 6.3).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext};
+use nexus_protocol::{
+    Event, FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, PathRef, Request,
+    Response, RootDto, RootId, RootsAddParams, SessionId, SortOrder, SystemStatusParams,
+};
+use tokio::sync::broadcast;
+
+use crate::generate;
+
+/// How long a single scan or reconcile may take before the benchmark fails.
+const INDEX_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long the watcher may take to catch up after the load test.
+const WATCH_TIMEOUT: Duration = Duration::from_secs(300);
+/// Page size used by `files.list` (the UI uses 500).
+const PAGE_SIZE: u32 = 500;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Stats {
+    pub runs: usize,
+    pub p50_ms: f64,
+    pub p95_ms: f64,
+    pub max_ms: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadResult {
+    pub files: usize,
+    pub create: Duration,
+    pub indexed: Duration,
+}
+
+#[derive(Debug, Clone)]
+pub struct BenchResult {
+    pub dataset: String,
+    pub path: PathBuf,
+    pub files: usize,
+    pub folders: usize,
+    pub bytes: u64,
+    pub runs: usize,
+    pub first_index: Duration,
+    pub db_bytes: u64,
+    pub peak_memory: Option<u64>,
+    pub reconcile_unchanged: Duration,
+    pub reconcile_changed: Duration,
+    pub changed_files: usize,
+    pub root_files: u64,
+    pub large_folder: bool,
+    pub list_first: Stats,
+    pub list_last: Stats,
+    pub metadata: Stats,
+    pub incremental: Stats,
+    pub load: LoadResult,
+}
+
+pub fn stats(samples: &[Duration]) -> Stats {
+    if samples.is_empty() {
+        return Stats::default();
+    }
+    let mut values: Vec<f64> = samples
+        .iter()
+        .map(|sample| sample.as_secs_f64() * 1000.0)
+        .collect();
+    values.sort_by(f64::total_cmp);
+    let pick = |fraction: f64| {
+        let index = ((values.len() as f64 * fraction).ceil() as usize)
+            .saturating_sub(1)
+            .min(values.len() - 1);
+        values[index]
+    };
+    Stats {
+        runs: values.len(),
+        p50_ms: pick(0.50),
+        p95_ms: pick(0.95),
+        max_ms: values[values.len() - 1],
+    }
+}
+
+/// Runs every measurement of TESTING.md 6.3 points 1–5 plus the large-folder listing.
+pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
+    if runs == 0 {
+        bail!("--runs must be at least 1");
+    }
+    let absolute =
+        std::path::absolute(dataset).with_context(|| format!("resolving {}", dataset.display()))?;
+    let (files, folders, bytes) = generate::count_entries(&absolute)?;
+    if files == 0 {
+        bail!("{} contains no files", absolute.display());
+    }
+
+    let data_dir = temporary_data_dir()?;
+    let context = context();
+    let mut core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+
+    // 1. First index.
+    let root = add_root(&core, &context, &absolute).await?;
+    let started = Instant::now();
+    let (indexed_folders, indexed_files) = wait_until_indexed(&core, &context).await?;
+    let first_index = started.elapsed();
+    if indexed_files as usize != files {
+        bail!("the index contains {indexed_files} files but the dataset has {files}");
+    }
+    if indexed_folders as usize != folders {
+        bail!("the index contains {indexed_folders} folders but the dataset has {folders}");
+    }
+    let db_bytes = database_bytes(&data_dir);
+    let peak_memory = peak_memory_bytes();
+
+    // 2. Reconcile after a restart without changes.
+    core.shutdown().await;
+    let started = Instant::now();
+    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    wait_until_indexed(&core, &context).await?;
+    let reconcile_unchanged = started.elapsed();
+
+    // 3. Reconcile after 1 % of the files changed outside NEXUS.
+    core.shutdown().await;
+    let changed_files = modify_one_percent(&absolute)?;
+    let started = Instant::now();
+    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    wait_until_indexed(&core, &context).await?;
+    let reconcile_changed = started.elapsed();
+
+    // 4. Target values from TESTING.md 6.1.
+    let first_page = list_page(&core, &context, root.root_id, "", None).await?;
+    let root_files = first_page.files;
+    let list_first = measure_list(&core, &context, root.root_id, "", None, runs).await?;
+
+    let (last_cursor, last_page) = find_last_page(&core, &context, root.root_id).await?;
+    let list_last = measure_list(
+        &core,
+        &context,
+        root.root_id,
+        "",
+        last_cursor.as_deref(),
+        runs,
+    )
+    .await?;
+
+    let metadata = measure_metadata(&core, &context, root.root_id, &first_page, runs).await?;
+    let incremental = measure_incremental(&core, &absolute, root.root_id, runs).await?;
+
+    // 5. Watcher under load: 10,000 new files, then wait until the index is complete.
+    let load = measure_load(&core, &context, &absolute, root.root_id).await?;
+
+    let result = BenchResult {
+        dataset: absolute.file_name().map_or_else(
+            || absolute.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        path: absolute,
+        files,
+        folders,
+        bytes,
+        runs,
+        first_index,
+        db_bytes,
+        peak_memory,
+        reconcile_unchanged,
+        reconcile_changed,
+        changed_files,
+        root_files,
+        large_folder: last_page.files >= 100_000 || root_files >= 100_000,
+        list_first,
+        list_last,
+        metadata,
+        incremental,
+        load,
+    };
+
+    core.shutdown().await;
+    let _ = fs::remove_dir_all(&data_dir);
+    Ok(result)
+}
+
+fn context() -> RequestContext {
+    RequestContext::new(
+        Principal::UserDesktop,
+        SessionId::new(),
+        ClientInfo::new("nexus-bench", "0.1.0"),
+    )
+}
+
+fn temporary_data_dir() -> Result<PathBuf> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let dir = std::env::temp_dir().join(format!("nexus-bench-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    Ok(dir)
+}
+
+async fn add_root(core: &Core, context: &RequestContext, path: &Path) -> Result<RootDto> {
+    let path = path
+        .to_str()
+        .context("the dataset path is not valid Unicode")?
+        .to_owned();
+    let response = core
+        .handle(
+            context,
+            Request::RootsAdd(RootsAddParams {
+                path,
+                display_name: Some("bench".to_owned()),
+            }),
+        )
+        .await?;
+    match response {
+        Response::RootsAdd(root) => Ok(root),
+        other => bail!("unexpected response to roots.add: {other:?}"),
+    }
+}
+
+async fn wait_until_indexed(core: &Core, context: &RequestContext) -> Result<(u64, u64)> {
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        let response = core
+            .handle(context, Request::SystemStatus(SystemStatusParams {}))
+            .await?;
+        if let Response::SystemStatus(status) = response
+            && let Some(index) = status.index
+            && !index.scanning
+            && index.files > 0
+        {
+            return Ok((index.folders, index.files));
+        }
+        if tokio::time::Instant::now() >= deadline {
+            bail!("indexing did not finish within {INDEX_TIMEOUT:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+async fn list_page(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    rel_path: &str,
+    cursor: Option<&str>,
+) -> Result<FilesListResult> {
+    let response = core
+        .handle(
+            context,
+            Request::FilesList(FilesListParams {
+                root_id,
+                rel_path: rel_path.to_owned(),
+                sort: FileSort::Name,
+                order: SortOrder::Asc,
+                filter: nexus_protocol::FileFilter::default(),
+                limit: Some(PAGE_SIZE),
+                cursor: cursor.map(str::to_owned),
+            }),
+        )
+        .await?;
+    match response {
+        Response::FilesList(result) => Ok(result),
+        other => bail!("unexpected response to files.list: {other:?}"),
+    }
+}
+
+async fn measure_list(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    rel_path: &str,
+    cursor: Option<&str>,
+    runs: usize,
+) -> Result<Stats> {
+    let mut samples = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let started = Instant::now();
+        list_page(core, context, root_id, rel_path, cursor).await?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// Pages once through the root to find the cursor of its last page.
+async fn find_last_page(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+) -> Result<(Option<String>, FilesListResult)> {
+    let mut cursor: Option<String> = None;
+    loop {
+        let request_cursor = cursor.clone();
+        let page = list_page(core, context, root_id, "", request_cursor.as_deref()).await?;
+        match page.next_cursor.clone() {
+            Some(next) => cursor = Some(next),
+            None => return Ok((request_cursor, page)),
+        }
+    }
+}
+
+async fn measure_metadata(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    first_page: &FilesListResult,
+    runs: usize,
+) -> Result<Stats> {
+    let Some(entry) = first_page
+        .items
+        .iter()
+        .find(|entry| entry.kind == nexus_protocol::FileKind::File)
+    else {
+        return Ok(Stats::default());
+    };
+    let mut samples = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let started = Instant::now();
+        core.handle(
+            context,
+            Request::FilesGetMetadata(FilesGetMetadataParams {
+                target: PathRef::Root {
+                    root_id,
+                    rel_path: entry.rel_path.clone(),
+                },
+                include_hash: false,
+            }),
+        )
+        .await?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+async fn measure_incremental(
+    core: &Core,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+) -> Result<Stats> {
+    let mut events = core.subscribe();
+    let mut samples = Vec::with_capacity(runs);
+    for index in 0..runs {
+        let path = dataset.join(format!("bench-live-{index:03}.txt"));
+        fs::write(&path, b"live").with_context(|| format!("writing {}", path.display()))?;
+        let started = Instant::now();
+        wait_for_index_changed(&mut events, root_id).await?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+async fn wait_for_index_changed(
+    events: &mut broadcast::Receiver<Event>,
+    root_id: RootId,
+) -> Result<()> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout_at(deadline, events.recv()).await {
+            Err(_) => bail!("no index.changed event arrived within 10 s"),
+            Ok(Err(broadcast::error::RecvError::Lagged(_))) => {}
+            Ok(Err(broadcast::error::RecvError::Closed)) => bail!("the event stream closed"),
+            Ok(Ok(Event::IndexChanged { root_id: id, .. })) if id == root_id => return Ok(()),
+            Ok(Ok(_)) => {}
+        }
+    }
+}
+
+async fn measure_load(
+    core: &Core,
+    context: &RequestContext,
+    dataset: &Path,
+    root_id: RootId,
+) -> Result<LoadResult> {
+    const FILES: usize = 10_000;
+    let load_dir = dataset.join("load");
+    fs::create_dir_all(&load_dir).with_context(|| format!("creating {}", load_dir.display()))?;
+    // Let the watcher notice the new folder before the burst starts.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let started = Instant::now();
+    for index in 0..FILES {
+        let path = load_dir.join(format!("load-{index:05}.txt"));
+        fs::write(&path, []).with_context(|| format!("writing {}", path.display()))?;
+    }
+    let create = started.elapsed();
+
+    let deadline = tokio::time::Instant::now() + WATCH_TIMEOUT;
+    loop {
+        let (count, from_index) = count_folder(core, context, root_id, "load").await?;
+        if from_index && count >= FILES as u64 {
+            return Ok(LoadResult {
+                files: FILES,
+                create,
+                indexed: started.elapsed(),
+            });
+        }
+        if tokio::time::Instant::now() >= deadline {
+            bail!("the watcher did not index the load test within {WATCH_TIMEOUT:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// Counts the index entries of one folder; `true` when every page came from the index.
+async fn count_folder(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    rel_path: &str,
+) -> Result<(u64, bool)> {
+    let mut cursor: Option<String> = None;
+    let mut count = 0_u64;
+    let mut from_index = true;
+    loop {
+        let page = list_page(core, context, root_id, rel_path, cursor.as_deref()).await?;
+        from_index &= page.index_fresh_at.is_some();
+        count += page.items.len() as u64;
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    Ok((count, from_index))
+}
+
+fn modify_one_percent(dataset: &Path) -> Result<usize> {
+    use std::io::Write;
+
+    let (files, _, _) = generate::count_entries(dataset)?;
+    let step = (files / 100).max(1);
+    let mut changed = 0_usize;
+    let mut seen = 0_usize;
+    let mut stack = vec![dataset.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
+            let entry = entry?;
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                stack.push(entry.path());
+            } else if file_type.is_file() {
+                if seen.is_multiple_of(step) {
+                    let path = entry.path();
+                    let mut file = fs::OpenOptions::new()
+                        .append(true)
+                        .open(&path)
+                        .with_context(|| format!("opening {}", path.display()))?;
+                    file.write_all(b"x")
+                        .with_context(|| format!("appending to {}", path.display()))?;
+                    changed += 1;
+                }
+                seen += 1;
+            }
+        }
+    }
+    Ok(changed)
+}
+
+fn database_bytes(data_dir: &Path) -> u64 {
+    let database = data_dir.join("database");
+    ["nexus.db", "nexus.db-wal", "nexus.db-shm"]
+        .iter()
+        .filter_map(|name| fs::metadata(database.join(name)).ok())
+        .map(|metadata| metadata.len())
+        .sum()
+}
+
+fn peak_memory_bytes() -> Option<u64> {
+    let pid = std::process::id();
+    let script = format!("(Get-Process -Id {pid}).PeakWorkingSet64");
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_use_nearest_rank_percentiles() {
+        let samples: Vec<Duration> = (1..=100).map(Duration::from_millis).collect();
+        let stats = stats(&samples);
+        assert_eq!(stats.runs, 100);
+        assert_eq!(stats.p50_ms, 50.0);
+        assert_eq!(stats.p95_ms, 95.0);
+        assert_eq!(stats.max_ms, 100.0);
+    }
+
+    #[test]
+    fn empty_samples_are_zero() {
+        assert_eq!(stats(&[]).runs, 0);
+    }
+}

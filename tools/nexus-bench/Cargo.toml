@@ -1,0 +1,23 @@
+[package]
+name = "nexus-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reproducible NEXUS FS datasets and in-process benchmarks (TESTING.md 6)."
+
+[[bin]]
+name = "nexus-bench"
+path = "src/main.rs"
+
+[dependencies]
+nexus-core = { path = "../../crates/nexus-core" }
+nexus-protocol = { path = "../../crates/nexus-protocol" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

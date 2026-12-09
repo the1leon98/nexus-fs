@@ -48,6 +48,8 @@ $allowedEdges = @{
     'nexus-desktop'    = @('nexus-core', 'nexus-ipc', 'nexus-protocol')
     # Build-time helper: exports the protocol JSON schemas for TypeScript generation (S1-09).
     'schema-export'    = @('nexus-protocol')
+    # Benchmark tool: drives the core in-process and runs one dataset (S3-09).
+    'nexus-bench'      = @('nexus-core', 'nexus-protocol')
 }
 
 function Get-ForbiddenEdges {

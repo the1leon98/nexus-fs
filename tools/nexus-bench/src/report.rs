@@ -1,0 +1,261 @@
+//! Markdown report for a benchmark run (TESTING.md 6.4).
+
+use std::process::Command;
+use std::time::Duration;
+
+use crate::measure::{BenchResult, Stats};
+
+#[derive(Debug, Clone)]
+pub struct Environment {
+    pub date: String,
+    pub cpu: String,
+    pub ram_gb: String,
+    pub os: String,
+    pub disk: String,
+    pub commit: String,
+}
+
+pub fn environment(commit: Option<&str>) -> Environment {
+    let mut environment = Environment {
+        date: "unknown".to_owned(),
+        cpu: "unknown".to_owned(),
+        ram_gb: "unknown".to_owned(),
+        os: "unknown".to_owned(),
+        disk: "unknown".to_owned(),
+        commit: commit.map_or_else(git_commit, str::to_owned),
+    };
+
+    let script = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try {
+  $os = Get-CimInstance Win32_OperatingSystem
+  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+  $cs = Get-CimInstance Win32_ComputerSystem
+  try { $disk = (Get-PhysicalDisk | Select-Object -First 1).MediaType } catch { $disk = "unknown" }
+  "date=" + (Get-Date -Format "yyyy-MM-dd HH:mm")
+  "cpu=" + $cpu.Name.Trim()
+  "ram_gb=" + [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+  "os=" + $os.Caption + " " + $os.Version
+  "disk=" + $disk
+} catch {
+  "error"
+}
+"#;
+    if let Ok(output) = Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+        && output.status.success()
+    {
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if let Some((key, value)) = line.split_once('=')
+                && !value.trim().is_empty()
+            {
+                match key.trim() {
+                    "date" => environment.date = value.trim().to_owned(),
+                    "cpu" => environment.cpu = value.trim().to_owned(),
+                    "ram_gb" => environment.ram_gb = value.trim().to_owned(),
+                    "os" => environment.os = value.trim().to_owned(),
+                    "disk" => environment.disk = value.trim().to_owned(),
+                    _ => {}
+                }
+            }
+        }
+    }
+    environment
+}
+
+fn git_commit() -> String {
+    Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn seconds(duration: Duration) -> String {
+    format!("{:.3} s", duration.as_secs_f64())
+}
+
+fn millis(value: f64) -> String {
+    format!("{value:.2} ms")
+}
+
+fn table_row(name: &str, target: &str, stats: Stats) -> String {
+    format!(
+        "| {name} | {target} | {} | {} | {} | {} |",
+        millis(stats.p50_ms),
+        millis(stats.p95_ms),
+        millis(stats.max_ms),
+        stats.runs
+    )
+}
+
+fn assessment(stats: Stats, limit_ms: f64) -> &'static str {
+    if stats.runs == 0 {
+        "nicht gemessen"
+    } else if stats.p95_ms < limit_ms {
+        "erreicht"
+    } else {
+        "nicht erreicht"
+    }
+}
+
+/// Renders the complete report. Raw values stay in the tables so a later run can be compared.
+pub fn render(result: &BenchResult, environment: &Environment) -> String {
+    let files_per_second = if result.first_index.as_secs_f64() > 0.0 {
+        result.files as f64 / result.first_index.as_secs_f64()
+    } else {
+        0.0
+    };
+    let peak_memory = result.peak_memory.map_or_else(
+        || "nicht gemessen".to_owned(),
+        |bytes| format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0)),
+    );
+    let large_folder_note = if result.large_folder {
+        if result.list_last.p95_ms < 100.0 {
+            "Ziel für den großen Ordner erreicht (p95 < 100 ms)."
+        } else {
+            "**Befund für Sprint 4:** p95 über 100 ms bei einem Ordner mit 100.000 Einträgen."
+        }
+    } else {
+        "Der Datensatz hat keinen Ordner mit 100.000 Einträgen; die Messung mit DS-FLAT (100.000) steht noch aus."
+    };
+    let build = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+
+    format!(
+        r#"# Benchmark Sprint 3 – {dataset}
+
+- Datum: {date}
+- Commit: `{commit}`
+- Datensatz: `{path}` ({files} Dateien, {folders} Ordner, {bytes} Bytes)
+- Build: `{build}` (`cargo run --release -p nexus-bench`)
+- Läufe je Zielwert: {runs}
+- Werkzeug: `nexus-bench run <datensatz>` (Core im selben Prozess)
+
+## Hardware und System
+
+| Feld | Wert |
+|---|---|
+| CPU | {cpu} |
+| RAM | {ram_gb} GB |
+| Windows | {os} |
+| Datenträger | {disk} |
+
+## 1. Erstindizierung
+
+| Kennzahl | Wert |
+|---|---|
+| Dauer | {first_index} |
+| Dateien pro Sekunde | {files_per_second:.0} |
+| Dateien | {files} |
+| Ordner (einschließlich Wurzel) | {folders} |
+| Datenbankgröße (DB + WAL + SHM) | {db_size:.2} MB |
+| Speicherspitze (Working Set) | {peak_memory} |
+
+## 2. Abgleich nach Neustart ohne Änderungen
+
+| Kennzahl | Wert |
+|---|---|
+| Dauer | {reconcile_unchanged} |
+
+## 3. Abgleich nach 1 % Änderungen außerhalb von NEXUS
+
+| Kennzahl | Wert |
+|---|---|
+| Geänderte Dateien | {changed_files} |
+| Dauer | {reconcile_changed} |
+
+## 4. Zielwerte aus TESTING.md 6.1
+
+Gemessen über den Core im selben Prozess; die UI-Ebene (Ende-zu-Ende) und die Bildrate
+werden im manuellen Testplan geprüft.
+
+| Messung | Ziel | p50 | p95 | max | Läufe |
+|---|---|---|---|---|---|
+{list_first_row}
+{list_last_row}
+{metadata_row}
+{incremental_row}
+
+| Messung | Bewertung |
+|---|---|
+| Indizierten Ordner öffnen (`files.list`, erste Seite 500) | {open_assessment} |
+| Metadatenabfrage | {metadata_assessment} |
+| Inkrementelle Änderung (1 Datei) bis Index aktuell | {incremental_assessment} |
+| Dateinamensuche (100k Einträge) | nicht gemessen – folgt mit der Suche in Sprint 4 |
+| KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | nicht gemessen – MCP folgt in Sprint 6 |
+| Scrollen in 100k-Liste (≥ 55 FPS) | nicht gemessen – UI-Messung, manueller Testplan |
+
+## 5. Watcher unter Last
+
+| Kennzahl | Wert |
+|---|---|
+| Neu angelegte Dateien | {load_files} |
+| Anlegen | {load_create} |
+| Bis der Index vollständig ist | {load_indexed} |
+| Ziel „10.000 Dateien in 10 s, danach vollständiger Index“ | {load_assessment} |
+
+## Großer Ordner (Nachtrag aus S3-07)
+
+Der Wurzelordner enthält {root_files} Einträge.
+
+- Erste Seite: p95 {list_first_p95} (max {list_first_max})
+- Letzte Seite: p95 {list_last_p95} (max {list_last_max})
+- {large_folder_note}
+
+## Hinweise
+
+- Die Datensätze liegen nicht im Repository; `nexus-bench generate` erzeugt sie reproduzierbar.
+- Der Abgleich nach 1 % Änderungen wurde nach einem Neustart des Core gemessen.
+- Der Watcher-Test legt die Dateien so schnell wie möglich an; die tatsächliche Dauer steht oben.
+"#,
+        dataset = result.dataset,
+        date = environment.date,
+        commit = environment.commit,
+        path = result.path.display(),
+        files = result.files,
+        folders = result.folders,
+        bytes = result.bytes,
+        runs = result.runs,
+        build = build,
+        cpu = environment.cpu,
+        ram_gb = environment.ram_gb,
+        os = environment.os,
+        disk = environment.disk,
+        first_index = seconds(result.first_index),
+        files_per_second = files_per_second,
+        db_size = result.db_bytes as f64 / (1024.0 * 1024.0),
+        peak_memory = peak_memory,
+        reconcile_unchanged = seconds(result.reconcile_unchanged),
+        changed_files = result.changed_files,
+        reconcile_changed = seconds(result.reconcile_changed),
+        list_first_row = table_row("`files.list` erste Seite", "< 100 ms", result.list_first),
+        list_last_row = table_row("`files.list` letzte Seite", "< 100 ms", result.list_last),
+        metadata_row = table_row("Metadatenabfrage", "< 50 ms", result.metadata),
+        incremental_row = table_row("Inkrementelle Änderung", "< 1 s", result.incremental),
+        open_assessment = assessment(result.list_first, 100.0),
+        metadata_assessment = assessment(result.metadata, 50.0),
+        incremental_assessment = assessment(result.incremental, 1000.0),
+        load_files = result.load.files,
+        load_create = seconds(result.load.create),
+        load_indexed = seconds(result.load.indexed),
+        load_assessment = if result.load.create <= Duration::from_secs(10) {
+            "erreicht (Anlegen ≤ 10 s, Index vollständig)"
+        } else {
+            "Anlegen dauerte länger als 10 s; Index trotzdem vollständig"
+        },
+        root_files = result.root_files,
+        list_first_p95 = millis(result.list_first.p95_ms),
+        list_first_max = millis(result.list_first.max_ms),
+        list_last_p95 = millis(result.list_last.p95_ms),
+        list_last_max = millis(result.list_last.max_ms),
+        large_folder_note = large_folder_note,
+    )
+}

@@ -19,6 +19,7 @@ members = [
     "bins/nexus-mcp",
     "apps/desktop/src-tauri",
     "tools/schema-export",
+    "tools/nexus-bench",
 ]
 
 [workspace.package]
