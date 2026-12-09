@@ -11,7 +11,7 @@ use nexus_db::repo::scans::{self, ScanKind, ScanStatus};
 use nexus_db::repo::{roots, volumes};
 use nexus_filesystem::{
     EntryKind as FsEntryKind, FsError, Links, NormalizedPath, PathKey, RootHandle, ScopedPath,
-    read_dir, reparse_target, stat,
+    read_dir, reparse_target, stat, volume_by_id,
 };
 use nexus_protocol::{FileId, RootId};
 use tokio::sync::mpsc::Sender;
@@ -156,19 +156,31 @@ pub(crate) struct RootContext {
     pub supports_file_ids: bool,
 }
 
-/// Opens the root folder. Mount point and file-ID support come from the database, so a volume row
-/// that was created for a removable medium also works when the drive letter changed.
+/// Opens the root folder.
+///
+/// The mount point is determined from the volume as it is attached **now**: the stored
+/// `last_mount_point` can be outdated after a drive letter changed, and another volume may use that
+/// letter in the meantime. File-ID support comes from the database row.
 pub(crate) async fn open_root(db: &Db, root: &roots::StorageRoot) -> Result<RootContext> {
     let mut conn = db.read().await?;
     let volume = volumes::get(&mut conn, &root.volume_id).await?;
     drop(conn);
     let volume = volume.ok_or_else(|| IndexError::VolumeUnavailable(root.volume_id.clone()))?;
-    let mount = volume
-        .last_mount_point
-        .clone()
-        .ok_or_else(|| IndexError::NoMountPoint(root.root_id.to_string()))?;
-    let path = root_path(&mount, &root.rel_path)?;
-    let handle = tokio::task::spawn_blocking(move || RootHandle::open(&path)).await??;
+    let volume_id = root.volume_id.clone();
+    let rel_path = root.rel_path.clone();
+    let root_id = root.root_id.to_string();
+    let handle = tokio::task::spawn_blocking(move || {
+        let info = volume_by_id(&volume_id)
+            .map_err(|_| IndexError::VolumeUnavailable(volume_id.clone()))?;
+        // Drive letters are preferred over folders, as in the core.
+        let mount = info
+            .mount_points
+            .iter()
+            .min_by_key(|mount| mount.len())
+            .ok_or(IndexError::NoMountPoint(root_id))?;
+        Ok::<_, IndexError>(RootHandle::open(&root_path(mount, &rel_path)?)?)
+    })
+    .await??;
     Ok(RootContext {
         handle,
         supports_file_ids: volume.supports_file_ids,

@@ -12,6 +12,7 @@ use std::time::Instant;
 use common::Fixture;
 use nexus_db::repo::entries::{EntryKind, IndexState};
 use nexus_db::repo::scans::{self, ScanStatus};
+use nexus_db::repo::volumes;
 use nexus_index::{Indexer, ScanProgress};
 
 fn no_cancel() -> Arc<AtomicBool> {
@@ -203,5 +204,38 @@ async fn cancelling_keeps_the_index_consistent_and_can_be_repeated() {
     assert_eq!(full.files, 100);
     assert_eq!(common::indexed_map(&fixture).await.len(), 110);
 
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn the_current_drive_letter_is_used_instead_of_the_stored_one() {
+    let fixture = common::create(true).await;
+    fs::write(fixture.dir.join("here.txt"), "x").unwrap();
+    // The stored letter is outdated, as after re-plugging a removable drive.
+    fixture
+        .db
+        .write(async |conn| {
+            let mut volume = volumes::get(conn, &fixture.root.volume_id).await?.unwrap();
+            volume.last_mount_point = Some(r"Q:\".to_owned());
+            volumes::update(conn, &volume).await
+        })
+        .await
+        .unwrap();
+
+    let summary = scan(&fixture, 1).await;
+    assert_eq!(summary.files, 1);
+    assert!(common::entry(&fixture, "HERE.TXT").await.is_some());
+
+    // A volume that is not attached is reported instead of scanning whatever has its old letter.
+    let mut missing = fixture.root.clone();
+    missing.volume_id = r"\\?\Volume{00000000-0000-0000-0000-000000000000}\".to_owned();
+    let error = Indexer::new(fixture.db.clone())
+        .scan_root(&missing, 2, |_| {}, no_cancel())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, nexus_index::IndexError::VolumeUnavailable(_)),
+        "{error:?}"
+    );
     fixture.close().await;
 }
