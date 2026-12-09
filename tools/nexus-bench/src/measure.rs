@@ -40,7 +40,6 @@ pub struct LoadResult {
 #[derive(Debug, Clone)]
 pub struct BenchResult {
     pub dataset: String,
-    pub path: PathBuf,
     pub files: usize,
     pub folders: usize,
     pub bytes: u64,
@@ -159,7 +158,6 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
             || absolute.display().to_string(),
             |name| name.to_string_lossy().into_owned(),
         ),
-        path: absolute,
         files,
         folders,
         bytes,

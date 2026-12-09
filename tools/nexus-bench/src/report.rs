@@ -134,7 +134,7 @@ pub fn render(result: &BenchResult, environment: &Environment) -> String {
 
 - Datum: {date}
 - Commit: `{commit}`
-- Datensatz: `{path}` ({files} Dateien, {folders} Ordner, {bytes} Bytes)
+- Datensatz: `{dataset}` ({files} Dateien, {folders} Ordner, {bytes} Bytes)
 - Build: `{build}` (`cargo run --release -p nexus-bench`)
 - Läufe je Zielwert: {runs}
 - Werkzeug: `nexus-bench run <datensatz>` (Core im selben Prozess)
@@ -213,13 +213,13 @@ Der Wurzelordner enthält {root_files} Einträge.
 ## Hinweise
 
 - Die Datensätze liegen nicht im Repository; `nexus-bench generate` erzeugt sie reproduzierbar.
+- Der lokale Datensatzpfad steht nicht im Bericht, damit keine Benutzerpfade veröffentlicht werden.
 - Der Abgleich nach 1 % Änderungen wurde nach einem Neustart des Core gemessen.
 - Der Watcher-Test legt die Dateien so schnell wie möglich an; die tatsächliche Dauer steht oben.
 "#,
         dataset = result.dataset,
         date = environment.date,
         commit = environment.commit,
-        path = result.path.display(),
         files = result.files,
         folders = result.folders,
         bytes = result.bytes,
