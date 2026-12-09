@@ -10,10 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Migration `0002_index` adds the file index: `file_entries` (tree of files and folders below a
   storage root), `scan_runs` (scan history), `content_index` and the FTS5 tables `file_name_fts`
   (trigger-synchronized names) and `file_content_fts` (contentless, cleared on delete), all with the
-  indexes, CHECK, UNIQUE and foreign-key rules from DATABASE.md 6.3–6.7. Removing a root deletes
+  indexes, CHECK, UNIQUE and foreign-key rules from DATABASE.md 6.3-6.7. Removing a root deletes
   its index entries through `ON DELETE CASCADE`. Typed repository functions cover batch upserts,
   sorted and paged child listings, lookup by path or file ID, subtree moves with `%`/`_` escaping,
   deletion of entries from an older scan generation, scan runs and content-index bookkeeping.
+- `nexus-index` indexes a storage root: `Indexer::scan_root` walks the tree breadth-first, writes
+  children in batches of at most 1000 entries per transaction, records every run in `scan_runs`,
+  reports progress, can be cancelled with a consistent index, stores file IDs only on volumes that
+  support them, indexes links without entering them, and marks unreadable folders as `stale` while
+  keeping their entries.
+- `nexus-index` reconciles changes: `Indexer::reconcile_root` and `Indexer::reconcile_dir` match
+  children by path first and by file ID second, so renames and moved folders keep their `uid`,
+  atomic saves update the file ID at the same path, disappeared entries are only deleted after
+  their parent folder was read completely, and a reconciliation without changes writes no rows.
 
 ### Fixed
 - The startup error window now shows the normal title bar, so it can be dragged, minimized,

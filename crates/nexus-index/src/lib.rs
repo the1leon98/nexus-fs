@@ -4,18 +4,22 @@
 //! stale and moved entries, extracts text for content search, and runs name and content
 //! queries against the index.
 //!
-//! [`Indexer::scan_root`] indexes every folder and file of a storage root. The index is never the
-//! source of truth (DATABASE.md 11): files are always read from disk, and entries are only removed
-//! after their parent folder was read completely.
+//! [`Indexer::scan_root`] indexes every folder and file of a storage root. [`Indexer::reconcile_root`]
+//! compares a whole root with the index after changes that happened while NEXUS was not running,
+//! and [`Indexer::reconcile_dir`] does the same for a single folder. The index is never the source
+//! of truth (DATABASE.md 11): files are always read from disk, and entries are only removed after
+//! their parent folder was read completely.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod error;
+mod reconcile;
 mod scan;
 
 use nexus_db::Db;
 
 pub use error::{IndexError, Result};
+pub use reconcile::ReconcileSummary;
 pub use scan::{ScanProgress, ScanSummary};
 
 /// Indexes storage roots into the database.

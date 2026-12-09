@@ -112,7 +112,6 @@ impl EntryMeta {
     /// The identifier, the generation and the write time are ignored. `content_hash` and
     /// `hash_mtime` are ignored too: `upsert_batch` keeps them when `modified_at` is unchanged and
     /// clears them when it changed, so `modified_at` alone decides.
-    #[allow(dead_code)] // used by the reconciliation (S3-03)
     pub(crate) fn matches(&self, existing: &NewEntry, parent_id: Option<i64>) -> bool {
         existing.parent_id == parent_id
             && existing.name == self.name
@@ -576,7 +575,6 @@ impl Indexer {
 
 /// Reads all folders below `root` into memory. Used by the reconciliation, which needs the whole
 /// tree before it decides what moved and what disappeared.
-#[allow(dead_code)] // used by the reconciliation (S3-03)
 pub(crate) async fn collect_tree(
     context: RootContext,
     cancel: Arc<AtomicBool>,
@@ -632,7 +630,6 @@ impl ScanSummary {
 }
 
 /// Reads the folder entry of `rel_path` or fails.
-#[allow(dead_code)] // used by the reconciliation (S3-03)
 pub(crate) async fn find_folder_id(db: &Db, root_id: RootId, rel_path_key: &str) -> Result<i64> {
     let mut conn = db.read().await?;
     let found = entries::get_by_rel_path(&mut conn, root_id, rel_path_key).await?;
