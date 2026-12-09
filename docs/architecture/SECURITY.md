@@ -228,7 +228,7 @@ Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-
 ## 13. Sicherheits-Checkliste für Code-Reviews
 
 - [ ] Neuer Dateizugriff läuft über `ScopedPath`/Handle-Verfahren (4.2)?
-- [ ] Keine direkten `std::fs`-Aufrufe außerhalb `nexus-filesystem` (einzige Ausnahme: D-134)?
+- [ ] Keine direkten `std::fs`-Aufrufe außerhalb `nexus-filesystem` (Ausnahmen: D-134, Werkzeuge in `tools/` nach D-136)?
 - [ ] Ändernde Methode erzeugt Operation + Items (Write-Ahead) + Audit?
 - [ ] Rechteprüfung **vor** jeder Wirkung, auch bei `dry_run`?
 - [ ] Keine Secrets/Inhalte in Logs, Fehlern, Audit?

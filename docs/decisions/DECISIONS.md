@@ -51,6 +51,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-131 | Ordnerauswahl über Tauri-Dialog im Host | accepted |
 | D-132 | Eigenes Handle-Verfahren statt cap-std | accepted |
 | D-134 | nexus-db legt seine eigenen Ordner an | accepted |
+| D-136 | Entwicklungswerkzeuge in `tools/` dürfen `std::fs` nutzen | accepted |
 
 ---
 
@@ -315,6 +316,17 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Ordner vom Aufrufer anlegen lassen (verteilt dieselbe Aufgabe auf mehrere Stellen); Abhängigkeit auf `nexus-filesystem` (widerspricht 3.1).
 - **Konsequenzen:** Jeder weitere `std::fs`-Aufruf in `nexus-db` braucht einen eigenen Beschluss.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-08.
+
+### D-136 Entwicklungswerkzeuge in `tools/` dürfen `std::fs` nutzen — accepted
+- **Kontext:** Direkter Dateizugriff ist `nexus-filesystem` vorbehalten. `nexus-bench` (S3-09) erzeugt Testdatensätze, ändert sie für
+  Messungen und legt einen eigenen temporären Datenordner an. Es ist kein Teil des Produkts und wird nicht ausgeliefert.
+- **Entscheidung:** Programme unter `tools/` dürfen `std::fs` direkt verwenden, solange sie nur in Ordnern schreiben, die beim Aufruf
+  ausdrücklich angegeben werden oder die sie selbst angelegt haben. `nexus-bench generate` schreibt nur in einen leeren Zielordner.
+- **Begründung:** Die Regel schützt Benutzerdateien vor Fehlern im Produkt. Werkzeuge arbeiten nur mit eigenen Testdaten;
+  der Umweg über `nexus-filesystem` brächte keinen Schutz, aber eine neue Abhängigkeitskante.
+- **Alternativen:** Dateizugriffe über `nexus-filesystem` (neue Kante `tools → nexus-filesystem`, keine zusätzliche Sicherheit).
+- **Konsequenzen:** Crates unter `crates/` und Programme unter `bins/` und `apps/` bleiben an die Regel gebunden.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-09.
 
 ---
 
