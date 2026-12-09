@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0-dev.3] - 2026-12-09
+
 ### Added
 - Migration `0002_index` adds the file index: `file_entries` (tree of files and folders below a
   storage root), `scan_runs` (scan history), `content_index` and the FTS5 tables `file_name_fts`

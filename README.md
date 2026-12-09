@@ -4,7 +4,7 @@
 
 **A file manager for Windows 11 that is built for humans and for AI agents – on the same core.**
 
-![Status](https://img.shields.io/badge/status-sprint%203%20in%20review%20·%20v0.1.0--dev.3-d93235?style=flat-square)
+![Status](https://img.shields.io/badge/status-sprint%203%20done%20·%20v0.1.0--dev.3-d93235?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-1c1d21?style=flat-square)
 ![Core](https://img.shields.io/badge/core-Rust-1c1d21?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20React-1c1d21?style=flat-square)
@@ -139,7 +139,7 @@ Full documentation:
 
 - [x] **Sprint 1 – Foundation:** workspace, protocol skeleton, desktop shell, design system
 - [x] **Sprint 2 – Storage & file engine (read):** storage roots, safe path handling, folder browsing
-- [x] **Sprint 3 – Index:** initial scan, change detection, reconciliation, live desktop updates (in review)
+- [x] **Sprint 3 – Index:** initial scan, change detection, reconciliation, live desktop updates
 - [ ] **Sprint 4 – Search & navigation:** name and content search, grid/list, tags, previews
 - [ ] **Sprint 5 – Operations & safety:** create/edit/move/delete with log, snapshots, undo, crash recovery
 - [ ] **Sprint 6 – Service & MCP:** background service, CLI, MCP tools, permissions, approvals
