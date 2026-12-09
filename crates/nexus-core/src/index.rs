@@ -178,6 +178,11 @@ impl IndexService {
 
     /// Compares the stored roots with the volumes that are present right now.
     async fn sweep(&self) {
+        // The running roots are taken BEFORE the database is read. `roots.add` stores a root before
+        // it starts it, so every running root is in the list read afterwards unless it was really
+        // removed. The other order let a root that was added in between look removed: it was
+        // stopped and paused until the next start of the app.
+        let known: Vec<RootId> = lock(&self.inner.roots).keys().copied().collect();
         let stored = match self.stored_roots().await {
             Ok(roots) => roots,
             Err(error) => {
@@ -185,7 +190,6 @@ impl IndexService {
                 return;
             }
         };
-        let known: Vec<RootId> = lock(&self.inner.roots).keys().copied().collect();
         for root_id in known {
             if !stored.iter().any(|root| root.root_id == root_id) {
                 self.remove_root(root_id).await;
