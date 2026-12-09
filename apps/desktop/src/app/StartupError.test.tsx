@@ -19,5 +19,8 @@ describe("AppShell startup error", () => {
     expect(
       screen.getByText("NEXUS FS could not open its data folder. Set NEXUS_DATA_DIR."),
     ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Minimize" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Maximize or restore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
   });
 });

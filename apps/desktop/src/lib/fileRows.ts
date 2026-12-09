@@ -142,3 +142,9 @@ export function topExtensions(names: readonly string[], limit = 2): string[] {
     .slice(0, limit)
     .map(([extension]) => extension.toUpperCase());
 }
+
+/** The two card labels for one folder listing; empty strings when it has no files. */
+export function folderCardLabels(names: readonly string[]): readonly [string, string] {
+  const extensions = topExtensions(names);
+  return [extensions[0] ?? "", extensions[1] ?? ""];
+}

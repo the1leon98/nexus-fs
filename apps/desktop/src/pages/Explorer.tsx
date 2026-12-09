@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode, UIEvent } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
-import type { FileEntryDto } from "../generated/protocol";
 import { useFileMetadata } from "../data/useFolder";
 import { useWorkspace } from "../app/workspace";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
-import { toExplorerFile, topExtensions, type ExplorerFile } from "../lib/fileRows";
+import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
+import { useFolderLabels } from "../data/useFolderLabels";
 import { FileTable, type FileTableSortKey } from "../components/FileTable";
 import { FileGrid } from "../components/FileGrid";
 import { DetailsPanel } from "../components/DetailsPanel";
@@ -37,12 +37,7 @@ interface ExplorerPageProps {
   readonly onCloseDetails: () => void;
 }
 
-function folderLabelExtensions(items: readonly FileEntryDto[]): readonly [string, string] {
-  const extensions = topExtensions(
-    items.filter((entry) => entry.kind !== "folder").map((entry) => entry.name),
-  );
-  return [extensions[0] ?? "", extensions[1] ?? ""];
-}
+const NO_LABELS: readonly [string, string] = ["", ""];
 
 /** Explorer with real folders and files from the core (UI_SPEC.md 4.2). */
 export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps) {
@@ -79,7 +74,8 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     () => listing.items.filter((entry) => entry.kind === "folder"),
     [listing.items],
   );
-  const labels = useMemo(() => folderLabelExtensions(listing.items), [listing.items]);
+  const folderPaths = useMemo(() => folders.map((folder) => folder.rel_path), [folders]);
+  const folderLabels = useFolderLabels(currentRoot?.root_id ?? null, folderPaths);
   const folderCards = useMemo<FolderCardData[]>(
     () =>
       folders.map((folder) => ({
@@ -87,9 +83,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
         name: folder.name,
         meta: "Folder",
         color: folderColors[folder.rel_path] ?? "grey",
-        labels,
+        labels: folderLabels[folder.rel_path] ?? NO_LABELS,
       })),
-    [folderColors, folders, labels],
+    [folderColors, folderLabels, folders],
   );
 
   const detailFile = files.find((file) => file.id === detailFileId) ?? null;

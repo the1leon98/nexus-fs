@@ -60,7 +60,7 @@ function StartupError({ message }: { readonly message: string }) {
   return (
     <div
       role="alert"
-      className="flex h-full items-center justify-center bg-bg-window px-6 text-text-primary"
+      className="flex min-h-0 flex-1 items-center justify-center bg-bg-window px-6 text-text-primary"
     >
       <div className="w-full max-w-xl rounded-xl border border-border-default bg-surface-panel p-6">
         <h1 className="m-0 text-xl font-semibold">NEXUS FS could not start</h1>
@@ -232,7 +232,12 @@ export function AppShell() {
     return <div className="h-full bg-bg-window" />;
   }
   if (startup.error !== null) {
-    return <StartupError message={startup.error} />;
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-bg-window text-body text-text-primary">
+        <TitleBar />
+        <StartupError message={startup.error} />
+      </div>
+    );
   }
 
   return (

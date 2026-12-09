@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FileEntryDto } from "../generated/protocol";
-import { formatModified, toExplorerFile, topExtensions } from "./fileRows";
+import { formatModified, folderCardLabels, toExplorerFile, topExtensions } from "./fileRows";
 
 const entry: FileEntryDto = {
   name: "Report.PDF",
@@ -42,5 +42,10 @@ describe("fileRows", () => {
       "DOCX",
       "PDF",
     ]);
+  });
+
+  it("returns empty card labels when a folder has no files", () => {
+    expect(folderCardLabels(["folder-only"])).toEqual(["", ""]);
+    expect(folderCardLabels(["a.png", "b.png", "c.txt"])).toEqual(["PNG", "TXT"]);
   });
 });

@@ -43,12 +43,16 @@ export function FolderCard({ folder, onOpen, onContextMenu }: FolderCardProps) {
           className="absolute inset-x-[12px] bottom-[4px] top-[18px] rounded-t-lg"
           style={{ backgroundImage: "var(--folder-back)" }}
         />
-        <span className="absolute left-[45px] top-[8px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
-          {folder.labels[0]}
-        </span>
-        <span className="absolute left-[75px] top-[14px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
-          {folder.labels[1]}
-        </span>
+        {folder.labels[0].length > 0 ? (
+          <span className="absolute left-[45px] top-[8px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
+            {folder.labels[0]}
+          </span>
+        ) : null}
+        {folder.labels[1].length > 0 ? (
+          <span className="absolute left-[75px] top-[14px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
+            {folder.labels[1]}
+          </span>
+        ) : null}
         <span
           className="absolute inset-x-[6px] bottom-0 h-[58px] rounded-lg border-t border-text-primary/20"
           style={{ backgroundImage: "var(--folder-front)" }}

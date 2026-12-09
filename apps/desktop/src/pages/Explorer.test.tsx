@@ -40,8 +40,17 @@ describe("ExplorerPage", () => {
     expect(screen.getByRole("button", { name: /^Logos\s*Folder$/ })).toBeTruthy();
   });
 
-  it("starts without a selection and shows real metadata after a click", async () => {
+  it("labels each folder card with the file types from that subfolder", async () => {
     await renderExplorer();
+    const logos = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
+    const photography = screen.getByRole("button", { name: /^Photography\s*Folder$/ });
+
+    expect(await within(logos).findByText("SVG")).toBeTruthy();
+    expect(await within(photography).findByText("JPG")).toBeTruthy();
+    expect(within(photography).queryByText("SVG")).toBeNull();
+  });
+
+  it("starts without a selection and shows real metadata after a click", async () => {    await renderExplorer();
     const details = screen.getByRole("complementary", { name: "Details" });
     expect(details.textContent).toContain("Select a file to see its details.");
 

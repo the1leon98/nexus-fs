@@ -74,6 +74,9 @@ test("capture the explorer", async ({ page }) => {
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toContainText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx");
 
+  // Wait for the per-folder type labels so the capture is not taken before they arrive.
+  await expect(page.getByRole("main").getByText("SVG", { exact: true })).toBeVisible();
+
   await capture(page, "s02-explorer.png");
 });
 

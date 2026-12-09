@@ -43,8 +43,18 @@ test.describe("application shell", () => {
     }
   });
 
-  test("adds a storage area through the host folder dialog", async ({ page }) => {
-    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  test("labels folder cards with the file types of each subfolder", async ({ page }) => {
+    await page.goto("/");
+    const main = page.getByRole("main");
+
+    const logos = main.getByRole("button", { name: /^Logos\s*Folder$/ });
+    const photography = main.getByRole("button", { name: /^Photography\s*Folder$/ });
+    await expect(logos.getByText("SVG", { exact: true })).toBeVisible();
+    await expect(photography.getByText("JPG", { exact: true })).toBeVisible();
+    await expect(photography.getByText("SVG", { exact: true })).toHaveCount(0);
+  });
+
+  test("adds a storage area through the host folder dialog", async ({ page }) => {    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await sidebar.getByRole("button", { name: "Add storage area" }).click();
 
     await expect(sidebar).toContainText("New Storage");

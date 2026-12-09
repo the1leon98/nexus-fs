@@ -135,6 +135,132 @@
         "hidden": false,
         "read_only": false
       }
+    ],
+    "Photography": [
+      {
+        "name": "photo-01.jpg",
+        "rel_path": "Photography\\photo-01.jpg",
+        "kind": "file",
+        "size": 4194304,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "photo-02.jpg",
+        "rel_path": "Photography\\photo-02.jpg",
+        "kind": "file",
+        "size": 4718592,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "photo-03.JPG",
+        "rel_path": "Photography\\photo-03.JPG",
+        "kind": "file",
+        "size": 3984589,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "hero.png",
+        "rel_path": "Photography\\hero.png",
+        "kind": "file",
+        "size": 2097152,
+        "created_at": 1796000000000,
+        "modified_at": 1796400000000,
+        "hidden": false,
+        "read_only": false
+      }
+    ],
+    "Print": [
+      {
+        "name": "poster.pdf",
+        "rel_path": "Print\\poster.pdf",
+        "kind": "file",
+        "size": 12582912,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "flyer.pdf",
+        "rel_path": "Print\\flyer.pdf",
+        "kind": "file",
+        "size": 1048576,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "business-card.pdf",
+        "rel_path": "Print\\business-card.pdf",
+        "kind": "file",
+        "size": 524288,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "artwork.ai",
+        "rel_path": "Print\\artwork.ai",
+        "kind": "file",
+        "size": 15728640,
+        "created_at": 1796000000000,
+        "modified_at": 1796300000000,
+        "hidden": false,
+        "read_only": false
+      }
+    ],
+    "Web": [
+      {
+        "name": "index.html",
+        "rel_path": "Web\\index.html",
+        "kind": "file",
+        "size": 8192,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "about.html",
+        "rel_path": "Web\\about.html",
+        "kind": "file",
+        "size": 6144,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "app.js",
+        "rel_path": "Web\\app.js",
+        "kind": "file",
+        "size": 32768,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      },
+      {
+        "name": "styles.css",
+        "rel_path": "Web\\styles.css",
+        "kind": "file",
+        "size": 16384,
+        "created_at": 1796000000000,
+        "modified_at": 1796200000000,
+        "hidden": false,
+        "read_only": false
+      }
     ]
   }
 }
