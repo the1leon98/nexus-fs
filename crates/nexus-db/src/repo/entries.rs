@@ -351,16 +351,17 @@ pub async fn move_subtree(
     new_rel_path: &str,
     new_rel_path_key: &str,
 ) -> Result<u64> {
-    let mut pattern = escape_like(old_rel_path_key);
-    pattern.push_str("\\\\%");
+    // A plain prefix comparison instead of `LIKE`: SQLite's `LIKE` ignores ASCII case, which would
+    // also move `a\…` when `A` is moved in a case-sensitive folder.
+    let prefix = format!("{old_rel_path_key}\\");
     let result = sqlx::query(
         "UPDATE file_entries \
          SET rel_path = ?4 || substr(rel_path, length(?3) + 1), \
              rel_path_key = ?6 || substr(rel_path_key, length(?5) + 1) \
-         WHERE root_id = ?1 AND (rel_path_key = ?5 OR rel_path_key LIKE ?2 ESCAPE '\\')",
+         WHERE root_id = ?1 AND (rel_path_key = ?5 OR substr(rel_path_key, 1, length(?2)) = ?2)",
     )
     .bind(root_id.to_string())
-    .bind(&pattern)
+    .bind(&prefix)
     .bind(old_rel_path)
     .bind(new_rel_path)
     .bind(old_rel_path_key)
@@ -403,16 +404,4 @@ pub async fn delete(conn: &mut SqliteConnection, entry_id: i64) -> Result<bool> 
         .execute(&mut *conn)
         .await?;
     Ok(result.rows_affected() > 0)
-}
-
-/// Escapes `\`, `%` and `_` for a `LIKE` pattern with `ESCAPE '\'`.
-fn escape_like(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for character in value.chars() {
-        if matches!(character, '\\' | '%' | '_') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
-    }
-    escaped
 }

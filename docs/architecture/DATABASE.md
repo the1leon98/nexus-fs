@@ -188,7 +188,9 @@ Pfadende, 8 oder 16 Byte für `fs_file_id`, 32 Byte für `content_hash` und `con
 eines vorhandenen Pfads.
 
 Verschieben eines Ordners: `rel_path`/`rel_path_key` aller Nachfahren werden in **einer** Transaktion
-per `UPDATE … WHERE root_id=? AND rel_path_key LIKE ? ESCAPE '\'` angepasst.
+per `UPDATE … WHERE root_id=? AND substr(rel_path_key, 1, length(?)) = ?` (Präfix `<alter Schlüssel>\`) angepasst.
+Kein `LIKE`: Es ignoriert in SQLite die Groß-/Kleinschreibung bei ASCII und würde in Ordnern mit
+`dir_case_sensitive = 1` auch gleichnamige Ordner in anderer Schreibweise erfassen.
 Verschieben zwischen Roots = Root-Wechsel des Teilbaums (gleiche `uid`), wenn gleiches Volume.
 
 ### 6.4 `file_name_fts` (FTS5, Dateinamen) [D-114]
