@@ -109,6 +109,8 @@ mod tests {
             let right = HSTRING::from(pair[1].as_str());
             // SAFETY: The function only reads the two null-terminated strings; both HSTRING
             // values outlive the call.
+            // SAFETY: both pointers come from `HSTRING`s that are null-terminated and live until
+            // the end of this iteration; `StrCmpLogicalW` only reads them.
             let windows_order =
                 unsafe { StrCmpLogicalW(PCWSTR(left.as_ptr()), PCWSTR(right.as_ptr())) };
             assert!(

@@ -247,6 +247,7 @@ fn protected(rel_path: &str) -> bool {
         || name.starts_with("id_ed25519")
         || name.ends_with(".kdbx")
         || name.starts_with("credentials")
+        || normalized == ".git\\config"
         || normalized.ends_with("\\.git\\config")
 }
 
@@ -352,6 +353,9 @@ mod tests {
             "vault.kdbx",
             "credentials.json",
             r"project\.git\config",
+            // A root that is itself a repository has `.git` directly below it.
+            r".git\config",
+            r".GIT\CONFIG",
         ] {
             assert!(protected(path), "{path}");
         }
