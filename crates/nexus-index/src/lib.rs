@@ -12,6 +12,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod content;
 mod error;
 mod events;
 mod reconcile;
@@ -19,6 +20,7 @@ mod scan;
 
 use nexus_db::Db;
 
+pub use content::{ContentSummary, DEFAULT_MAX_BYTES, EXTRACTOR, MAX_MAX_BYTES};
 pub use error::{IndexError, Result};
 pub use events::EventSummary;
 pub use reconcile::ReconcileSummary;

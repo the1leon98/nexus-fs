@@ -262,6 +262,54 @@ pub async fn count_root(conn: &mut SqliteConnection, root_id: RootId) -> Result<
     )
 }
 
+/// Returns all indexed files of a root that are small enough to be read for content search.
+///
+/// Links and folders are not included. The order is deterministic.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn files_for_content(
+    conn: &mut SqliteConnection,
+    root_id: RootId,
+    max_size: i64,
+) -> Result<Vec<FileEntry>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM file_entries \
+         WHERE root_id = ?1 AND kind = 'file' AND index_state = 'ok' \
+           AND size IS NOT NULL AND size <= ?2 \
+         ORDER BY rel_path_key",
+    )
+    .bind(root_id.to_string())
+    .bind(max_size)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Stores the content hash of a file for the given modification time.
+///
+/// The condition on `modified_at` makes sure that the hash is not attached to a newer version of
+/// the file. Returns `false` if the entry changed in the meantime.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn set_content_hash(
+    conn: &mut SqliteConnection,
+    entry_id: i64,
+    hash: &[u8],
+    hash_mtime: i64,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE file_entries SET content_hash = ?2, hash_mtime = ?3 \
+         WHERE entry_id = ?1 AND modified_at = ?3",
+    )
+    .bind(entry_id)
+    .bind(hash)
+    .bind(hash_mtime)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Returns the entry at a path below a root.
 ///
 /// # Errors

@@ -38,7 +38,7 @@ impl<'r> FromRow<'r, SqliteRow> for ContentIndex {
 /// Inserts or replaces the content index row of a file.
 ///
 /// This only manages the bookkeeping table. Writing the text into `file_content_fts` happens in
-/// the content extractor (S3-06).
+/// the content extractor (S3-06), see [`set_body`] and [`clear_body`].
 ///
 /// # Errors
 /// Fails if the entry does not exist or a constraint is violated.
@@ -85,4 +85,33 @@ pub async fn delete(conn: &mut SqliteConnection, entry_id: i64) -> Result<bool> 
         .execute(conn)
         .await?;
     Ok(result.rows_affected() > 0)
+}
+
+/// Replaces the searchable text of a file in `file_content_fts`.
+///
+/// The table is contentless, so an existing row has to be deleted before the new text is
+/// inserted. Call this in the same transaction as [`upsert`].
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn set_body(conn: &mut SqliteConnection, entry_id: i64, body: &str) -> Result<()> {
+    clear_body(conn, entry_id).await?;
+    sqlx::query("INSERT INTO file_content_fts (rowid, body) VALUES (?1, ?2)")
+        .bind(entry_id)
+        .bind(body)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Removes the searchable text of a file from `file_content_fts`.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn clear_body(conn: &mut SqliteConnection, entry_id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM file_content_fts WHERE rowid = ?1")
+        .bind(entry_id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
