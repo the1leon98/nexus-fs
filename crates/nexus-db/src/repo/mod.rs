@@ -4,7 +4,10 @@
 //! `update` and `delete` return `false` if no row matched.
 
 pub mod audit;
+pub mod content;
+pub mod entries;
 pub mod roots;
+pub mod scans;
 pub mod settings;
 pub mod volumes;
 

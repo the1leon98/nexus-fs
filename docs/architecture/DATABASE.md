@@ -1,7 +1,7 @@
 ---
 title: NEXUS FS – Datenbankarchitektur
 version: 0.1-draft
-schema_version: 1 (Migration 0001_init)
+schema_version: 2 (Migration 0001_init + 0002_index)
 ---
 
 # Datenbank
@@ -180,6 +180,12 @@ Indizes:
 
 Validierung (Core/Index): `kind='file'` ⇒ `size IS NOT NULL`. `rel_path` endet nie auf `\`.
 `content_hash` gilt nur, wenn `hash_mtime = modified_at`.
+
+Migration 0002 setzt `size >= 0`, `kind='file'` ⇒ `size IS NOT NULL`, das fehlende `\` am
+Pfadende, 8 oder 16 Byte für `fs_file_id`, 32 Byte für `content_hash` und `content_hash` nur mit
+`hash_mtime = modified_at` als CHECK-Regeln um. Die typisierten Zugriffe liegen in
+`crates/nexus-db/src/repo/{entries,scans,content}.rs`; `upsert_batch` behält `entry_id` und `uid`
+eines vorhandenen Pfads.
 
 Verschieben eines Ordners: `rel_path`/`rel_path_key` aller Nachfahren werden in **einer** Transaktion
 per `UPDATE … WHERE root_id=? AND rel_path_key LIKE ? ESCAPE '\'` angepasst.

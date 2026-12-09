@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Migration `0002_index` adds the file index: `file_entries` (tree of files and folders below a
+  storage root), `scan_runs` (scan history), `content_index` and the FTS5 tables `file_name_fts`
+  (trigger-synchronized names) and `file_content_fts` (contentless, cleared on delete), all with the
+  indexes, CHECK, UNIQUE and foreign-key rules from DATABASE.md 6.3–6.7. Removing a root deletes
+  its index entries through `ON DELETE CASCADE`. Typed repository functions cover batch upserts,
+  sorted and paged child listings, lookup by path or file ID, subtree moves with `%`/`_` escaping,
+  deletion of entries from an older scan generation, scan runs and content-index bookkeeping.
+
 ### Fixed
 - The startup error window now shows the normal title bar, so it can be dragged, minimized,
   maximized and closed with the window buttons.

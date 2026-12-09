@@ -207,17 +207,22 @@ mod tests {
     use super::*;
     use crate::repo::settings::{self, Setting};
 
-    /// The real migrations plus a test-only version 2.
-    fn with_second_migration(sql: &str) -> Migrator {
+    /// The real migrations plus one test-only migration that follows them.
+    fn with_extra_migration(sql: &str) -> Migrator {
+        let version = MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0) + 1;
         let mut migrations: Vec<Migration> = MIGRATOR.iter().cloned().collect();
         migrations.push(Migration::new(
-            2,
+            version,
             Cow::Borrowed("test"),
             MigrationType::Simple,
             AssertSqlSafe(sql.to_owned()).into_sql_str(),
             false,
         ));
         Migrator::with_migrations(migrations)
+    }
+
+    fn next_version() -> i64 {
+        MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0) + 1
     }
 
     async fn database_with_one_setting(dir: &Path) -> (Db, Setting) {
@@ -240,12 +245,14 @@ mod tests {
         let backups = dir.path().join("backups");
         let (db, setting) = database_with_one_setting(dir.path()).await;
 
-        let migrator = with_second_migration("CREATE TABLE extra (id INTEGER PRIMARY KEY) STRICT");
+        let migrator = with_extra_migration("CREATE TABLE extra (id INTEGER PRIMARY KEY) STRICT");
         db.migrate_with(&migrator, &backups).await.unwrap();
-        assert_eq!(db.schema_version().await.unwrap(), 2);
+        assert_eq!(db.schema_version().await.unwrap(), next_version());
 
-        let copy = Db::open(backups.join("pre-migration-2.db")).await.unwrap();
-        assert_eq!(copy.schema_version().await.unwrap(), 1);
+        let copy = Db::open(backups.join(format!("pre-migration-{}.db", next_version())))
+            .await
+            .unwrap();
+        assert_eq!(copy.schema_version().await.unwrap(), next_version() - 1);
         let mut conn = copy.read().await.unwrap();
         assert_eq!(settings::list(&mut conn).await.unwrap(), [setting]);
 
@@ -261,16 +268,16 @@ mod tests {
         let backups = dir.path().join("backups");
         let (db, setting) = database_with_one_setting(dir.path()).await;
 
-        let broken = with_second_migration("DELETE FROM settings; CREATE TABLE settings (x);");
+        let broken = with_extra_migration("DELETE FROM settings; CREATE TABLE settings (x);");
         let error = db.migrate_with(&broken, &backups).await.unwrap_err();
         assert!(matches!(error, DbError::Migration(_)), "{error:?}");
-        assert_eq!(db.schema_version().await.unwrap(), 1);
+        assert_eq!(db.schema_version().await.unwrap(), next_version() - 1);
         let mut conn = db.read().await.unwrap();
         assert_eq!(settings::list(&mut conn).await.unwrap(), [setting]);
 
-        let fixed = with_second_migration("CREATE TABLE extra (id INTEGER PRIMARY KEY) STRICT");
+        let fixed = with_extra_migration("CREATE TABLE extra (id INTEGER PRIMARY KEY) STRICT");
         db.migrate_with(&fixed, &backups).await.unwrap();
-        assert_eq!(db.schema_version().await.unwrap(), 2);
+        assert_eq!(db.schema_version().await.unwrap(), next_version());
         // The copy of the first attempt is kept next to the new one.
         assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 2);
 

@@ -3,9 +3,11 @@
 #![allow(dead_code)] // Each test binary uses a different subset.
 
 use nexus_db::Db;
+use nexus_db::repo::entries::{self, EntryKind, IndexState, NewEntry};
 use nexus_db::repo::roots::{RootKind, RootStatus, StorageRoot};
 use nexus_db::repo::volumes::{FsType, Volume};
-use nexus_protocol::RootId;
+use nexus_protocol::{FileId, RootId};
+use sqlx::SqliteConnection;
 use tempfile::TempDir;
 
 pub const VOLUME_ID: &str = r"\\?\Volume{00000000-0000-0000-0000-000000000001}\";
@@ -61,4 +63,53 @@ pub fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
     i64::try_from(elapsed.as_millis()).unwrap()
+}
+
+/// A valid index entry for tests. The name is the last segment of `rel_path`.
+pub fn entry(root_id: RootId, parent_id: Option<i64>, rel_path: &str, kind: EntryKind) -> NewEntry {
+    let name = rel_path.rsplit('\\').next().unwrap_or_default().to_owned();
+    let ext = if kind == EntryKind::File {
+        name.rsplit_once('.')
+            .map(|(_, extension)| extension.to_lowercase())
+    } else {
+        None
+    };
+    NewEntry {
+        uid: FileId::new(),
+        root_id,
+        parent_id,
+        name: name.clone(),
+        name_key: name.to_uppercase(),
+        rel_path: rel_path.to_owned(),
+        rel_path_key: rel_path.to_uppercase(),
+        kind,
+        ext,
+        size: (kind == EntryKind::File).then_some(0),
+        created_at: 1_000,
+        modified_at: 1_000,
+        attributes: 0,
+        link_count: 1,
+        fs_file_id: None,
+        reparse_tag: None,
+        reparse_target: None,
+        dir_case_sensitive: false,
+        content_hash: None,
+        hash_mtime: None,
+        index_state: IndexState::Ok,
+        index_error: None,
+        scan_generation: 1,
+        indexed_at: 2_000,
+    }
+}
+
+/// Inserts one entry and returns its internal identifier.
+pub async fn insert_entry(conn: &mut SqliteConnection, entry: &NewEntry) -> i64 {
+    entries::upsert_batch(conn, std::slice::from_ref(entry))
+        .await
+        .unwrap();
+    entries::get_by_rel_path(conn, entry.root_id, &entry.rel_path_key)
+        .await
+        .unwrap()
+        .expect("entry was inserted")
+        .entry_id
 }
