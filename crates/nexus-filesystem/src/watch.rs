@@ -5,7 +5,8 @@
 //! index therefore always re-reads the affected folder (DATABASE.md 11).
 //!
 //! Events are collected for [`DEBOUNCE`] after the last notification, so a burst of writes becomes
-//! one batch.
+//! one batch. A batch is passed on after [`MAX_BATCH_WAIT`] at the latest, even if events keep
+//! arriving.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,9 @@ use crate::scope::RootHandle;
 
 /// How long events are collected before they are passed on (ARCHITECTURE.md 5).
 pub const DEBOUNCE: Duration = Duration::from_millis(200);
+/// Longest time a batch is held back while events keep arriving without a quiet gap, for example
+/// during a long copy. Without it the index would not change until the copy ended.
+pub const MAX_BATCH_WAIT: Duration = Duration::from_secs(1);
 /// How often the relay thread checks whether it should stop.
 const STOP_POLL: Duration = Duration::from_millis(50);
 
@@ -132,6 +136,7 @@ fn relay(
 ) {
     let mut pending: Vec<FsEvent> = Vec::new();
     let mut deadline: Option<Instant> = None;
+    let mut batch_start: Option<Instant> = None;
     loop {
         if stop.load(Ordering::Relaxed) {
             break;
@@ -139,30 +144,38 @@ fn relay(
         let timeout = deadline.map_or(STOP_POLL, |deadline| {
             deadline
                 .saturating_duration_since(Instant::now())
-                .max(Duration::from_millis(1))
+                .clamp(Duration::from_millis(1), STOP_POLL)
         });
         match raw.recv_timeout(timeout) {
             Ok(Ok(event)) => {
                 push_event(&root, &event, &mut pending);
-                deadline = Some(Instant::now() + DEBOUNCE);
+                deadline = Some(next_deadline(&mut batch_start));
             }
             Ok(Err(_error)) => {
                 // The platform reported a problem; the caller has to compare the whole root.
                 pending.push(FsEvent::Overflow { dir: String::new() });
-                deadline = Some(Instant::now() + DEBOUNCE);
+                deadline = Some(next_deadline(&mut batch_start));
             }
-            Err(RecvTimeoutError::Timeout) => {
-                if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                    if !flush(&mut pending, &out) {
-                        return;
-                    }
-                    deadline = None;
-                }
-            }
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+        // Checked after every event too: a steady stream must not hold the batch back forever.
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            if !flush(&mut pending, &out) {
+                return;
+            }
+            deadline = None;
+            batch_start = None;
         }
     }
     let _ = flush(&mut pending, &out);
+}
+
+/// `DEBOUNCE` after the latest event, but no later than `MAX_BATCH_WAIT` after the first one.
+fn next_deadline(batch_start: &mut Option<Instant>) -> Instant {
+    let now = Instant::now();
+    let start = *batch_start.get_or_insert(now);
+    (now + DEBOUNCE).min(start + MAX_BATCH_WAIT)
 }
 
 /// Sends the collected events. Returns `false` when the receiver is gone.
@@ -265,6 +278,40 @@ mod tests {
         assert_eq!(
             relative_path(root, Path::new(r"\\?\C:\root\a.txt")).as_deref(),
             Some("a.txt")
+        );
+    }
+
+    #[test]
+    fn a_continuous_stream_is_still_passed_on() {
+        let (raw_tx, raw_rx) = channel();
+        let (out_tx, out_rx) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let relay = std::thread::spawn(move || {
+            relay(PathBuf::from(r"C:\root"), raw_rx, out_tx, thread_stop);
+        });
+        // A new event every 50 ms never leaves a quiet gap of `DEBOUNCE`.
+        let started = Instant::now();
+        let mut first = None;
+        while started.elapsed() < Duration::from_secs(3) {
+            let event = Event {
+                kind: EventKind::Create(notify::event::CreateKind::File),
+                paths: vec![PathBuf::from(r"C:\root\a.txt")],
+                attrs: notify::event::EventAttributes::new(),
+            };
+            raw_tx.send(Ok(event)).unwrap();
+            if first.is_none() && out_rx.try_recv().is_ok() {
+                first = Some(started.elapsed());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        stop.store(true, Ordering::Relaxed);
+        drop(raw_tx);
+        relay.join().unwrap();
+        let first = first.expect("events are passed on while the stream continues");
+        assert!(
+            first < MAX_BATCH_WAIT + Duration::from_millis(500),
+            "{first:?}"
         );
     }
 

@@ -366,7 +366,8 @@ impl Indexer {
         }))
     }
 
-    /// Moves renamed entries and writes the changed and new rows of one folder in one transaction.
+    /// Moves renamed entries in one transaction, then writes the changed and new rows of one folder
+    /// in batches.
     ///
     /// All moved rows are first relocated to a unique temporary path. Two entries of the same
     /// folder can exchange their names in a single comparison; moving one directly onto the path of
@@ -377,9 +378,19 @@ impl Indexer {
         moves: &[(NewEntry, NewEntry)],
         upserts: &[NewEntry],
     ) -> Result<()> {
-        if moves.is_empty() && upserts.is_empty() {
-            return Ok(());
+        if !moves.is_empty() {
+            self.move_entries(root_id, moves).await?;
         }
+        for chunk in upserts.chunks(entries::MAX_BATCH_SIZE) {
+            self.db
+                .write(async |conn| entries::upsert_batch(conn, chunk).await)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Moves the stored rows of renamed entries to their new paths in one transaction.
+    async fn move_entries(&self, root_id: RootId, moves: &[(NewEntry, NewEntry)]) -> Result<()> {
         self.db
             .write(async |conn| {
                 let mut staged = Vec::with_capacity(moves.len());
@@ -408,10 +419,8 @@ impl Indexer {
                     )
                     .await?;
                 }
-                let mut batch = Vec::with_capacity(moves.len() + upserts.len());
-                batch.extend(moves.iter().map(|(_, new)| new.clone()));
-                batch.extend_from_slice(upserts);
-                entries::upsert_batches(conn, &batch).await
+                let moved: Vec<NewEntry> = moves.iter().map(|(_, new)| new.clone()).collect();
+                entries::upsert_batches(conn, &moved).await
             })
             .await?;
         Ok(())
