@@ -83,4 +83,23 @@ test.describe("application shell", () => {
     await expect(details).toContainText("Brand Guidelines v4.docx");
     await expect(details).toContainText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx");
   });
+
+  test("shows index progress and updates the folder and sidebar from live events", async ({
+    page,
+  }) => {
+    // The timed event script only runs when the page asks for it (S3-08 mock transport).
+    await page.goto("/?mock-events=1");
+
+    const statusBar = page.getByRole("contentinfo");
+    await expect(statusBar).toContainText("Indexing…");
+    await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
+
+    // `index.changed` for the open root adds a file to the fixture and reloads the folder.
+    await expect(page.getByRole("main")).toContainText("Live update.txt", { timeout: 10_000 });
+
+    // `root.status_changed` updates the sidebar without a restart.
+    await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("Offline", {
+      timeout: 10_000,
+    });
+  });
 });

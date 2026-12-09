@@ -27,6 +27,10 @@ pub(crate) const VOLUME_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often progress events are sent at most.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+/// First wait before a root whose indexing failed is tried again.
+const RETRY_BASE: Duration = Duration::from_secs(10);
+/// Longest wait between two attempts for a root that keeps failing.
+const RETRY_MAX: Duration = Duration::from_secs(300);
 
 /// Decides whether a volume is currently present. Tests replace it to simulate an unplugged drive.
 type VolumeProbe = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -44,6 +48,8 @@ struct Inner {
     roots: Mutex<HashMap<RootId, RootRuntime>>,
     /// Roots that are being removed; they must not be started again by the monitor.
     paused: Mutex<HashSet<RootId>>,
+    /// Growing wait after a root failed to index, so a permanent error is not retried every sweep.
+    retries: Mutex<HashMap<RootId, Retry>>,
     progress: Mutex<HashMap<RootId, Progress>>,
     statuses: Mutex<HashMap<RootId, RootStatus>>,
     volumes: VolumeProbe,
@@ -65,6 +71,19 @@ struct Progress {
     folders: u64,
     files: u64,
     done: bool,
+}
+
+/// When a failed root may be tried again and how often it already failed.
+#[derive(Debug, Clone, Copy)]
+struct Retry {
+    failures: u32,
+    next_attempt: Instant,
+}
+
+/// The wait after `failures` consecutive failed attempts: base doubled per failure, capped.
+fn retry_delay(failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(6);
+    (RETRY_BASE * 2u32.pow(doublings)).min(RETRY_MAX)
 }
 
 /// Locks a mutex and ignores poisoning: a panicked task must not stop the index for everybody.
@@ -96,6 +115,7 @@ impl IndexService {
                 events,
                 roots: Mutex::new(HashMap::new()),
                 paused: Mutex::new(HashSet::new()),
+                retries: Mutex::new(HashMap::new()),
                 progress: Mutex::new(HashMap::new()),
                 statuses: Mutex::new(HashMap::new()),
                 volumes,
@@ -139,6 +159,21 @@ impl IndexService {
         self.stop_root(root_id).await;
         lock(&self.inner.progress).remove(&root_id);
         lock(&self.inner.statuses).remove(&root_id);
+        lock(&self.inner.retries).remove(&root_id);
+    }
+
+    /// Releases a root that was paused for removal when the removal did not happen.
+    ///
+    /// The monitor starts it again on its next sweep. This keeps a failed `roots.remove` from
+    /// excluding the root until the next start of the application (S3-08).
+    pub(crate) fn resume_root(&self, root_id: RootId) {
+        lock(&self.inner.paused).remove(&root_id);
+    }
+
+    /// Test hook: whether a root is currently held back from indexing.
+    #[cfg(test)]
+    pub(crate) fn is_paused(&self, root_id: RootId) -> bool {
+        lock(&self.inner.paused).contains(&root_id)
     }
 
     /// Stops all tasks in an orderly way.
@@ -200,7 +235,7 @@ impl IndexService {
             let present = (self.inner.volumes)(&root.volume_id);
             let running = lock(&self.inner.roots).contains_key(&root_id);
             if present {
-                if !running {
+                if !running && self.retry_ready(root_id) {
                     self.ensure_started(root).await;
                 }
             } else if running {
@@ -209,6 +244,40 @@ impl IndexService {
                 self.set_status(root_id, RootStatus::Offline);
             }
         }
+    }
+
+    /// Whether a failed root waited long enough for its next attempt.
+    fn retry_ready(&self, root_id: RootId) -> bool {
+        lock(&self.inner.retries)
+            .get(&root_id)
+            .is_none_or(|retry| Instant::now() >= retry.next_attempt)
+    }
+
+    /// Remembers a failed attempt and the growing wait before the next one.
+    fn record_failure(&self, root_id: RootId) {
+        let mut retries = lock(&self.inner.retries);
+        let failures = retries
+            .get(&root_id)
+            .map_or(1, |retry| retry.failures.saturating_add(1));
+        let delay = retry_delay(failures);
+        retries.insert(
+            root_id,
+            Retry {
+                failures,
+                next_attempt: Instant::now() + delay,
+            },
+        );
+        tracing::warn!(
+            %root_id,
+            failures,
+            delay_seconds = delay.as_secs(),
+            "indexing a root failed; the next attempt is delayed"
+        );
+    }
+
+    /// Forgets earlier failures after a successful start.
+    fn clear_failures(&self, root_id: RootId) {
+        lock(&self.inner.retries).remove(&root_id);
     }
 
     async fn stored_roots(&self) -> nexus_db::Result<Vec<StorageRoot>> {
@@ -270,10 +339,12 @@ impl IndexService {
                 }
             }
         }
+        self.clear_failures(root_id);
     }
 
     async fn mark_offline(&self, root_id: RootId) {
         self.stop_root(root_id).await;
+        self.clear_failures(root_id);
         self.set_status(root_id, RootStatus::Offline);
     }
 
@@ -352,6 +423,7 @@ impl IndexService {
         }
         if !(self.inner.volumes)(&root.volume_id) {
             self.set_status(root_id, RootStatus::Offline);
+            self.clear_failures(root_id);
             return;
         }
         self.set_status(root_id, RootStatus::Scanning);
@@ -392,9 +464,11 @@ impl IndexService {
                     _ => RootStatus::Error,
                 };
                 self.set_status(root_id, status);
+                self.record_failure(root_id);
                 return;
             }
         }
+        self.clear_failures(root_id);
 
         if full_scan {
             self.mark_full_scan(root_id).await;
@@ -409,6 +483,7 @@ impl IndexService {
                 tracing::warn!(%root_id, %error, "a root cannot be watched");
                 self.emit_progress(root_id, counters.folders, counters.files, true);
                 self.set_status(root_id, RootStatus::Error);
+                self.record_failure(root_id);
                 return;
             }
         };
@@ -425,6 +500,21 @@ impl IndexService {
             }
         });
 
+        self.consume_events(&root, &mut stop, &mut receiver).await;
+        drop(watcher);
+        let _ = pump.await;
+    }
+
+    /// Applies events until the root is stopped or the watcher ends.
+    ///
+    /// A watcher that ends or reports an error closes its channel (S3-08), so the root task ends
+    /// here and the monitor can start it again at the current mount point of the volume.
+    async fn consume_events(
+        &self,
+        root: &StorageRoot,
+        stop: &mut watch::Receiver<bool>,
+        receiver: &mut mpsc::UnboundedReceiver<FsEvent>,
+    ) {
         loop {
             tokio::select! {
                 changed = stop.changed() => {
@@ -438,12 +528,10 @@ impl IndexService {
                     while let Ok(event) = receiver.try_recv() {
                         batch.push(event);
                     }
-                    self.apply_events(&root, &batch).await;
+                    self.apply_events(root, &batch).await;
                 }
             }
         }
-        drop(watcher);
-        let _ = pump.await;
     }
 
     async fn apply_events(&self, root: &StorageRoot, batch: &[FsEvent]) {
@@ -605,6 +693,96 @@ mod tests {
                 .await
                 .unwrap()
         }
+
+        /// Fails when a root status event arrives before `wait` elapsed.
+        async fn expect_no_status(&mut self, wait: Duration) {
+            let deadline = tokio::time::Instant::now() + wait;
+            loop {
+                match tokio::time::timeout_at(deadline, self.events.recv()).await {
+                    Err(_) => return,
+                    Ok(Ok(Event::RootStatusChanged { .. })) => {
+                        panic!("a root was started again too early")
+                    }
+                    Ok(Ok(_)) | Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {}
+                    Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
+                        panic!("the event stream closed")
+                    }
+                }
+            }
+        }
+
+        async fn wait_until_stopped(&self) {
+            for _ in 0..200 {
+                if !lock(&self.service.inner.roots).contains_key(&self.root.root_id) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("the root task did not end");
+        }
+    }
+
+    #[test]
+    fn the_retry_wait_grows_and_is_capped() {
+        assert_eq!(retry_delay(1), Duration::from_secs(10));
+        assert_eq!(retry_delay(2), Duration::from_secs(20));
+        assert_eq!(retry_delay(3), Duration::from_secs(40));
+        assert_eq!(retry_delay(4), Duration::from_secs(80));
+        assert_eq!(retry_delay(5), Duration::from_secs(160));
+        assert_eq!(retry_delay(6), Duration::from_secs(300));
+        assert_eq!(retry_delay(7), Duration::from_secs(300));
+    }
+
+    #[tokio::test]
+    async fn a_permanently_failing_root_waits_before_the_next_try() {
+        let mut setup = setup().await;
+        setup.service.ensure_started(setup.root.clone()).await;
+        assert_eq!(setup.next_status().await, RootStatus::Scanning);
+        assert_eq!(setup.next_status().await, RootStatus::Online);
+        setup.wait_for_scan().await;
+
+        // Make the root unreadable after a successful start.
+        setup.service.stop_root(setup.root.root_id).await;
+        fs::remove_dir_all(&setup.dir).unwrap();
+
+        setup.service.sweep().await;
+        assert_eq!(setup.next_status().await, RootStatus::Scanning);
+        assert_eq!(setup.next_status().await, RootStatus::Error);
+        setup.wait_until_stopped().await;
+
+        // A second sweep right away must not start it again; the wait grows instead.
+        setup.service.sweep().await;
+        setup.expect_no_status(Duration::from_millis(300)).await;
+
+        setup.service.shutdown().await;
+        setup.db.close().await;
+        setup.temp.close().unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_event_loop_ends_when_the_watcher_stops() {
+        let setup = setup().await;
+        let service = setup.service.clone();
+        let root = setup.root.clone();
+        let (sender, mut receiver) = mpsc::unbounded_channel::<FsEvent>();
+        let (_stop_sender, mut stop) = watch::channel(false);
+
+        let task = tokio::spawn(async move {
+            service
+                .consume_events(&root, &mut stop, &mut receiver)
+                .await;
+        });
+        // Dropping the sender is how a stopped or failed watcher ends its stream.
+        drop(sender);
+
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("the event loop ends with the watcher")
+            .expect("the event loop did not panic");
+
+        setup.service.shutdown().await;
+        setup.db.close().await;
+        setup.temp.close().unwrap();
     }
 
     #[tokio::test]

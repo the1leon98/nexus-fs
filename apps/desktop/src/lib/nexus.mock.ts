@@ -1,7 +1,8 @@
-import type { FileEntryDto, RpcRequest, RootDto } from "../generated/protocol";
+import type { Event, FileEntryDto, RpcRequest, RootDto } from "../generated/protocol";
 import systemStatus from "../../e2e/fixtures/system-status.json";
 import rootsFixture from "../../e2e/fixtures/roots-list.json";
 import filesFixture from "../../e2e/fixtures/files-list.json";
+import eventSchedule from "../../e2e/fixtures/events.json";
 
 /**
  * Fixture-backed stand-in for the Tauri command `nexus_call`.
@@ -26,6 +27,63 @@ const fixtures: Readonly<Record<string, unknown>> = {
 
 const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
 const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
+
+/**
+ * The timed event script only runs when the Playwright page asks for it with `?mock-events=1`
+ * and the dev server was started with `VITE_NEXUS_MOCK_EVENTS=1`. Other mocked tests keep the
+ * quiet fixture state they assert on.
+ */
+const eventsEnabled =
+  import.meta.env.VITE_NEXUS_MOCK_EVENTS === "1" &&
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).has("mock-events");
+
+type MockEventListener = (event: Event) => void;
+
+const eventListeners = new Set<MockEventListener>();
+let eventsScheduled = false;
+
+function addFixtureFile(folder: string, entry: FileEntryDto): void {
+  const current = listings[folder] ?? [];
+  if (current.some((item) => item.rel_path === entry.rel_path)) {
+    return;
+  }
+  listings[folder] = [...current, entry];
+}
+
+function scheduleMockEvents(): void {
+  if (eventsScheduled) {
+    return;
+  }
+  eventsScheduled = true;
+  for (const step of eventSchedule.events) {
+    setTimeout(() => {
+      if (step.add_file !== undefined) {
+        addFixtureFile(step.add_file.folder, step.add_file.entry as unknown as FileEntryDto);
+      }
+      const event = step.event as unknown as Event;
+      for (const listener of eventListeners) {
+        listener(event);
+      }
+    }, step.delay_ms);
+  }
+}
+
+/**
+ * Registers for the timed fixture events and returns the unlisten function.
+ *
+ * The script starts with the first subscriber so the first event cannot run before React mounted
+ * and opened the channel.
+ */
+export function mockListenEvents(listener: MockEventListener): () => void {
+  eventListeners.add(listener);
+  if (eventsEnabled) {
+    scheduleMockEvents();
+  }
+  return () => {
+    eventListeners.delete(listener);
+  };
+}
 
 let roots: RootDto[] = [...baseRoots];
 let addedRoots = 0;

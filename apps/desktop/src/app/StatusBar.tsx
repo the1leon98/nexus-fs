@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { nexusCall } from "../lib/nexus";
 import { formatSelectionBytes } from "../lib/fileList";
+import { useIndexStatus, type IndexStatus } from "../data/useIndexStatus";
 import { useWorkspace } from "./workspace";
 
 interface CoreConnection {
@@ -47,14 +49,57 @@ function useCoreConnection(): CoreConnection {
   return connection;
 }
 
+function indexLabel(status: IndexStatus): string {
+  if (!status.known) {
+    return "Not indexed yet";
+  }
+  if (status.scanning) {
+    return `Indexing… ${status.files} files`;
+  }
+  if (status.lastIndexedAt === null) {
+    return "Indexed";
+  }
+  const time = new Date(status.lastIndexedAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `Indexed · ${time}`;
+}
+
+function IndexIndicator({ status }: { readonly status: IndexStatus }) {
+  if (!status.known) {
+    return (
+      <>
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-text-placeholder" />
+        <span>{indexLabel(status)}</span>
+      </>
+    );
+  }
+  if (status.scanning) {
+    return (
+      <>
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-status-warning" />
+        <span>{indexLabel(status)}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <Check size={13} strokeWidth={2.4} aria-hidden="true" className="text-status-success" />
+      <span title={`${status.files} files indexed`}>{indexLabel(status)}</span>
+    </>
+  );
+}
+
 /**
  * Status bar with real counters (UI_SPEC.md 3.4).
  *
- * The index, agent and approval areas stay hidden until their features exist; the bar never shows
- * invented numbers. The protocol version still comes from `system.status`.
+ * The index area follows `system.status` and the live `index.progress` events; agent and
+ * approval areas stay hidden until their features exist, so the bar never shows invented numbers.
  */
 export function StatusBar() {
   const { protocolVersion, failed } = useCoreConnection();
+  const index = useIndexStatus();
   const { currentRoot, listing, selection } = useWorkspace();
   const coreLabel =
     protocolVersion !== null ? `Protocol ${protocolVersion}` : failed ? "Core offline" : "Protocol …";
@@ -76,8 +121,7 @@ export function StatusBar() {
       )}
       <span className="flex-1" />
       <span className="hidden items-center gap-1.5 whitespace-nowrap lg:flex">
-        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-text-placeholder" />
-        Not indexed yet
+        <IndexIndicator status={index} />
       </span>
       <span
         className="hidden whitespace-nowrap text-xs text-text-faint xl:inline"

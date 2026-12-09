@@ -19,10 +19,10 @@ nexus-core = { path = "../../../crates/nexus-core" }
 nexus-ipc = { path = "../../../crates/nexus-ipc" }
 nexus-protocol = { path = "../../../crates/nexus-protocol" }
 serde_json = { workspace = true }
+tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true }
 
 [lints]
 workspace = true

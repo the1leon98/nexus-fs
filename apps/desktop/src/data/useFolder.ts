@@ -6,6 +6,7 @@ import type {
   FilesListResult,
   SortOrder,
 } from "../generated/protocol";
+import { listenNexusEvents } from "../lib/events";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 
@@ -111,6 +112,41 @@ export function useFolder(
         }
       });
   }, [applyPage, order, reloadToken, relPath, rootId, sort]);
+
+  // A live `index.changed` for the open folder reloads it; selection and scroll position stay.
+  useEffect(() => {
+    if (rootId === null) {
+      return;
+    }
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    void listenNexusEvents((event) => {
+      if (
+        active &&
+        event.event === "index.changed" &&
+        event.root_id === rootId &&
+        event.rel_path === relPath
+      ) {
+        setReloadToken((token) => token + 1);
+      }
+    })
+      .then((stop) => {
+        if (active) {
+          unlisten = stop;
+        } else {
+          stop();
+        }
+      })
+      .catch(() => {
+        // Without the event channel the folder still loads on open and on an explicit reload.
+      });
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [relPath, rootId]);
 
   const loadMore = useCallback(() => {
     const cursor = state.nextCursor;

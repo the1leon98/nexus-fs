@@ -41,6 +41,6 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { VITE_NEXUS_MOCK: "1" },
+    env: { VITE_NEXUS_MOCK: "1", VITE_NEXUS_MOCK_EVENTS: "1" },
   },
 });

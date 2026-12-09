@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RootDto } from "../generated/protocol";
+import { listenNexusEvents } from "../lib/events";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 
@@ -70,6 +71,38 @@ export function useRoots(): RootsState {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // A root that goes offline or comes back is shown in the sidebar without a manual reload.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    void listenNexusEvents((event) => {
+      if (!active || event.event !== "root.status_changed") {
+        return;
+      }
+      setRoots((current) =>
+        current.map((root) =>
+          root.root_id === event.root_id ? { ...root, status: event.status } : root,
+        ),
+      );
+    })
+      .then((stop) => {
+        if (active) {
+          unlisten = stop;
+        } else {
+          stop();
+        }
+      })
+      .catch(() => {
+        // Without the event channel the sidebar keeps the status from `roots.list`.
+      });
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   return { roots, loading, error, reload, addRoot };
 }

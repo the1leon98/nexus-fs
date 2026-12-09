@@ -153,8 +153,11 @@ fn relay(
             }
             Ok(Err(_error)) => {
                 // The platform reported a problem; the caller has to compare the whole root.
+                // Afterwards the watch is no longer reliable, so the stream ends and the caller
+                // can start a new watcher at the current mount point (S3-08).
                 pending.push(FsEvent::Overflow { dir: String::new() });
-                deadline = Some(next_deadline(&mut batch_start));
+                let _ = flush(&mut pending, &out);
+                return;
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -313,6 +316,32 @@ mod tests {
             first < MAX_BATCH_WAIT + Duration::from_millis(500),
             "{first:?}"
         );
+    }
+
+    #[test]
+    fn a_watcher_error_reports_an_overflow_and_ends_the_stream() {
+        let (raw_tx, raw_rx) = channel();
+        let (out_tx, out_rx) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let relay_thread = std::thread::spawn(move || {
+            relay(PathBuf::from(r"C:\root"), raw_rx, out_tx, thread_stop);
+        });
+
+        raw_tx
+            .send(Err(notify::Error::generic("test watcher failure")))
+            .unwrap();
+
+        let first = out_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(matches!(first, FsEvent::Overflow { .. }));
+        assert!(
+            matches!(
+                out_rx.recv_timeout(Duration::from_secs(1)),
+                Err(RecvTimeoutError::Disconnected)
+            ),
+            "the event stream ends after a watcher error"
+        );
+        relay_thread.join().unwrap();
     }
 
     #[test]

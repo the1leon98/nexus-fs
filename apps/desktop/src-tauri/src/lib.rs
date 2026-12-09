@@ -17,11 +17,14 @@ use nexus_protocol::{
     Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SessionId,
 };
 use serde_json::{Value, json};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// Client name reported in the request context (display only).
 const CLIENT_NAME: &str = "nexus-desktop";
+
+/// Tauri event through which the host forwards the events of `Core::subscribe`.
+const EVENT_CHANNEL: &str = "nexus://event";
 
 /// Host state shared by all commands.
 ///
@@ -206,7 +209,22 @@ pub fn run() {
             let state = match CoreConfig::from_env(env!("CARGO_PKG_VERSION")) {
                 Ok(config) => match tauri::async_runtime::block_on(Core::start(config)) {
                     Ok(core) => {
-                        let handler: Arc<dyn Handler> = Arc::new(CoreHandler(Arc::new(core)));
+                        let core = Arc::new(core);
+                        let mut events = core.subscribe();
+                        let window = app.handle().clone();
+                        tauri::async_runtime::spawn(async move {
+                            loop {
+                                match events.recv().await {
+                                    Ok(event) => {
+                                        let _ = window.emit(EVENT_CHANNEL, event);
+                                    }
+                                    // A slow frontend may miss events, but must keep receiving.
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                                }
+                            }
+                        });
+                        let handler: Arc<dyn Handler> = Arc::new(CoreHandler(core));
                         AppState::ready(handler, SessionId::new())
                     }
                     Err(error) => AppState::failed(format!(

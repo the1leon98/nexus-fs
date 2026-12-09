@@ -1,0 +1,63 @@
+{
+  "events": [
+    {
+      "delay_ms": 600,
+      "event": {
+        "event": "index.progress",
+        "root_id": "root-demo-projects",
+        "folders": 4,
+        "files": 5,
+        "done": false
+      }
+    },
+    {
+      "delay_ms": 1600,
+      "event": {
+        "event": "index.progress",
+        "root_id": "root-demo-projects",
+        "folders": 4,
+        "files": 6,
+        "done": false
+      }
+    },
+    {
+      "delay_ms": 4000,
+      "event": {
+        "event": "index.progress",
+        "root_id": "root-demo-projects",
+        "folders": 5,
+        "files": 7,
+        "done": true
+      }
+    },
+    {
+      "delay_ms": 5000,
+      "event": {
+        "event": "index.changed",
+        "root_id": "root-demo-projects",
+        "rel_path": ""
+      },
+      "add_file": {
+        "folder": "",
+        "entry": {
+          "name": "Live update.txt",
+          "rel_path": "Live update.txt",
+          "kind": "file",
+          "size": 2048,
+          "created_at": 1796544000000,
+          "modified_at": 1796544000000,
+          "hidden": false,
+          "read_only": false
+        }
+      }
+    },
+    {
+      "delay_ms": 6500,
+      "event": {
+        "event": "root.status_changed",
+        "root_id": "root-demo-projects",
+        "status": "offline"
+      }
+    }
+  ]
+}

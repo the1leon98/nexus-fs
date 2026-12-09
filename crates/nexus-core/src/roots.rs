@@ -218,7 +218,8 @@ pub(crate) async fn remove(
     let root_id = params.root_id;
     // Stop the watcher and a running scan before their rows disappear (S3-05).
     core.index.remove_root(root_id).await;
-    core.db
+    let removed = core
+        .db
         .write(async |conn| {
             let Some(root) = root_repo::get(conn, root_id).await? else {
                 return Ok(Err(not_found()));
@@ -234,7 +235,13 @@ pub(crate) async fn remove(
             Ok(Ok(()))
         })
         .await
-        .map_err(db_error)??;
+        .map_err(db_error)
+        .and_then(|inner| inner);
+    if let Err(error) = removed {
+        // The rows still exist, so the root must not stay paused until the next start (S3-08).
+        core.index.resume_root(root_id);
+        return Err(error);
+    }
     Ok(RootsRemoveResult { root_id })
 }
 
@@ -571,5 +578,33 @@ mod tests {
         assert_eq!(name(&format!(r"D:\{}", "x".repeat(200)), &info).len(), 100);
         info.label = None;
         assert_eq!(name(r"D:\", &info), "D:");
+    }
+
+    #[tokio::test]
+    async fn a_failed_remove_releases_the_paused_root() {
+        use crate::{ClientInfo, CoreConfig, Principal, RequestContext};
+        use nexus_protocol::SessionId;
+
+        let temp = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
+            .await
+            .unwrap();
+        let context = RequestContext::new(
+            Principal::UserDesktop,
+            SessionId::new(),
+            ClientInfo::new("roots-test", "0.0.0"),
+        );
+        let root_id = RootId::new();
+
+        let result = remove(&core, &context, RootsRemoveParams { root_id }).await;
+
+        assert!(result.is_err(), "removing an unknown root fails");
+        assert!(
+            !core.index.is_paused(root_id),
+            "a failed remove must not keep the root paused"
+        );
+
+        core.shutdown().await;
+        temp.close().unwrap();
     }
 }
