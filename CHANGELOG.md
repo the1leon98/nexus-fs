@@ -36,6 +36,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   every five seconds (an unplugged drive becomes `offline` and keeps its entries), and
   `Core::subscribe()` delivers `index.progress`, `index.changed` and `root.status_changed`.
   `system.status` reports the index progress in the optional field `index`.
+- `nexus-index` extracts text for content search: `Indexer::index_content` reads files up to 2 MiB
+  (UTF-8 with or without BOM, UTF-16 with BOM, Latin-1 when the bytes look like text), skips binary
+  data, the protection list (`.env`, keys, credentials, …) and OneDrive placeholders without local
+  data, stores the text in `file_content_fts` under extractor `plaintext-v1`, and reads a file again
+  only after its content hash changed.
+- `files.list` answers from the index when a scan has completed and the folder is `ok`, with
+  `index_fresh_at` set to the end of the last successful scan; otherwise it lists the file system as
+  before (`index_fresh_at: null`). Names are sorted naturally like the Windows Explorer
+  (`2.txt` before `10.txt`, leading zeros exactly like `StrCmpLogicalW`), including the tie-break of
+  the other sort orders.
+- `settings.get` and `settings.set` manage `index.content.enabled` (bool, default `true`) and
+  `index.content.max_bytes` (0–20 MiB, default 2 MiB). Unknown keys, wrong types and values out of
+  range are `INVALID_ARGUMENT`; every change writes a `settings_changed` audit event.
 
 ### Fixed
 - Writing transactions take the write lock immediately (`BEGIN IMMEDIATE`), so a write that starts
