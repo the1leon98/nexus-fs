@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.1.0-dev.2] - 2026-12-08
+## [0.1.0-dev.2] - 2026-12-09
 
 Sprint 2 – storage and file engine (reading): a folder can be added as a storage area and browsed
 directly from the file system. Paths are resolved on open handles, so junctions and symlinks cannot
