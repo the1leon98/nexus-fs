@@ -2244,6 +2244,10 @@ dependencies = [
  "nexus-db",
  "nexus-filesystem",
  "nexus-protocol",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

@@ -78,6 +78,27 @@ impl RootHandle {
         self.resolve(relative, links, &mut |_| {})
     }
 
+    /// Opens a direct child of an already resolved folder without following a link.
+    ///
+    /// The scanner uses this to read the metadata of every entry, including junctions and symlinks,
+    /// without leaving the root. `parent` must have been resolved by this handle.
+    ///
+    /// # Errors
+    /// Returns [`PathError::OutsideRoot`] if `parent` does not belong to this root, and
+    /// [`FsError::NotFound`] if the name does not exist.
+    pub fn child(&self, parent: &ScopedPath, name: &str) -> Result<ScopedPath, FsError> {
+        if parent.path.relative_to(&self.path).is_none() {
+            return Err(PathError::OutsideRoot.into());
+        }
+        // `open_child` uses `FILE_OPEN_REPARSE_POINT`, so a link is returned as itself.
+        let file = handle::open_child(&parent.file, name)?;
+        self.verify_contains(&file)?;
+        Ok(ScopedPath {
+            path: NormalizedPath::join_relative(&parent.path, name)?,
+            file,
+        })
+    }
+
     /// `opened` is called after each component was opened and checked, and after the target of a link
     /// was read. Tests use it to change the
     /// disk at the worst possible moment.
@@ -185,6 +206,20 @@ impl ScopedPath {
     pub(crate) fn current_path(&self) -> Result<NormalizedPath, FsError> {
         current_path(&self.file)
     }
+}
+
+/// Returns where a junction or symlink points, without opening the target.
+///
+/// Returns `None` for regular files and folders, for reparse points that are not links (for
+/// example OneDrive placeholders) and for damaged data. The text is for display only.
+///
+/// # Errors
+/// Fails if the reparse data of a link cannot be read.
+pub fn reparse_target(path: &ScopedPath) -> Result<Option<String>, FsError> {
+    if !handle::attributes(path.file())?.is_link() {
+        return Ok(None);
+    }
+    Ok(handle::link_target(path.file())?)
 }
 
 /// Resolves all links in the path of an existing folder.
@@ -424,6 +459,41 @@ mod tests {
         fs::rename(s.dir.join("file.txt"), s.dir.join("old.txt")).unwrap();
         fs::write(s.dir.join("file.txt"), "REPLACED").unwrap();
         assert_eq!(content(&path), "INSIDE");
+    }
+
+    #[test]
+    fn children_of_a_resolved_folder_are_opened_without_following_links() {
+        let s = setup();
+        let dir = s.root.scope("dir", Links::Deny).unwrap();
+        let file = s.root.child(&dir, "file.txt").unwrap();
+        assert_eq!(content(&file), "INSIDE");
+
+        let link = s.dir.with_file_name("link");
+        junction(&link, &s.dir);
+        let link = s
+            .root
+            .child(&s.root.scope("", Links::Deny).unwrap(), "link")
+            .unwrap();
+        assert!(link.path().as_str().ends_with(r"\link"));
+        assert_eq!(
+            reparse_target(&link).unwrap(),
+            Some(format!(r"\??\{}", s.dir.display()))
+        );
+        // The child handle is the link itself, not the folder behind it.
+        assert!(crate::read::stat(&link).is_ok());
+        assert!(s.root.child(&dir, r"..\outside").is_err());
+        assert!(s.root.child(&dir, "file.txt\\x").is_err());
+    }
+
+    #[test]
+    fn a_child_cannot_be_taken_from_another_root() {
+        let s = setup();
+        let other = s.root.scope("", Links::Deny).unwrap();
+        let foreign = RootHandle::open(&normalized(s.dir.as_path())).unwrap();
+        assert!(matches!(
+            foreign.child(&other, "file.txt"),
+            Err(FsError::Path(PathError::OutsideRoot))
+        ));
     }
 
     #[test]
