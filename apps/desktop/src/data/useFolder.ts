@@ -12,6 +12,8 @@ import { describeError } from "../lib/errors";
 
 /** Page size used by the Explorer; the core allows 1 to 1000 entries. */
 export const FOLDER_PAGE_SIZE = 500;
+/** Largest page the core returns (`files.list` limit). */
+const MAX_PAGE_SIZE = 1000;
 
 export interface FolderState {
   readonly items: readonly FileEntryDto[];
@@ -53,27 +55,36 @@ export function useFolder(
   sort: FileSort,
   order: SortOrder,
 ): FolderState {
-  const [state, setState] = useState<Omit<FolderState, "loadMore" | "reload">>(emptyState);
+  const [state, setState] =
+    useState<Omit<FolderState, "loadMore" | "reload">>(emptyState);
   const request = useRef(0);
   const [reloadToken, setReloadToken] = useState(0);
   const moreInFlight = useRef(false);
+  /** Number of entries currently shown, so a live refresh can load the same amount again. */
+  const loadedCount = useRef(0);
 
   const applyPage = useCallback(
     (result: FilesListResult, append: boolean, requestId: number) => {
       if (request.current !== requestId) {
         return;
       }
-      setState((current) => ({
-        items: append ? [...current.items, ...result.items] : result.items,
-        folders: result.folders,
-        files: result.files,
-        skipped: result.skipped,
-        nextCursor: result.next_cursor ?? null,
-        indexFreshAt: result.index_fresh_at ?? null,
-        loading: false,
-        loadingMore: false,
-        error: null,
-      }));
+      setState((current) => {
+        const items = append
+          ? [...current.items, ...result.items]
+          : result.items;
+        loadedCount.current = items.length;
+        return {
+          items,
+          folders: result.folders,
+          files: result.files,
+          skipped: result.skipped,
+          nextCursor: result.next_cursor ?? null,
+          indexFreshAt: result.index_fresh_at ?? null,
+          loading: false,
+          loadingMore: false,
+          error: null,
+        };
+      });
       moreInFlight.current = false;
     },
     [],
@@ -89,6 +100,7 @@ export function useFolder(
       return;
     }
 
+    loadedCount.current = 0;
     setState({ ...emptyState(), loading: true });
     void nexusCall({
       method: "files.list",
@@ -113,7 +125,40 @@ export function useFolder(
       });
   }, [applyPage, order, reloadToken, relPath, rootId, sort]);
 
-  // A live `index.changed` for the open folder reloads it; selection and scroll position stay.
+  /**
+   * Loads the open folder again without clearing it: the current entries stay visible until the
+   * new ones arrive, so the scroll position and the selection (kept by the page) stay. As many
+   * entries as are shown are requested again, at most one core page of 1000.
+   */
+  const refresh = useCallback(() => {
+    if (rootId === null) {
+      return;
+    }
+    const requestId = request.current + 1;
+    request.current = requestId;
+    moreInFlight.current = false;
+    const limit = Math.min(
+      Math.max(loadedCount.current, FOLDER_PAGE_SIZE),
+      MAX_PAGE_SIZE,
+    );
+    void nexusCall({
+      method: "files.list",
+      params: { root_id: rootId, rel_path: relPath, sort, order, limit },
+    })
+      .then((result) => applyPage(result, false, requestId))
+      .catch(() => {
+        // The shown entries stay; the next change or an explicit reload tries again.
+        if (request.current === requestId) {
+          setState((current) => ({ ...current, loadingMore: false }));
+        }
+      });
+  }, [applyPage, order, relPath, rootId, sort]);
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+
+  // A live `index.changed` for the open folder refreshes it in place.
   useEffect(() => {
     if (rootId === null) {
       return;
@@ -128,7 +173,7 @@ export function useFolder(
         event.root_id === rootId &&
         event.rel_path === relPath
       ) {
-        setReloadToken((token) => token + 1);
+        refreshRef.current();
       }
     })
       .then((stop) => {
@@ -150,7 +195,12 @@ export function useFolder(
 
   const loadMore = useCallback(() => {
     const cursor = state.nextCursor;
-    if (rootId === null || cursor === null || state.loading || moreInFlight.current) {
+    if (
+      rootId === null ||
+      cursor === null ||
+      state.loading ||
+      moreInFlight.current
+    ) {
       return;
     }
 
@@ -179,7 +229,15 @@ export function useFolder(
           }));
         }
       });
-  }, [applyPage, order, relPath, rootId, sort, state.loading, state.nextCursor]);
+  }, [
+    applyPage,
+    order,
+    relPath,
+    rootId,
+    sort,
+    state.loading,
+    state.nextCursor,
+  ]);
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), []);
 
@@ -216,7 +274,10 @@ export function useFileMetadata(
     setState({ metadata: null, loading: true, error: null });
     void nexusCall({
       method: "files.get_metadata",
-      params: { target: { root_id: rootId, rel_path: relPath }, include_hash: false },
+      params: {
+        target: { root_id: rootId, rel_path: relPath },
+        include_hash: false,
+      },
     })
       .then((metadata) => {
         if (request.current === requestId) {
@@ -225,7 +286,11 @@ export function useFileMetadata(
       })
       .catch((reason: unknown) => {
         if (request.current === requestId) {
-          setState({ metadata: null, loading: false, error: describeError(reason) });
+          setState({
+            metadata: null,
+            loading: false,
+            error: describeError(reason),
+          });
         }
       });
   }, [relPath, rootId]);
