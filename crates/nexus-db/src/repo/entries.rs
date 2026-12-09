@@ -11,6 +11,9 @@ use sqlx::{AssertSqlSafe, FromRow, Row, SqliteConnection};
 use super::parse_uuid;
 use crate::error::Result;
 
+/// Maximum number of entries that one transaction writes (DATABASE.md 9).
+pub const MAX_BATCH_SIZE: usize = 1000;
+
 /// What a `file_entries` row describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
@@ -369,6 +372,45 @@ pub async fn move_subtree(
     .execute(&mut *conn)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Inserts or updates any number of entries in batches of at most [`MAX_BATCH_SIZE`].
+///
+/// Call this from [`crate::Db::write`] so that all batches share one transaction.
+///
+/// # Errors
+/// Fails if a constraint is violated or the statement cannot be executed.
+pub async fn upsert_batches(conn: &mut SqliteConnection, entries: &[NewEntry]) -> Result<()> {
+    for chunk in entries.chunks(MAX_BATCH_SIZE) {
+        upsert_batch(conn, chunk).await?;
+    }
+    Ok(())
+}
+
+/// Sets `name` and `name_key` of one entry and nothing else.
+///
+/// The reconciliation uses this to move a group of swapped names out of the way: the unique
+/// constraint on `(parent_id, name_key)` is checked per statement, so writing the final names only
+/// works when the rows involved no longer hold the old ones.
+///
+/// Returns `false` if no entry with this identifier exists.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn set_name(
+    conn: &mut SqliteConnection,
+    entry_id: i64,
+    name: &str,
+    name_key: &str,
+) -> Result<bool> {
+    let result =
+        sqlx::query("UPDATE file_entries SET name = ?2, name_key = ?3 WHERE entry_id = ?1")
+            .bind(entry_id)
+            .bind(name)
+            .bind(name_key)
+            .execute(conn)
+            .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 /// Deletes the children of a folder that were not seen by the given generation.

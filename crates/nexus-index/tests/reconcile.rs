@@ -267,3 +267,42 @@ async fn a_single_folder_can_be_reconciled() {
 
     fixture.close().await;
 }
+
+/// Nachtrag from the S3-03 review: two entries exchange their names in one folder.
+///
+/// The comparison must not abort with a UNIQUE violation. A path stays the identity of its entry
+/// (DATABASE.md 5), so both `uid`s stay where they are and only the file IDs and sizes change.
+#[tokio::test]
+async fn two_entries_can_exchange_their_names_in_one_folder() {
+    let fixture = common::create(true).await;
+    let dir = fixture.dir.join("dir");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("a.txt"), "content of a").unwrap();
+    fs::write(dir.join("b.txt"), "content of b!").unwrap();
+    scan(&fixture, 1).await;
+
+    let a = common::entry(&fixture, r"dir\a.txt").await.unwrap();
+    let b = common::entry(&fixture, r"dir\b.txt").await.unwrap();
+
+    // Swap the names through a temporary name, as a user or an exchange tool would.
+    fs::rename(dir.join("a.txt"), dir.join("swap.tmp")).unwrap();
+    fs::rename(dir.join("b.txt"), dir.join("a.txt")).unwrap();
+    fs::rename(dir.join("swap.tmp"), dir.join("b.txt")).unwrap();
+
+    let summary = reconcile(&fixture, 2).await;
+    assert_eq!(summary.errors, 0);
+    assert_eq!(summary.inserted, 0);
+    assert_eq!(summary.deleted, 0);
+
+    let a_after = common::entry(&fixture, r"dir\a.txt").await.unwrap();
+    let b_after = common::entry(&fixture, r"dir\b.txt").await.unwrap();
+    assert_eq!(a_after.entry.uid, a.entry.uid);
+    assert_eq!(b_after.entry.uid, b.entry.uid);
+    // Only the files behind the two paths changed.
+    assert_ne!(a_after.entry.fs_file_id, a.entry.fs_file_id);
+    assert_ne!(b_after.entry.fs_file_id, b.entry.fs_file_id);
+    assert_eq!(a_after.entry.size, b.entry.size);
+    assert_eq!(b_after.entry.size, a.entry.size);
+
+    fixture.close().await;
+}

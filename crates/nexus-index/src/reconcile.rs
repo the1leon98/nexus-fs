@@ -13,7 +13,7 @@ use nexus_db::Db;
 use nexus_db::repo::entries::{self, EntrySort, FileEntry, NewEntry, SortOrder};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_db::repo::scans::{self, ScanKind, ScanStatus};
-use nexus_filesystem::Links;
+use nexus_filesystem::{Links, PathKey};
 use nexus_protocol::RootId;
 
 use crate::Indexer;
@@ -252,6 +252,7 @@ impl Indexer {
             .collect();
 
         let mut upserts = Vec::new();
+        let mut moves = Vec::new();
         for child in &folder.children {
             if let Some(entry) = by_path.remove(&child.rel_path_key) {
                 seen.insert(entry.entry_id);
@@ -268,10 +269,12 @@ impl Indexer {
                 .find_moved(root_id, supports_file_ids, child, seen)
                 .await?
             {
+                // The old path must not be matched or deleted a second time in this folder.
+                by_path.remove(&moved.entry.rel_path_key);
                 let mut moved_entry =
                     child.new_entry(root_id, Some(folder_id), generation, indexed_at);
                 moved_entry.uid = moved.entry.uid;
-                self.apply_move(root_id, &moved.entry, &moved_entry).await?;
+                moves.push((moved.entry, moved_entry));
                 seen.insert(moved.entry_id);
                 summary.moved += 1;
                 continue;
@@ -279,7 +282,7 @@ impl Indexer {
             upserts.push(child.new_entry(root_id, Some(folder_id), generation, indexed_at));
             summary.inserted += 1;
         }
-        write_batches(&self.db, upserts).await?;
+        self.apply_folder_changes(root_id, &moves, &upserts).await?;
 
         if delete_now {
             for entry in by_path.into_values() {
@@ -363,21 +366,52 @@ impl Indexer {
         }))
     }
 
-    /// Moves the stored row of `old` to the path of `new` and updates its metadata.
-    async fn apply_move(&self, root_id: RootId, old: &NewEntry, new: &NewEntry) -> Result<()> {
+    /// Moves renamed entries and writes the changed and new rows of one folder in one transaction.
+    ///
+    /// All moved rows are first relocated to a unique temporary path. Two entries of the same
+    /// folder can exchange their names in a single comparison; moving one directly onto the path of
+    /// the other would violate the unique constraint on `(root_id, rel_path_key)`.
+    async fn apply_folder_changes(
+        &self,
+        root_id: RootId,
+        moves: &[(NewEntry, NewEntry)],
+        upserts: &[NewEntry],
+    ) -> Result<()> {
+        if moves.is_empty() && upserts.is_empty() {
+            return Ok(());
+        }
         self.db
             .write(async |conn| {
-                entries::move_subtree(
-                    conn,
-                    root_id,
-                    &old.rel_path,
-                    &old.rel_path_key,
-                    &new.rel_path,
-                    &new.rel_path_key,
-                )
-                .await?;
-                entries::upsert_batch(conn, std::slice::from_ref(new)).await?;
-                Ok(())
+                let mut staged = Vec::with_capacity(moves.len());
+                for (index, (old, _)) in moves.iter().enumerate() {
+                    let temp = format!("~nexus-reconcile-{index}-{}", old.uid);
+                    let temp_key = PathKey::of(&temp).as_str().to_owned();
+                    entries::move_subtree(
+                        conn,
+                        root_id,
+                        &old.rel_path,
+                        &old.rel_path_key,
+                        &temp,
+                        &temp_key,
+                    )
+                    .await?;
+                    staged.push((temp, temp_key));
+                }
+                for ((_, new), (temp, temp_key)) in moves.iter().zip(&staged) {
+                    entries::move_subtree(
+                        conn,
+                        root_id,
+                        temp,
+                        temp_key,
+                        &new.rel_path,
+                        &new.rel_path_key,
+                    )
+                    .await?;
+                }
+                let mut batch = Vec::with_capacity(moves.len() + upserts.len());
+                batch.extend(moves.iter().map(|(_, new)| new.clone()));
+                batch.extend_from_slice(upserts);
+                entries::upsert_batches(conn, &batch).await
             })
             .await?;
         Ok(())
@@ -450,15 +484,6 @@ async fn load_children(db: &Db, parent_id: i64) -> Result<Vec<FileEntry>> {
         }
     }
     Ok(children)
-}
-
-async fn write_batches(db: &Db, entries_to_write: Vec<NewEntry>) -> Result<()> {
-    for chunk in entries_to_write.chunks(BATCH_SIZE) {
-        let batch = chunk.to_vec();
-        db.write(async |conn| entries::upsert_batch(conn, &batch).await)
-            .await?;
-    }
-    Ok(())
 }
 
 fn summary_json(summary: &ReconcileSummary) -> serde_json::Value {

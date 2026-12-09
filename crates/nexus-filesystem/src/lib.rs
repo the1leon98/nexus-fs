@@ -18,6 +18,7 @@ pub mod path;
 mod read;
 mod scope;
 mod volume;
+mod watch;
 
 pub use error::{FsError, InvalidPath, PathError};
 pub use hash::{Blake3Hash, hash_bytes, hash_file};
@@ -26,3 +27,4 @@ pub use path::{NormalizedPath, PathKey, validate_new_name};
 pub use read::{EntryKind, RawEntry, RawMetadata, ReadDir, ReadResult, read_dir, read_range, stat};
 pub use scope::{Links, RootHandle, ScopedPath, canonical_dir, reparse_target};
 pub use volume::{FsType, VolumeInfo, list_volumes, volume_by_id, volume_for_path};
+pub use watch::{DEBOUNCE, FsEvent, Watcher};

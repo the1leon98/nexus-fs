@@ -13,12 +13,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod error;
+mod events;
 mod reconcile;
 mod scan;
 
 use nexus_db::Db;
 
 pub use error::{IndexError, Result};
+pub use events::EventSummary;
 pub use reconcile::ReconcileSummary;
 pub use scan::{ScanProgress, ScanSummary};
 
