@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 /**
  * Reproducible screenshots of the app shell (D-124, task S1-12).
  *
- * Runs against the fixture transport and the static demo data, at the desktop window size and a
+ * Runs against the fixture transport (`e2e/fixtures/*.json`), at the desktop window size and a
  * device scale factor of 2. The script waits for the locally bundled Inter font and for every icon
  * before it captures, and it disables animations and the text caret, so two runs produce the same
  * image. Only invented demo folders and files are visible.
@@ -20,7 +20,7 @@ const maxScreenshotBytes = 500 * 1000;
  * the other views; for that single image the budget is 1.5 MB instead of 500 KB.
  */
 const screenshotSizeBudgets: Readonly<Record<string, number>> = {
-  "s01-shell.png": 1500 * 1000,
+  "s02-explorer.png": 1500 * 1000,
 };
 
 const outputDir = path.resolve(import.meta.dirname, "../../../docs/screenshots");
@@ -60,17 +60,21 @@ async function capture(page: Page, name: string): Promise<void> {
   expect(size, `${name} must stay below ${maxBytes} bytes`).toBeLessThan(maxBytes);
 }
 
-test("capture the application shell", async ({ page }) => {
+test("capture the explorer", async ({ page }) => {
   await page.goto("/");
 
-  // The Explorer renders the full shell; the protocol line proves that the mock transport answered.
-  await expect(page.getByRole("heading", { name: "Brand Refresh 2026", level: 1 })).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toContainText("Protocol 1.0");
+  // The Explorer shows the fixture storage area; the status bar proves that the mock core answered.
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+  const statusBar = page.getByRole("contentinfo");
+  await expect(statusBar).toContainText("Protocol 1.0");
+  await expect(statusBar).toContainText("4 folders · 5 files here");
 
-  // The details panel stays open: it is part of the Explorer screenshot.
-  await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
+  // A selected file fills the details panel with its metadata.
+  await page.getByTitle("Brand Guidelines v4.docx").click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details).toContainText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx");
 
-  await capture(page, "s01-shell.png");
+  await capture(page, "s02-explorer.png");
 });
 
 test("capture the activity view", async ({ page }) => {

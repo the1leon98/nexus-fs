@@ -85,7 +85,7 @@ run build` prüft mit `scripts/check-mock-bundle.mjs`, dass er nicht im Produkti
 Screenshots sind kein Teil von `check.ps1`, weil sie eingecheckte Dateien schreiben:
 `npm --prefix apps/desktop run screenshots` erzeugt `docs/screenshots/*.png` mit eigener
 Playwright-Konfiguration (Port 1423, 1440×900, Gerätefaktor 2), wartet auf Schrift und Icons und
-prüft die Größenbudgets: 500 KB je Bild, für `s01-shell.png` mit offenem Details-Panel 1,5 MB.
+prüft die Größenbudgets: 500 KB je Bild, für `s02-explorer.png` mit offenem Details-Panel 1,5 MB.
 `npm run test:ui` ignoriert `e2e/screenshots.spec.ts` über `testIgnore`.
 
 ## 4. Sicherheitstestfälle (Pflicht, wachsen mit jedem Sprint)

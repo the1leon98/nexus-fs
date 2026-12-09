@@ -43,13 +43,13 @@ permissions, and safety nets on top – it is not a new file system.
 
 ## Screenshots
 
-These images come from the running app on invented demo data (`npm --prefix apps/desktop run screenshots`).
+These images come from the running app with an invented storage area and demo data (`npm --prefix apps/desktop run screenshots`).
 The script is reproducible – two runs are byte-identical – and no personal folder or file names appear.
 More views: [`docs/screenshots/`](docs/screenshots/).
 
-![NEXUS FS – Explorer with demo data](docs/screenshots/s01-shell.png)
+![NEXUS FS – Explorer with a storage area](docs/screenshots/s02-explorer.png)
 
-*Explorer – folder cards, sortable file list, details panel and the live status bar, on demo data.*
+*Explorer – a storage area read through the core: folder cards, sortable file list, details panel and status bar.*
 
 ![NEXUS FS – Activity with agent proposals](docs/screenshots/s01-activity.png)
 

@@ -59,7 +59,7 @@ go to `test-results/`, which is not committed.
 
 `npm run screenshots` starts the same fixture-backed app with its own Playwright configuration on
 port 1423 and writes the checked-in images to `../../docs/screenshots/` (1440×900 at device scale
-factor 2, fonts and icons awaited). Every image must stay below 500 KB; `s01-shell.png` may use up to
+factor 2, fonts and icons awaited). Every image must stay below 500 KB; `s02-explorer.png` may use up to
 1.5 MB because it shows the open details panel. `npm run test:ui` ignores that spec, so normal test
 runs never rewrite the images.
 
