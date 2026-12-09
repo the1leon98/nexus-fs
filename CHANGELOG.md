@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- The startup error window now shows the normal title bar, so it can be dragged, minimized,
+  maximized and closed with the window buttons.
+- Folder cards in the Explorer show the two most common file types of their own subfolder (first
+  page, at most eight folders loaded at once) instead of the types of the folder that is currently
+  open. Folders without files show no labels.
+
 ## [0.1.0-dev.2] - 2026-12-09
 
 Sprint 2 – storage and file engine (reading): a folder can be added as a storage area and browsed

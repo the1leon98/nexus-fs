@@ -365,6 +365,9 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 - Listen > 200 Einträge immer virtualisiert (TanStack Virtual) – Voraussetzung für 60 FPS.
 - Designsystem: CSS-Variablen aus `design/tokens.json`, in Tailwind gemappt.
   Komponenten verwenden **nur** Token, keine Hex-Werte.
+- Ordnerkarten laden die erste Seite jedes sichtbaren Unterordners über `files.list` (höchstens
+  acht gleichzeitig) und beschriften sich mit dessen zwei häufigsten Endungen. Die
+  Startfehler-Ansicht nutzt dieselbe Titelleiste wie die App-Shell und lässt sich damit schließen.
 - UI-Tests laufen mit Playwright gegen den Vite-Dev-Server; `VITE_NEXUS_MOCK=1` schaltet
   `src/lib/nexus.mock.ts` ein, das `nexus_call` aus `e2e/fixtures/*.json` beantwortet. Der
   Fixture-Transport wird per dynamischem Import nur bei gesetztem Schalter geladen, sodass er im
