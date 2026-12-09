@@ -61,13 +61,15 @@ async function capture(page: Page, name: string): Promise<void> {
 }
 
 test("capture the explorer", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?mock-events=1");
 
   // The Explorer shows the fixture storage area; the status bar proves that the mock core answered.
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
   const statusBar = page.getByRole("contentinfo");
   await expect(statusBar).toContainText("Protocol 1.0");
   await expect(statusBar).toContainText("4 folders · 5 files here");
+  // Wait for the finished index state so the capture does not show a transient progress value.
+  await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
 
   // A selected file fills the details panel with its metadata.
   await page.getByTitle("Brand Guidelines v4.docx").click();
@@ -81,10 +83,12 @@ test("capture the explorer", async ({ page }) => {
 });
 
 test("capture the activity view", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?mock-events=1");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Activity" }).click();
   await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeAttached();
-  await expect(page.getByRole("contentinfo")).toContainText("Protocol 1.0");
+  const statusBar = page.getByRole("contentinfo");
+  await expect(statusBar).toContainText("Protocol 1.0");
+  await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
 
   await capture(page, "s01-activity.png");
 });

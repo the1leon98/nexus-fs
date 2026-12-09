@@ -88,7 +88,7 @@ test.describe("application shell", () => {
     page,
   }) => {
     // The timed event script only runs when the page asks for it (S3-08 mock transport).
-    await page.goto("/?mock-events=1");
+    await page.goto("/?mock-events=1&mock-offline=1");
 
     const statusBar = page.getByRole("contentinfo");
     await expect(statusBar).toContainText("Indexing…");

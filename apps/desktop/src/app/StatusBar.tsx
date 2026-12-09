@@ -62,6 +62,7 @@ function indexLabel(status: IndexStatus): string {
   const time = new Date(status.lastIndexedAt).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
   return `Indexed · ${time}`;
 }

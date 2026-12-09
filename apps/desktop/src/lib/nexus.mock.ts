@@ -38,6 +38,11 @@ const eventsEnabled =
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).has("mock-events");
 
+/** The offline event is opt-in so screenshots keep the normal online state. */
+const offlineEnabled =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).has("mock-offline");
+
 type MockEventListener = (event: Event) => void;
 
 const eventListeners = new Set<MockEventListener>();
@@ -62,6 +67,9 @@ function scheduleMockEvents(): void {
         addFixtureFile(step.add_file.folder, step.add_file.entry as unknown as FileEntryDto);
       }
       const event = step.event as unknown as Event;
+      if (event.event === "root.status_changed" && !offlineEnabled) {
+        return;
+      }
       for (const listener of eventListeners) {
         listener(event);
       }

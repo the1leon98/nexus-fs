@@ -44,6 +44,6 @@ export default defineConfig({
     // Fail instead of reusing a server that was started without the mock transport.
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { VITE_NEXUS_MOCK: "1" },
+    env: { VITE_NEXUS_MOCK: "1", VITE_NEXUS_MOCK_EVENTS: "1" },
   },
 });

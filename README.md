@@ -4,7 +4,7 @@
 
 **A file manager for Windows 11 that is built for humans and for AI agents – on the same core.**
 
-![Status](https://img.shields.io/badge/status-sprint%202%20done%20·%20v0.1.0--dev.2-d93235?style=flat-square)
+![Status](https://img.shields.io/badge/status-sprint%203%20in%20review%20·%20v0.1.0--dev.3-d93235?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-1c1d21?style=flat-square)
 ![Core](https://img.shields.io/badge/core-Rust-1c1d21?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20React-1c1d21?style=flat-square)
@@ -139,7 +139,7 @@ Full documentation:
 
 - [x] **Sprint 1 – Foundation:** workspace, protocol skeleton, desktop shell, design system
 - [x] **Sprint 2 – Storage & file engine (read):** storage roots, safe path handling, folder browsing
-- [ ] **Sprint 3 – Index:** initial scan, change detection, reconciliation
+- [x] **Sprint 3 – Index:** initial scan, change detection, reconciliation, live desktop updates (in review)
 - [ ] **Sprint 4 – Search & navigation:** name and content search, grid/list, tags, previews
 - [ ] **Sprint 5 – Operations & safety:** create/edit/move/delete with log, snapshots, undo, crash recovery
 - [ ] **Sprint 6 – Service & MCP:** background service, CLI, MCP tools, permissions, approvals
@@ -155,6 +155,7 @@ nexus-fs/
 ├── crates/          Rust libraries (protocol, filesystem, db, index, ai, core, ipc)   – from Sprint 1
 ├── bins/            nexusd (service), nexus (CLI), nexus-mcp (MCP server)    – from Sprint 1
 ├── apps/desktop/    Tauri 2 + React desktop application                       – from Sprint 1
+├── tools/           schema-export and nexus-bench                            – from Sprint 1/3
 ├── design/          design tokens and icons (single source of truth for the UI)
 ├── docs/            architecture, decisions, AI integration, benchmarks, screenshots
 └── .githooks/       repository hooks
@@ -165,7 +166,7 @@ nexus-fs/
 NEXUS FS is under active development. [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites,
 the setup steps and the build commands; `./scripts/check.ps1` runs every quality gate in one go.
 The manual test plan for the current version is in
-[`docs/test-plans/sprint-2-manual.md`](docs/test-plans/sprint-2-manual.md).
+[`docs/test-plans/sprint-3-manual.md`](docs/test-plans/sprint-3-manual.md).
 
 ## License
 

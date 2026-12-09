@@ -49,8 +49,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `settings.get` and `settings.set` manage `index.content.enabled` (bool, default `true`) and
   `index.content.max_bytes` (0–20 MiB, default 2 MiB). Unknown keys, wrong types and values out of
   range are `INVALID_ARGUMENT`; every change writes a `settings_changed` audit event.
+- The desktop app follows the index live: the host forwards `Core::subscribe()` as the Tauri event
+  `nexus://event`, the status bar shows “Indexing… n files” and then “Indexed · HH:MM”, a changed
+  folder reloads without losing the selection or scroll position, and a root that goes offline
+  appears in the sidebar without a restart. The capability file grants only the event listen and
+  unlisten permissions.
+- `nexus-bench` generates reproducible datasets (`DS-10K`, `DS-100K`, `DS-FLAT`, optional file
+  count) and measures TESTING.md 6.3 points 1–5 in the same process as the core, including p50,
+  p95 and max over 20 runs. The first reports and the manual test plan are in
+  `docs/benchmarks/` and `docs/test-plans/sprint-3-manual.md`.
 
 ### Fixed
+- A root whose indexing keeps failing is retried with a growing wait (10 s doubling to 5 min)
+  instead of every five seconds; a failed `roots.remove` releases the paused state again, and a
+  watcher that ends or reports an error ends its root task so the monitor restarts it at the
+  current mount point, including after the drive letter changed.
 - Writing transactions take the write lock immediately (`BEGIN IMMEDIATE`), so a write that starts
   with a read cannot fail with `SQLITE_BUSY_SNAPSHOT` while the indexer writes at the same time.
 - The startup error window now shows the normal title bar, so it can be dragged, minimized,
