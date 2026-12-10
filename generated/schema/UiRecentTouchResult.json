@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ui.recent.touch`.",
+  "properties": {
+    "opened_at": {
+      "description": "Time of this opening, in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "opened_at"
+  ],
+  "title": "UiRecentTouchResult",
+  "type": "object"
+}

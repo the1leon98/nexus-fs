@@ -42,3 +42,11 @@ pub enum DbError {
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
 }
+
+impl DbError {
+    /// Whether the error comes from a violated `UNIQUE` or `PRIMARY KEY` constraint.
+    #[must_use]
+    pub fn is_unique_violation(&self) -> bool {
+        matches!(self, Self::Sqlx(sqlx::Error::Database(error)) if error.is_unique_violation())
+    }
+}

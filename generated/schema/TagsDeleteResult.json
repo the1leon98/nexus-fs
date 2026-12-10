@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `tags.delete`.",
+  "properties": {
+    "tag_id": {
+      "description": "Identifier of the deleted tag.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id"
+  ],
+  "title": "TagsDeleteResult",
+  "type": "object"
+}

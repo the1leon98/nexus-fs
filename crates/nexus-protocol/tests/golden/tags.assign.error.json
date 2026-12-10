@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The entry is not in the index",
+    "data": {
+      "nexus_code": "NOT_FOUND",
+      "retryable": false,
+      "details": {
+        "reason": "not_indexed"
+      }
+    }
+  }
+}

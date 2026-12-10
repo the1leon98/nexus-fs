@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Restricts a search.",
+  "properties": {
+    "ext": {
+      "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileKind"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only entries of this kind."
+    },
+    "max_size": {
+      "description": "Only entries of at most this size in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "min_size": {
+      "description": "Only entries of at least this size in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "modified_after": {
+      "description": "Only entries changed at or after this time, in Unix milliseconds.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "modified_before": {
+      "description": "Only entries changed at or before this time, in Unix milliseconds.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tag_ids": {
+      "description": "Only entries that have **all** of these tags.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "title": "SearchFilter",
+  "type": "object"
+}

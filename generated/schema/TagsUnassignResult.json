@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `tags.unassign`.",
+  "properties": {
+    "removed": {
+      "description": "Number of targets that had the tag.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tag_id": {
+      "description": "The removed tag.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id",
+    "removed"
+  ],
+  "title": "TagsUnassignResult",
+  "type": "object"
+}

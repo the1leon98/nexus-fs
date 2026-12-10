@@ -1,15 +1,22 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    ContentEncoding, ErrorCode, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
-    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
+    ContentEncoding, ErrorCode, FileEntryDto, FileFilter, FileId, FileKind, FileMetadataDto,
+    FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
     FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, IndexStatusInfo,
-    JsonRpcVersion, NexusError, PathRef, ReadEncoding, Request, Response, RootDto, RootId,
-    RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams,
-    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
-    RpcResponse, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
-    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams,
-    VolumesListResult,
+    JsonRpcVersion, NexusError, PathRef, PinPlacement, PinnedEntryDto, ReadEncoding,
+    RecentEntryDto, Request, Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
+    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
+    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
+    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
+    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams,
+    TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult,
+    TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams,
+    TagsUpdateResult, UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams,
+    UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
+    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -333,6 +340,8 @@ fn file() -> FileEntryDto {
         modified_at: 1_764_832_900_000,
         hidden: false,
         read_only: true,
+        tags: Vec::new(),
+        color: None,
     }
 }
 
@@ -534,4 +543,330 @@ fn path_ref_accepts_exactly_one_variant() {
         let result = serde_json::from_value::<PathRef>(invalid.clone());
         assert!(result.is_err(), "{invalid}");
     }
+}
+
+fn tag_id() -> String {
+    "01900000-0000-7000-8000-0000000000aa".to_owned()
+}
+
+fn file_id(text: &str) -> FileId {
+    serde_json::from_value(json!(text)).expect("file id")
+}
+
+fn tag() -> TagDto {
+    TagDto {
+        tag_id: tag_id(),
+        name: "Work".to_owned(),
+        color: Some("#ff0000".to_owned()),
+    }
+}
+
+fn search_filter() -> SearchFilter {
+    SearchFilter {
+        kind: Some(FileKind::File),
+        ext: vec!["txt".to_owned()],
+        modified_after: Some(1_764_832_800_000),
+        modified_before: None,
+        min_size: None,
+        max_size: Some(1_000_000),
+        tag_ids: vec![tag_id()],
+    }
+}
+
+#[test]
+fn search_files_matches_golden() {
+    check_method(
+        Request::SearchFiles(SearchFilesParams {
+            query: "Übersicht".to_owned(),
+            root_ids: vec![root_id(ROOT_ID)],
+            filter: search_filter(),
+            sort: SearchSort::Relevance,
+            order: SortOrder::Asc,
+            limit: Some(2),
+            cursor: Some("b3BhcXVl".to_owned()),
+        }),
+        Response::SearchFiles(SearchResult {
+            items: vec![SearchHitDto {
+                root_id: root_id(ROOT_ID),
+                rel_path: r"docs\Übersicht.txt".to_owned(),
+                name: "Übersicht.txt".to_owned(),
+                kind: FileKind::File,
+                size: Some(42),
+                modified_at: 1_764_832_900_000,
+                match_type: SearchMatch::Name,
+            }],
+            next_cursor: Some("b3BhcXVl".to_owned()),
+            type_counts: [("txt".to_owned(), 1)].into_iter().collect(),
+            type_counts_capped: false,
+            took_ms: 3,
+            index_fresh_at: Some(1_764_832_950_000),
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The limit must be between 1 and 1000",
+        ),
+        golden!("search.files"),
+    );
+}
+
+#[test]
+fn search_content_matches_golden() {
+    check_method(
+        Request::SearchContent(SearchContentParams {
+            query: "\"genaue Wortgruppe\" wort*".to_owned(),
+            root_ids: vec![root_id(ROOT_ID)],
+            filter: SearchFilter {
+                kind: Some(FileKind::File),
+                ext: vec!["md".to_owned()],
+                ..SearchFilter::default()
+            },
+            limit: Some(5),
+            cursor: None,
+        }),
+        Response::SearchContent(SearchResult {
+            items: vec![SearchHitDto {
+                root_id: root_id(ROOT_ID),
+                rel_path: r"docs\notizen.md".to_owned(),
+                name: "notizen.md".to_owned(),
+                kind: FileKind::File,
+                size: Some(2048),
+                modified_at: 1_764_832_900_000,
+                match_type: SearchMatch::Content,
+            }],
+            next_cursor: None,
+            type_counts: [("md".to_owned(), 1)].into_iter().collect(),
+            type_counts_capped: false,
+            took_ms: 7,
+            index_fresh_at: Some(1_764_832_950_000),
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The query must not be empty unless tags are given",
+        ),
+        golden!("search.content"),
+    );
+}
+
+#[test]
+fn tags_list_matches_golden() {
+    check_method(
+        Request::TagsList(TagsListParams {}),
+        Response::TagsList(TagsListResult { tags: vec![tag()] }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("tags.list"),
+    );
+}
+
+#[test]
+fn tags_create_matches_golden() {
+    check_method(
+        Request::TagsCreate(TagsCreateParams {
+            name: "Work".to_owned(),
+            color: Some("#ff0000".to_owned()),
+        }),
+        Response::TagsCreate(TagsCreateResult { tag: tag() }),
+        NexusError::new(ErrorCode::InvalidArgument, "A tag with this name exists")
+            .with_details(json!({ "reason": "duplicate_name" })),
+        golden!("tags.create"),
+    );
+}
+
+#[test]
+fn tags_update_matches_golden() {
+    check_method(
+        Request::TagsUpdate(TagsUpdateParams {
+            tag_id: tag_id(),
+            name: Some("Job".to_owned()),
+            color: Some(String::new()),
+        }),
+        Response::TagsUpdate(TagsUpdateResult {
+            tag: TagDto {
+                tag_id: tag_id(),
+                name: "Job".to_owned(),
+                color: None,
+            },
+        }),
+        NexusError::new(ErrorCode::NotFound, "The tag does not exist")
+            .with_details(json!({ "reason": "unknown_tag" })),
+        golden!("tags.update"),
+    );
+}
+
+#[test]
+fn tags_delete_matches_golden() {
+    check_method(
+        Request::TagsDelete(TagsDeleteParams { tag_id: tag_id() }),
+        Response::TagsDelete(TagsDeleteResult { tag_id: tag_id() }),
+        NexusError::new(ErrorCode::NotFound, "The tag does not exist")
+            .with_details(json!({ "reason": "unknown_tag" })),
+        golden!("tags.delete"),
+    );
+}
+
+#[test]
+fn tags_assign_matches_golden() {
+    check_method(
+        Request::TagsAssign(TagsAssignParams {
+            tag_id: tag_id(),
+            targets: vec![PathRef::Root {
+                root_id: root_id(ROOT_ID),
+                rel_path: r"docs\Übersicht.txt".to_owned(),
+            }],
+        }),
+        Response::TagsAssign(TagsAssignResult {
+            tag_id: tag_id(),
+            assigned: 2,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
+            .with_details(json!({ "reason": "not_indexed" })),
+        golden!("tags.assign"),
+    );
+}
+
+#[test]
+fn tags_unassign_matches_golden() {
+    check_method(
+        Request::TagsUnassign(TagsUnassignParams {
+            tag_id: tag_id(),
+            targets: vec![PathRef::Root {
+                root_id: root_id(ROOT_ID),
+                rel_path: r"docs\Übersicht.txt".to_owned(),
+            }],
+        }),
+        Response::TagsUnassign(TagsUnassignResult {
+            tag_id: tag_id(),
+            removed: 1,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The tag does not exist")
+            .with_details(json!({ "reason": "unknown_tag" })),
+        golden!("tags.unassign"),
+    );
+}
+
+fn folder_target() -> PathRef {
+    PathRef::Root {
+        root_id: root_id(ROOT_ID),
+        rel_path: "docs".to_owned(),
+    }
+}
+
+fn pinned(placement: PinPlacement) -> PinnedEntryDto {
+    PinnedEntryDto {
+        root_id: root_id(ROOT_ID),
+        rel_path: "docs".to_owned(),
+        name: "docs".to_owned(),
+        kind: FileKind::Folder,
+        placement,
+    }
+}
+
+#[test]
+fn ui_appearance_set_matches_golden() {
+    check_method(
+        Request::UiAppearanceSet(UiAppearanceSetParams {
+            target: folder_target(),
+            color: UiColor::Red,
+        }),
+        Response::UiAppearanceSet(UiAppearanceSetResult {
+            color: UiColor::Red,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
+            .with_details(json!({ "reason": "not_indexed" })),
+        golden!("ui.appearance.set"),
+    );
+}
+
+#[test]
+fn ui_pins_list_matches_golden() {
+    check_method(
+        Request::UiPinsList(UiPinsListParams {}),
+        Response::UiPinsList(UiPinsListResult {
+            pins: vec![pinned(PinPlacement::Both)],
+        }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("ui.pins.list"),
+    );
+}
+
+#[test]
+fn ui_pins_add_matches_golden() {
+    check_method(
+        Request::UiPinsAdd(UiPinsAddParams {
+            target: folder_target(),
+            placement: PinPlacement::Home,
+        }),
+        Response::UiPinsAdd(UiPinsAddResult {
+            pin: pinned(PinPlacement::Home),
+        }),
+        NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
+            .with_details(json!({ "reason": "not_indexed" })),
+        golden!("ui.pins.add"),
+    );
+}
+
+#[test]
+fn ui_pins_remove_matches_golden() {
+    check_method(
+        Request::UiPinsRemove(UiPinsRemoveParams {
+            target: folder_target(),
+        }),
+        Response::UiPinsRemove(UiPinsRemoveResult { removed: true }),
+        NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
+            .with_details(json!({ "reason": "not_indexed" })),
+        golden!("ui.pins.remove"),
+    );
+}
+
+#[test]
+fn ui_pins_reorder_matches_golden() {
+    check_method(
+        Request::UiPinsReorder(UiPinsReorderParams {
+            entry_ids: vec![
+                file_id("01900000-0000-7000-8000-0000000000cc"),
+                file_id("01900000-0000-7000-8000-0000000000bb"),
+            ],
+        }),
+        Response::UiPinsReorder(UiPinsReorderResult {
+            pins: vec![pinned(PinPlacement::Both)],
+        }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("ui.pins.reorder"),
+    );
+}
+
+#[test]
+fn ui_recent_list_matches_golden() {
+    check_method(
+        Request::UiRecentList(UiRecentListParams { limit: Some(5) }),
+        Response::UiRecentList(UiRecentListResult {
+            entries: vec![RecentEntryDto {
+                root_id: root_id(ROOT_ID),
+                rel_path: "docs".to_owned(),
+                name: "docs".to_owned(),
+                kind: FileKind::Folder,
+                opened_at: 1_764_832_950_000,
+                open_count: 2,
+            }],
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The limit must be between 1 and 200",
+        ),
+        golden!("ui.recent.list"),
+    );
+}
+
+#[test]
+fn ui_recent_touch_matches_golden() {
+    check_method(
+        Request::UiRecentTouch(UiRecentTouchParams {
+            target: folder_target(),
+        }),
+        Response::UiRecentTouch(UiRecentTouchResult {
+            opened_at: 1_764_832_950_000,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
+            .with_details(json!({ "reason": "not_indexed" })),
+        golden!("ui.recent.touch"),
+    );
 }

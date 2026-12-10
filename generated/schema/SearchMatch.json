@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which part of an entry matched.",
+  "oneOf": [
+    {
+      "const": "name",
+      "description": "The name matched.",
+      "type": "string"
+    },
+    {
+      "const": "content",
+      "description": "The indexed content matched.",
+      "type": "string"
+    }
+  ],
+  "title": "SearchMatch"
+}

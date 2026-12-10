@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ui.pins.reorder`. Identifiers that are not pinned are ignored.",
+  "properties": {
+    "entry_ids": {
+      "description": "File identifiers in the new order.",
+      "items": {
+        "$ref": "#/$defs/FileId"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "entry_ids"
+  ],
+  "title": "UiPinsReorderParams",
+  "type": "object"
+}

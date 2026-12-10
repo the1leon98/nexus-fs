@@ -571,6 +571,17 @@ async fn fetch(
     Ok(query.fetch_all(conn).await?)
 }
 
+/// Returns one entry by its public identifier.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn get_by_uid(conn: &mut SqliteConnection, uid: FileId) -> Result<Option<FileEntry>> {
+    Ok(sqlx::query_as("SELECT * FROM file_entries WHERE uid = ?1")
+        .bind(uid.to_string())
+        .fetch_optional(conn)
+        .await?)
+}
+
 /// Returns the entry at a path below a root.
 ///
 /// # Errors

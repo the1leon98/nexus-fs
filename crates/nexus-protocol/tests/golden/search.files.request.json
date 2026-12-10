@@ -1,0 +1,20 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "search.files",
+  "params": {
+    "query": "Übersicht",
+    "root_ids": ["01900000-0000-7000-8000-000000000001"],
+    "filter": {
+      "kind": "file",
+      "ext": ["txt"],
+      "modified_after": 1764832800000,
+      "max_size": 1000000,
+      "tag_ids": ["01900000-0000-7000-8000-0000000000aa"]
+    },
+    "sort": "relevance",
+    "order": "asc",
+    "limit": 2,
+    "cursor": "b3BhcXVl"
+  }
+}

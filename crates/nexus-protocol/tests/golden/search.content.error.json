@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The query must not be empty unless tags are given",
+    "data": {
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false
+    }
+  }
+}

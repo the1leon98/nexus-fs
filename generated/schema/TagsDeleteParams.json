@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `tags.delete`.",
+  "properties": {
+    "tag_id": {
+      "description": "The tag to delete. Its assignments disappear with it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id"
+  ],
+  "title": "TagsDeleteParams",
+  "type": "object"
+}

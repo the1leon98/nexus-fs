@@ -8,8 +8,17 @@ use crate::methods::files::{
 use crate::methods::roots::{
     RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
+use crate::methods::search::{SearchContentParams, SearchFilesParams};
 use crate::methods::settings::{SettingsGetParams, SettingsSetParams};
 use crate::methods::system::SystemStatusParams;
+use crate::methods::tags::{
+    TagsAssignParams, TagsCreateParams, TagsDeleteParams, TagsListParams, TagsUnassignParams,
+    TagsUpdateParams,
+};
+use crate::methods::ui::{
+    UiAppearanceSetParams, UiPinsAddParams, UiPinsListParams, UiPinsRemoveParams,
+    UiPinsReorderParams, UiRecentListParams, UiRecentTouchParams,
+};
 use crate::methods::volumes::VolumesListParams;
 
 /// A protocol request, tagged by its method name.
@@ -48,6 +57,51 @@ pub enum Request {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalParams),
+    /// `search.files`: find entries by their name.
+    #[serde(rename = "search.files")]
+    SearchFiles(SearchFilesParams),
+    /// `search.content`: find entries by words in their indexed content.
+    #[serde(rename = "search.content")]
+    SearchContent(SearchContentParams),
+    /// `tags.list`: all tags.
+    #[serde(rename = "tags.list")]
+    TagsList(TagsListParams),
+    /// `tags.create`: add a tag.
+    #[serde(rename = "tags.create")]
+    TagsCreate(TagsCreateParams),
+    /// `tags.update`: rename or recolour a tag.
+    #[serde(rename = "tags.update")]
+    TagsUpdate(TagsUpdateParams),
+    /// `tags.delete`: remove a tag and its assignments.
+    #[serde(rename = "tags.delete")]
+    TagsDelete(TagsDeleteParams),
+    /// `tags.assign`: label entries with a tag.
+    #[serde(rename = "tags.assign")]
+    TagsAssign(TagsAssignParams),
+    /// `tags.unassign`: remove a tag from entries.
+    #[serde(rename = "tags.unassign")]
+    TagsUnassign(TagsUnassignParams),
+    /// `ui.appearance.set`: store the colour of an entry.
+    #[serde(rename = "ui.appearance.set")]
+    UiAppearanceSet(UiAppearanceSetParams),
+    /// `ui.pins.list`: pinned entries.
+    #[serde(rename = "ui.pins.list")]
+    UiPinsList(UiPinsListParams),
+    /// `ui.pins.add`: pin an entry.
+    #[serde(rename = "ui.pins.add")]
+    UiPinsAdd(UiPinsAddParams),
+    /// `ui.pins.remove`: unpin an entry.
+    #[serde(rename = "ui.pins.remove")]
+    UiPinsRemove(UiPinsRemoveParams),
+    /// `ui.pins.reorder`: change the order of the pins.
+    #[serde(rename = "ui.pins.reorder")]
+    UiPinsReorder(UiPinsReorderParams),
+    /// `ui.recent.list`: recently opened entries.
+    #[serde(rename = "ui.recent.list")]
+    UiRecentList(UiRecentListParams),
+    /// `ui.recent.touch`: remember that an entry was opened.
+    #[serde(rename = "ui.recent.touch")]
+    UiRecentTouch(UiRecentTouchParams),
     /// `settings.get`: read known settings.
     #[serde(rename = "settings.get")]
     SettingsGet(SettingsGetParams),

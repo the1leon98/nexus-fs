@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `tags.assign`.",
+  "properties": {
+    "assigned": {
+      "description": "Number of targets that received the tag. Targets that already had it are not counted.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tag_id": {
+      "description": "The assigned tag.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id",
+    "assigned"
+  ],
+  "title": "TagsAssignResult",
+  "type": "object"
+}

@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "A tag with this name exists",
+    "data": {
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false,
+      "details": {
+        "reason": "duplicate_name"
+      }
+    }
+  }
+}

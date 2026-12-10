@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "RecentEntryDto": {
+      "description": "One entry of the \"Recently opened\" list.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "open_count": {
+          "description": "How often it was opened.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "opened_at": {
+          "description": "When it was opened last, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "opened_at",
+        "open_count"
+      ],
+      "type": "object"
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ui.recent.list`.",
+  "properties": {
+    "entries": {
+      "description": "The most recently opened entries, newest first.",
+      "items": {
+        "$ref": "#/$defs/RecentEntryDto"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "title": "UiRecentListResult",
+  "type": "object"
+}

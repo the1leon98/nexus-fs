@@ -90,6 +90,10 @@ export type Event =
  */
 export interface FileEntryDto {
   /**
+   * Stored folder colour, when the entry is in the index and has one.
+   */
+  color?: UiColor | null;
+  /**
    * Creation time in Unix milliseconds.
    */
   created_at: number;
@@ -121,6 +125,10 @@ export interface FileEntryDto {
    * Size in bytes, or `null` for everything but files.
    */
   size?: number | null;
+  /**
+   * Tags of the entry, when it is in the index.
+   */
+  tags?: TagDto[];
 }
 
 /**
@@ -547,9 +555,70 @@ export type PathRef =
     };
 
 /**
+ * Where a pinned entry is shown.
+ */
+export type PinPlacement = "home" | "sidebar" | "both";
+
+/**
+ * One pinned entry.
+ */
+export interface PinnedEntryDto {
+  /**
+   * What the entry is.
+   */
+  kind: "folder" | "file" | "link";
+  /**
+   * Name exactly as stored on disk.
+   */
+  name: string;
+  /**
+   * Where the entry is shown.
+   */
+  placement: "home" | "sidebar" | "both";
+  /**
+   * Path below the storage root.
+   */
+  rel_path: string;
+  /**
+   * The storage root that contains the entry.
+   */
+  root_id: string;
+}
+
+/**
  * How `files.read` returns the content.
  */
 export type ReadEncoding = "auto" | "utf8" | "base64";
+
+/**
+ * One entry of the "Recently opened" list.
+ */
+export interface RecentEntryDto {
+  /**
+   * What the entry is.
+   */
+  kind: "folder" | "file" | "link";
+  /**
+   * Name exactly as stored on disk.
+   */
+  name: string;
+  /**
+   * How often it was opened.
+   */
+  open_count: number;
+  /**
+   * When it was opened last, in Unix milliseconds.
+   */
+  opened_at: number;
+  /**
+   * Path below the storage root.
+   */
+  rel_path: string;
+  /**
+   * The storage root that contains the entry.
+   */
+  root_id: string;
+}
 
 /**
  * A protocol request, tagged by its method name.
@@ -596,6 +665,66 @@ export type Request =
   | {
       method: "files.open_external";
       params: FilesOpenExternalParams;
+    }
+  | {
+      method: "search.files";
+      params: SearchFilesParams;
+    }
+  | {
+      method: "search.content";
+      params: SearchContentParams;
+    }
+  | {
+      method: "tags.list";
+      params: TagsListParams;
+    }
+  | {
+      method: "tags.create";
+      params: TagsCreateParams;
+    }
+  | {
+      method: "tags.update";
+      params: TagsUpdateParams;
+    }
+  | {
+      method: "tags.delete";
+      params: TagsDeleteParams;
+    }
+  | {
+      method: "tags.assign";
+      params: TagsAssignParams;
+    }
+  | {
+      method: "tags.unassign";
+      params: TagsUnassignParams;
+    }
+  | {
+      method: "ui.appearance.set";
+      params: UiAppearanceSetParams;
+    }
+  | {
+      method: "ui.pins.list";
+      params: UiPinsListParams;
+    }
+  | {
+      method: "ui.pins.add";
+      params: UiPinsAddParams;
+    }
+  | {
+      method: "ui.pins.remove";
+      params: UiPinsRemoveParams;
+    }
+  | {
+      method: "ui.pins.reorder";
+      params: UiPinsReorderParams;
+    }
+  | {
+      method: "ui.recent.list";
+      params: UiRecentListParams;
+    }
+  | {
+      method: "ui.recent.touch";
+      params: UiRecentTouchParams;
     }
   | {
       method: "settings.get";
@@ -652,6 +781,66 @@ export type Response =
   | {
       method: "files.open_external";
       result: FilesOpenExternalResult;
+    }
+  | {
+      method: "search.files";
+      result: SearchResult;
+    }
+  | {
+      method: "search.content";
+      result: SearchResult;
+    }
+  | {
+      method: "tags.list";
+      result: TagsListResult;
+    }
+  | {
+      method: "tags.create";
+      result: TagsCreateResult;
+    }
+  | {
+      method: "tags.update";
+      result: TagsUpdateResult;
+    }
+  | {
+      method: "tags.delete";
+      result: TagsDeleteResult;
+    }
+  | {
+      method: "tags.assign";
+      result: TagsAssignResult;
+    }
+  | {
+      method: "tags.unassign";
+      result: TagsUnassignResult;
+    }
+  | {
+      method: "ui.appearance.set";
+      result: UiAppearanceSetResult;
+    }
+  | {
+      method: "ui.pins.list";
+      result: UiPinsListResult;
+    }
+  | {
+      method: "ui.pins.add";
+      result: UiPinsAddResult;
+    }
+  | {
+      method: "ui.pins.remove";
+      result: UiPinsRemoveResult;
+    }
+  | {
+      method: "ui.pins.reorder";
+      result: UiPinsReorderResult;
+    }
+  | {
+      method: "ui.recent.list";
+      result: UiRecentListResult;
+    }
+  | {
+      method: "ui.recent.touch";
+      result: UiRecentTouchResult;
     }
   | {
       method: "settings.get";
@@ -883,6 +1072,66 @@ export type RpcRequest = {
       params: FilesOpenExternalParams;
     }
   | {
+      method: "search.files";
+      params: SearchFilesParams;
+    }
+  | {
+      method: "search.content";
+      params: SearchContentParams;
+    }
+  | {
+      method: "tags.list";
+      params: TagsListParams;
+    }
+  | {
+      method: "tags.create";
+      params: TagsCreateParams;
+    }
+  | {
+      method: "tags.update";
+      params: TagsUpdateParams;
+    }
+  | {
+      method: "tags.delete";
+      params: TagsDeleteParams;
+    }
+  | {
+      method: "tags.assign";
+      params: TagsAssignParams;
+    }
+  | {
+      method: "tags.unassign";
+      params: TagsUnassignParams;
+    }
+  | {
+      method: "ui.appearance.set";
+      params: UiAppearanceSetParams;
+    }
+  | {
+      method: "ui.pins.list";
+      params: UiPinsListParams;
+    }
+  | {
+      method: "ui.pins.add";
+      params: UiPinsAddParams;
+    }
+  | {
+      method: "ui.pins.remove";
+      params: UiPinsRemoveParams;
+    }
+  | {
+      method: "ui.pins.reorder";
+      params: UiPinsReorderParams;
+    }
+  | {
+      method: "ui.recent.list";
+      params: UiRecentListParams;
+    }
+  | {
+      method: "ui.recent.touch";
+      params: UiRecentTouchParams;
+    }
+  | {
       method: "settings.get";
       params: SettingsGetParams;
     }
@@ -910,6 +1159,173 @@ export interface RpcResponse {
   jsonrpc: "2.0";
   result: StatusInfo;
 }
+
+/**
+ * Parameters for `search.content`. Same as [`SearchFilesParams`], but the order is always
+ * relevance: results with the best match first.
+ */
+export interface SearchContentParams {
+  /**
+   * `next_cursor` of the previous page. The other parameters must stay the same.
+   */
+  cursor?: string | null;
+  filter?: SearchFilter;
+  /**
+   * Maximum number of results, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * Text to find in a file's content, at most 200 characters. Empty only together with
+   * `tag_ids`.
+   */
+  query?: string;
+  /**
+   * Storage roots to search. Empty searches every root the caller may search and read.
+   */
+  root_ids?: RootId[];
+}
+
+/**
+ * Parameters for `search.files`.
+ */
+export interface SearchFilesParams {
+  /**
+   * `next_cursor` of the previous page. The other parameters must stay the same.
+   */
+  cursor?: string | null;
+  filter?: SearchFilter;
+  /**
+   * Maximum number of results, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * Direction of the order.
+   */
+  order?: "asc" | "desc";
+  /**
+   * Text to find in a name, at most 200 characters. Empty only together with `tag_ids`.
+   */
+  query?: string;
+  /**
+   * Storage roots to search. Empty searches every root the caller may search.
+   */
+  root_ids?: RootId[];
+  /**
+   * Order of the results.
+   */
+  sort?: "relevance" | "name" | "modified" | "size";
+}
+
+/**
+ * Restricts a search.
+ */
+export interface SearchFilter {
+  /**
+   * Only files with one of these extensions, ignoring case. Folders are not affected.
+   */
+  ext?: string[];
+  /**
+   * Only entries of this kind.
+   */
+  kind?: FileKind | null;
+  /**
+   * Only entries of at most this size in bytes.
+   */
+  max_size?: number | null;
+  /**
+   * Only entries of at least this size in bytes.
+   */
+  min_size?: number | null;
+  /**
+   * Only entries changed at or after this time, in Unix milliseconds.
+   */
+  modified_after?: number | null;
+  /**
+   * Only entries changed at or before this time, in Unix milliseconds.
+   */
+  modified_before?: number | null;
+  /**
+   * Only entries that have **all** of these tags.
+   */
+  tag_ids?: string[];
+}
+
+/**
+ * One result of a search.
+ */
+export interface SearchHitDto {
+  /**
+   * What the entry is.
+   */
+  kind: "folder" | "file" | "link";
+  /**
+   * Which part of the entry matched.
+   */
+  match: "name" | "content";
+  /**
+   * Time of the last change in Unix milliseconds.
+   */
+  modified_at: number;
+  /**
+   * Name exactly as stored on disk.
+   */
+  name: string;
+  /**
+   * Path below the storage root.
+   */
+  rel_path: string;
+  /**
+   * The storage root that contains the entry.
+   */
+  root_id: string;
+  /**
+   * Size in bytes, or `null` for everything but files.
+   */
+  size?: number | null;
+}
+
+/**
+ * Which part of an entry matched.
+ */
+export type SearchMatch = "name" | "content";
+
+/**
+ * Result of `search.files` and `search.content`.
+ */
+export interface SearchResult {
+  /**
+   * Age of the oldest searched root if every searched root has a finished scan, else `null`.
+   */
+  index_fresh_at?: number | null;
+  /**
+   * Results of this page.
+   */
+  items: SearchHitDto[];
+  /**
+   * Cursor for the next page, or `null` on the last page.
+   */
+  next_cursor?: string | null;
+  /**
+   * Time that the search took, in milliseconds.
+   */
+  took_ms: number;
+  /**
+   * Number of results per file extension, without the dot. Folders and entries without an
+   * extension are not counted.
+   */
+  type_counts: {
+    [k: string]: number;
+  };
+  /**
+   * Whether only the first 10,000 results were counted.
+   */
+  type_counts_capped: boolean;
+}
+
+/**
+ * Order of search results.
+ */
+export type SearchSort = "relevance" | "name" | "modified" | "size";
 
 /**
  * Identifier of a client session.
@@ -1015,6 +1431,394 @@ export interface StatusInfo {
  * Parameters for `system.status`. The method takes no parameters.
  */
 export interface SystemStatusParams {}
+
+/**
+ * A tag with its display name and optional colour.
+ */
+export interface TagDto {
+  /**
+   * Colour as `#rrggbb`, or `null` for the default colour of the interface.
+   */
+  color?: string | null;
+  /**
+   * Display text, 1 to 40 characters.
+   */
+  name: string;
+  /**
+   * Identifier of the tag, used by every other `tags.*` method.
+   */
+  tag_id: string;
+}
+
+/**
+ * Parameters for `tags.assign`.
+ */
+export interface TagsAssignParams {
+  /**
+   * The tag to assign.
+   */
+  tag_id: string;
+  /**
+   * Files and folders that receive the tag. Every target must be in the index.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Result of `tags.assign`.
+ */
+export interface TagsAssignResult {
+  /**
+   * Number of targets that received the tag. Targets that already had it are not counted.
+   */
+  assigned: number;
+  /**
+   * The assigned tag.
+   */
+  tag_id: string;
+}
+
+/**
+ * Parameters for `tags.create`.
+ */
+export interface TagsCreateParams {
+  /**
+   * Optional colour as `#rrggbb`.
+   */
+  color?: string | null;
+  /**
+   * Display text, 1 to 40 characters. Names are unique, ignoring case.
+   */
+  name: string;
+}
+
+/**
+ * Result of `tags.create`.
+ */
+export interface TagsCreateResult {
+  tag: TagDto;
+}
+
+/**
+ * Parameters for `tags.delete`.
+ */
+export interface TagsDeleteParams {
+  /**
+   * The tag to delete. Its assignments disappear with it.
+   */
+  tag_id: string;
+}
+
+/**
+ * Result of `tags.delete`.
+ */
+export interface TagsDeleteResult {
+  /**
+   * Identifier of the deleted tag.
+   */
+  tag_id: string;
+}
+
+/**
+ * Parameters for `tags.list`.
+ */
+export interface TagsListParams {}
+
+/**
+ * Result of `tags.list`.
+ */
+export interface TagsListResult {
+  /**
+   * All tags, ordered by name.
+   */
+  tags: TagDto[];
+}
+
+/**
+ * Parameters for `tags.unassign`.
+ */
+export interface TagsUnassignParams {
+  /**
+   * The tag to remove.
+   */
+  tag_id: string;
+  /**
+   * Files and folders that lose the tag. Every target must be in the index.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Result of `tags.unassign`.
+ */
+export interface TagsUnassignResult {
+  /**
+   * Number of targets that had the tag.
+   */
+  removed: number;
+  /**
+   * The removed tag.
+   */
+  tag_id: string;
+}
+
+/**
+ * Parameters for `tags.update`.
+ */
+export interface TagsUpdateParams {
+  /**
+   * New colour as `#rrggbb`. An empty string removes the colour; leaving it out keeps it.
+   */
+  color?: string | null;
+  /**
+   * New display text. Leave it out to keep the name.
+   */
+  name?: string | null;
+  /**
+   * The tag to change.
+   */
+  tag_id: string;
+}
+
+/**
+ * Result of `tags.update`.
+ */
+export interface TagsUpdateResult {
+  tag: TagDto;
+}
+
+/**
+ * Parameters for `ui.appearance.set`.
+ */
+export interface UiAppearanceSetParams {
+  /**
+   * The colour. `grey` removes a stored colour.
+   */
+  color: "grey" | "red" | "blue" | "green" | "yellow";
+  /**
+   * The folder or file. It must be in the index.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `ui.appearance.set`.
+ */
+export interface UiAppearanceSetResult {
+  /**
+   * The stored colour.
+   */
+  color: "grey" | "red" | "blue" | "green" | "yellow";
+}
+
+/**
+ * Colour of a folder card. `grey` is the default of the interface and removes a stored colour.
+ */
+export type UiColor = "grey" | "red" | "blue" | "green" | "yellow";
+
+/**
+ * Parameters for `ui.pins.add`.
+ */
+export interface UiPinsAddParams {
+  /**
+   * Where the entry is shown. Defaults to `both`.
+   */
+  placement?: "home" | "sidebar" | "both";
+  /**
+   * The folder or file. It must be in the index.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `ui.pins.add`.
+ */
+export interface UiPinsAddResult {
+  pin: PinnedEntryDto;
+}
+
+/**
+ * Parameters for `ui.pins.list`.
+ */
+export interface UiPinsListParams {}
+
+/**
+ * Result of `ui.pins.list`.
+ */
+export interface UiPinsListResult {
+  /**
+   * Pinned entries in their stored order.
+   */
+  pins: PinnedEntryDto[];
+}
+
+/**
+ * Parameters for `ui.pins.remove`.
+ */
+export interface UiPinsRemoveParams {
+  /**
+   * The entry to unpin.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `ui.pins.remove`.
+ */
+export interface UiPinsRemoveResult {
+  /**
+   * Whether the entry was pinned.
+   */
+  removed: boolean;
+}
+
+/**
+ * Parameters for `ui.pins.reorder`. Identifiers that are not pinned are ignored.
+ */
+export interface UiPinsReorderParams {
+  /**
+   * File identifiers in the new order.
+   */
+  entry_ids: FileId[];
+}
+
+/**
+ * Result of `ui.pins.reorder`.
+ */
+export interface UiPinsReorderResult {
+  /**
+   * The pinned entries in their new order.
+   */
+  pins: PinnedEntryDto[];
+}
+
+/**
+ * Parameters for `ui.recent.list`.
+ */
+export interface UiRecentListParams {
+  /**
+   * Maximum number of entries, 1 to 200. Defaults to 20.
+   */
+  limit?: number | null;
+}
+
+/**
+ * Result of `ui.recent.list`.
+ */
+export interface UiRecentListResult {
+  /**
+   * The most recently opened entries, newest first.
+   */
+  entries: RecentEntryDto[];
+}
+
+/**
+ * Parameters for `ui.recent.touch`.
+ */
+export interface UiRecentTouchParams {
+  /**
+   * The folder or file that was opened. It must be in the index.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Result of `ui.recent.touch`.
+ */
+export interface UiRecentTouchResult {
+  /**
+   * Time of this opening, in Unix milliseconds.
+   */
+  opened_at: number;
+}
 
 /**
  * A volume that is currently available.

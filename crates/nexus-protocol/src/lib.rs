@@ -33,11 +33,26 @@ pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
+pub use methods::search::{
+    SearchContentParams, SearchContentResult, SearchFilesParams, SearchFilesResult, SearchFilter,
+    SearchHitDto, SearchMatch, SearchResult, SearchSort,
+};
 pub use methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,
 };
 pub use methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
+pub use methods::tags::{
+    TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult,
+    TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams,
+    TagsUnassignResult, TagsUpdateParams, TagsUpdateResult,
+};
+pub use methods::ui::{
+    PinPlacement, PinnedEntryDto, RecentEntryDto, UiAppearanceSetParams, UiAppearanceSetResult,
+    UiColor, UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult,
+    UiPinsRemoveParams, UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult,
+    UiRecentListParams, UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult,
+};
 pub use methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 pub use request::Request;
 pub use response::{

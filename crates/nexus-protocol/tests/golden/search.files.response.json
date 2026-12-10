@@ -1,0 +1,24 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "items": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "rel_path": "docs\\Übersicht.txt",
+        "name": "Übersicht.txt",
+        "kind": "file",
+        "size": 42,
+        "modified_at": 1764832900000,
+        "match": "name"
+      }
+    ],
+    "next_cursor": "b3BhcXVl",
+    "type_counts": {
+      "txt": 1
+    },
+    "type_counts_capped": false,
+    "took_ms": 3,
+    "index_fresh_at": 1764832950000
+  }
+}

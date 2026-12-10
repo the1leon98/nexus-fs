@@ -115,3 +115,18 @@ pub async fn clear_body(conn: &mut SqliteConnection, entry_id: i64) -> Result<()
         .await?;
     Ok(())
 }
+
+/// Removes every content entry of the installation, for example when content search is switched
+/// off (API.md 5, S4-04).
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn clear_all(conn: &mut SqliteConnection) -> Result<()> {
+    sqlx::query("DELETE FROM file_content_fts WHERE rowid IN (SELECT entry_id FROM content_index)")
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("DELETE FROM content_index")
+        .execute(conn)
+        .await?;
+    Ok(())
+}

@@ -28,6 +28,17 @@
     "FileEntryDto": {
       "description": "An entry of a folder.",
       "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stored folder colour, when the entry is in the index and has one."
+        },
         "created_at": {
           "description": "Creation time in Unix milliseconds.",
           "format": "int64",
@@ -66,6 +77,13 @@
             "integer",
             "null"
           ]
+        },
+        "tags": {
+          "description": "Tags of the entry, when it is in the index.",
+          "items": {
+            "$ref": "#/$defs/TagDto"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -301,6 +319,100 @@
       ],
       "type": "object"
     },
+    "PinPlacement": {
+      "description": "Where a pinned entry is shown.",
+      "oneOf": [
+        {
+          "const": "home",
+          "description": "Only on the home page.",
+          "type": "string"
+        },
+        {
+          "const": "sidebar",
+          "description": "Only in the sidebar.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "On both.",
+          "type": "string"
+        }
+      ]
+    },
+    "PinnedEntryDto": {
+      "description": "One pinned entry.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/PinPlacement",
+          "description": "Where the entry is shown."
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "placement"
+      ],
+      "type": "object"
+    },
+    "RecentEntryDto": {
+      "description": "One entry of the \"Recently opened\" list.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "open_count": {
+          "description": "How often it was opened.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "opened_at": {
+          "description": "When it was opened last, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "opened_at",
+        "open_count"
+      ],
+      "type": "object"
+    },
     "RootDto": {
       "description": "A storage root.",
       "properties": {
@@ -443,6 +555,122 @@
       ],
       "type": "object"
     },
+    "SearchHitDto": {
+      "description": "One result of a search.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "Which part of the entry matched."
+        },
+        "modified_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        },
+        "size": {
+          "description": "Size in bytes, or `null` for everything but files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "modified_at",
+        "match"
+      ],
+      "type": "object"
+    },
+    "SearchMatch": {
+      "description": "Which part of an entry matched.",
+      "oneOf": [
+        {
+          "const": "name",
+          "description": "The name matched.",
+          "type": "string"
+        },
+        {
+          "const": "content",
+          "description": "The indexed content matched.",
+          "type": "string"
+        }
+      ]
+    },
+    "SearchResult": {
+      "description": "Result of `search.files` and `search.content`.",
+      "properties": {
+        "index_fresh_at": {
+          "description": "Age of the oldest searched root if every searched root has a finished scan, else `null`.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "items": {
+          "description": "Results of this page.",
+          "items": {
+            "$ref": "#/$defs/SearchHitDto"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Cursor for the next page, or `null` on the last page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "took_ms": {
+          "description": "Time that the search took, in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_counts": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Number of results per file extension, without the dot. Folders and entries without an\nextension are not counted.",
+          "type": "object"
+        },
+        "type_counts_capped": {
+          "description": "Whether only the first 10,000 results were counted.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "type_counts",
+        "type_counts_capped",
+        "took_ms"
+      ],
+      "type": "object"
+    },
     "SettingDto": {
       "description": "One setting with its current value.",
       "properties": {
@@ -551,6 +779,257 @@
         "uptime_ms",
         "roots_online",
         "roots_total"
+      ],
+      "type": "object"
+    },
+    "TagDto": {
+      "description": "A tag with its display name and optional colour.",
+      "properties": {
+        "color": {
+          "description": "Colour as `#rrggbb`, or `null` for the default colour of the interface.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display text, 1 to 40 characters.",
+          "type": "string"
+        },
+        "tag_id": {
+          "description": "Identifier of the tag, used by every other `tags.*` method.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "TagsAssignResult": {
+      "description": "Result of `tags.assign`.",
+      "properties": {
+        "assigned": {
+          "description": "Number of targets that received the tag. Targets that already had it are not counted.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag_id": {
+          "description": "The assigned tag.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id",
+        "assigned"
+      ],
+      "type": "object"
+    },
+    "TagsCreateResult": {
+      "description": "Result of `tags.create`.",
+      "properties": {
+        "tag": {
+          "$ref": "#/$defs/TagDto",
+          "description": "The new tag."
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "type": "object"
+    },
+    "TagsDeleteResult": {
+      "description": "Result of `tags.delete`.",
+      "properties": {
+        "tag_id": {
+          "description": "Identifier of the deleted tag.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id"
+      ],
+      "type": "object"
+    },
+    "TagsListResult": {
+      "description": "Result of `tags.list`.",
+      "properties": {
+        "tags": {
+          "description": "All tags, ordered by name.",
+          "items": {
+            "$ref": "#/$defs/TagDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tags"
+      ],
+      "type": "object"
+    },
+    "TagsUnassignResult": {
+      "description": "Result of `tags.unassign`.",
+      "properties": {
+        "removed": {
+          "description": "Number of targets that had the tag.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag_id": {
+          "description": "The removed tag.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateResult": {
+      "description": "Result of `tags.update`.",
+      "properties": {
+        "tag": {
+          "$ref": "#/$defs/TagDto",
+          "description": "The changed tag."
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "type": "object"
+    },
+    "UiAppearanceSetResult": {
+      "description": "Result of `ui.appearance.set`.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/UiColor",
+          "description": "The stored colour."
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "type": "object"
+    },
+    "UiColor": {
+      "description": "Colour of a folder card. `grey` is the default of the interface and removes a stored colour.",
+      "oneOf": [
+        {
+          "const": "grey",
+          "description": "No colour.",
+          "type": "string"
+        },
+        {
+          "const": "red",
+          "description": "Red.",
+          "type": "string"
+        },
+        {
+          "const": "blue",
+          "description": "Blue.",
+          "type": "string"
+        },
+        {
+          "const": "green",
+          "description": "Green.",
+          "type": "string"
+        },
+        {
+          "const": "yellow",
+          "description": "Yellow.",
+          "type": "string"
+        }
+      ]
+    },
+    "UiPinsAddResult": {
+      "description": "Result of `ui.pins.add`.",
+      "properties": {
+        "pin": {
+          "$ref": "#/$defs/PinnedEntryDto",
+          "description": "The pinned entry."
+        }
+      },
+      "required": [
+        "pin"
+      ],
+      "type": "object"
+    },
+    "UiPinsListResult": {
+      "description": "Result of `ui.pins.list`.",
+      "properties": {
+        "pins": {
+          "description": "Pinned entries in their stored order.",
+          "items": {
+            "$ref": "#/$defs/PinnedEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "type": "object"
+    },
+    "UiPinsRemoveResult": {
+      "description": "Result of `ui.pins.remove`.",
+      "properties": {
+        "removed": {
+          "description": "Whether the entry was pinned.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "type": "object"
+    },
+    "UiPinsReorderResult": {
+      "description": "Result of `ui.pins.reorder`.",
+      "properties": {
+        "pins": {
+          "description": "The pinned entries in their new order.",
+          "items": {
+            "$ref": "#/$defs/PinnedEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "type": "object"
+    },
+    "UiRecentListResult": {
+      "description": "Result of `ui.recent.list`.",
+      "properties": {
+        "entries": {
+          "description": "The most recently opened entries, newest first.",
+          "items": {
+            "$ref": "#/$defs/RecentEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "UiRecentTouchResult": {
+      "description": "Result of `ui.recent.touch`.",
+      "properties": {
+        "opened_at": {
+          "description": "Time of this opening, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "opened_at"
       ],
       "type": "object"
     },
@@ -788,6 +1267,261 @@
         },
         "result": {
           "$ref": "#/$defs/FilesOpenExternalResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`search.files`: entries whose name matches.",
+      "properties": {
+        "method": {
+          "const": "search.files",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/SearchResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`search.content`: entries whose indexed content matches.",
+      "properties": {
+        "method": {
+          "const": "search.content",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/SearchResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.list`: all tags.",
+      "properties": {
+        "method": {
+          "const": "tags.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.create`: the new tag.",
+      "properties": {
+        "method": {
+          "const": "tags.create",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsCreateResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.update`: the changed tag.",
+      "properties": {
+        "method": {
+          "const": "tags.update",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsUpdateResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.delete`: the removed tag.",
+      "properties": {
+        "method": {
+          "const": "tags.delete",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsDeleteResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.assign`: how many targets received the tag.",
+      "properties": {
+        "method": {
+          "const": "tags.assign",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsAssignResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.unassign`: how many targets lost the tag.",
+      "properties": {
+        "method": {
+          "const": "tags.unassign",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TagsUnassignResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.appearance.set`: the stored colour.",
+      "properties": {
+        "method": {
+          "const": "ui.appearance.set",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiAppearanceSetResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.list`: pinned entries.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiPinsListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.add`: the pinned entry.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.add",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiPinsAddResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.remove`: whether the entry was pinned.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.remove",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiPinsRemoveResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.reorder`: the pins in their new order.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.reorder",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiPinsReorderResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.recent.list`: recently opened entries.",
+      "properties": {
+        "method": {
+          "const": "ui.recent.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiRecentListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.recent.touch`: when the entry was opened.",
+      "properties": {
+        "method": {
+          "const": "ui.recent.touch",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/UiRecentTouchResult"
         }
       },
       "required": [

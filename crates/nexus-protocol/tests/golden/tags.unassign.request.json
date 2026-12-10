@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tags.unassign",
+  "params": {
+    "tag_id": "01900000-0000-7000-8000-0000000000aa",
+    "targets": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "rel_path": "docs\\Übersicht.txt"
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@
 //! areas. Deleting an entry or a tag removes the assignment through the foreign key cascade.
 
 use sqlx::sqlite::SqliteRow;
-use sqlx::{FromRow, Row, SqliteConnection};
+use sqlx::{AssertSqlSafe, FromRow, Row, SqliteConnection};
 use uuid::Uuid;
 
 use crate::error::Result;
@@ -196,4 +196,46 @@ pub async fn entries(conn: &mut SqliteConnection, tag_id: &str) -> Result<Vec<i6
             .fetch_all(conn)
             .await?,
     )
+}
+
+/// A tag together with the entry it labels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryTag {
+    /// Internal identifier of the entry.
+    pub entry_id: i64,
+    /// The tag.
+    pub tag: Tag,
+}
+
+impl<'r> FromRow<'r, SqliteRow> for EntryTag {
+    fn from_row(row: &'r SqliteRow) -> sqlx::Result<Self> {
+        Ok(Self {
+            entry_id: row.try_get("entry_id")?,
+            tag: Tag::from_row(row)?,
+        })
+    }
+}
+
+/// Returns the tags of several entries, each entry grouped together.
+///
+/// Entries without tags are absent from the result.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn of_entries(conn: &mut SqliteConnection, entry_ids: &[i64]) -> Result<Vec<EntryTag>> {
+    if entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = vec!["?"; entry_ids.len()].join(", ");
+    let sql = format!(
+        "SELECT file_tags.entry_id, tags.* FROM tags \
+         JOIN file_tags ON file_tags.tag_id = tags.tag_id \
+         WHERE file_tags.entry_id IN ({placeholders}) \
+         ORDER BY file_tags.entry_id, tags.name_key, tags.tag_id"
+    );
+    let mut query = sqlx::query_as::<_, EntryTag>(AssertSqlSafe(sql));
+    for entry_id in entry_ids {
+        query = query.bind(entry_id);
+    }
+    Ok(query.fetch_all(conn).await?)
 }

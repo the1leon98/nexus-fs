@@ -244,6 +244,26 @@
       ],
       "description": "Refers to a file or folder in exactly one of three ways."
     },
+    "PinPlacement": {
+      "description": "Where a pinned entry is shown.",
+      "oneOf": [
+        {
+          "const": "home",
+          "description": "Only on the home page.",
+          "type": "string"
+        },
+        {
+          "const": "sidebar",
+          "description": "Only in the sidebar.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "On both.",
+          "type": "string"
+        }
+      ]
+    },
     "ReadEncoding": {
       "description": "How `files.read` returns the content.",
       "oneOf": [
@@ -327,6 +347,187 @@
       ],
       "type": "object"
     },
+    "SearchContentParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `search.content`. Same as [`SearchFilesParams`], but the order is always\nrelevance: results with the best match first.",
+      "properties": {
+        "cursor": {
+          "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "filter": {
+          "$ref": "#/$defs/SearchFilter",
+          "default": {},
+          "description": "Restriction of the results."
+        },
+        "limit": {
+          "description": "Maximum number of results, 1 to 1000. Defaults to 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "default": "",
+          "description": "Text to find in a file's content, at most 200 characters. Empty only together with\n`tag_ids`.",
+          "type": "string"
+        },
+        "root_ids": {
+          "description": "Storage roots to search. Empty searches every root the caller may search and read.",
+          "items": {
+            "$ref": "#/$defs/RootId"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "SearchFilesParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `search.files`.",
+      "properties": {
+        "cursor": {
+          "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "filter": {
+          "$ref": "#/$defs/SearchFilter",
+          "default": {},
+          "description": "Restriction of the results."
+        },
+        "limit": {
+          "description": "Maximum number of results, 1 to 1000. Defaults to 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "order": {
+          "$ref": "#/$defs/SortOrder",
+          "default": "asc",
+          "description": "Direction of the order."
+        },
+        "query": {
+          "default": "",
+          "description": "Text to find in a name, at most 200 characters. Empty only together with `tag_ids`.",
+          "type": "string"
+        },
+        "root_ids": {
+          "description": "Storage roots to search. Empty searches every root the caller may search.",
+          "items": {
+            "$ref": "#/$defs/RootId"
+          },
+          "type": "array"
+        },
+        "sort": {
+          "$ref": "#/$defs/SearchSort",
+          "default": "relevance",
+          "description": "Order of the results."
+        }
+      },
+      "type": "object"
+    },
+    "SearchFilter": {
+      "additionalProperties": false,
+      "description": "Restricts a search.",
+      "properties": {
+        "ext": {
+          "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only entries of this kind."
+        },
+        "max_size": {
+          "description": "Only entries of at most this size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_size": {
+          "description": "Only entries of at least this size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified_after": {
+          "description": "Only entries changed at or after this time, in Unix milliseconds.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified_before": {
+          "description": "Only entries changed at or before this time, in Unix milliseconds.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tag_ids": {
+          "description": "Only entries that have **all** of these tags.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "SearchSort": {
+      "description": "Order of search results.",
+      "oneOf": [
+        {
+          "const": "relevance",
+          "description": "Exact name first, then matches at the start of the name, then the rest; shorter names\nbefore longer ones, then the natural name order.",
+          "type": "string"
+        },
+        {
+          "const": "name",
+          "description": "Natural name order.",
+          "type": "string"
+        },
+        {
+          "const": "modified",
+          "description": "Time of the last change.",
+          "type": "string"
+        },
+        {
+          "const": "size",
+          "description": "Size.",
+          "type": "string"
+        }
+      ]
+    },
     "SettingValue": {
       "anyOf": [
         {
@@ -395,6 +596,252 @@
     "SystemStatusParams": {
       "additionalProperties": false,
       "description": "Parameters for `system.status`. The method takes no parameters.",
+      "type": "object"
+    },
+    "TagsAssignParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.assign`.",
+      "properties": {
+        "tag_id": {
+          "description": "The tag to assign.",
+          "type": "string"
+        },
+        "targets": {
+          "description": "Files and folders that receive the tag. Every target must be in the index.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tag_id",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "TagsCreateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.create`.",
+      "properties": {
+        "color": {
+          "description": "Optional colour as `#rrggbb`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display text, 1 to 40 characters. Names are unique, ignoring case.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "TagsDeleteParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.delete`.",
+      "properties": {
+        "tag_id": {
+          "description": "The tag to delete. Its assignments disappear with it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id"
+      ],
+      "type": "object"
+    },
+    "TagsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.list`.",
+      "type": "object"
+    },
+    "TagsUnassignParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.unassign`.",
+      "properties": {
+        "tag_id": {
+          "description": "The tag to remove.",
+          "type": "string"
+        },
+        "targets": {
+          "description": "Files and folders that lose the tag. Every target must be in the index.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tag_id",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `tags.update`.",
+      "properties": {
+        "color": {
+          "description": "New colour as `#rrggbb`. An empty string removes the colour; leaving it out keeps it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "New display text. Leave it out to keep the name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag_id": {
+          "description": "The tag to change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id"
+      ],
+      "type": "object"
+    },
+    "UiAppearanceSetParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.appearance.set`.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/UiColor",
+          "description": "The colour. `grey` removes a stored colour."
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The folder or file. It must be in the index."
+        }
+      },
+      "required": [
+        "target",
+        "color"
+      ],
+      "type": "object"
+    },
+    "UiColor": {
+      "description": "Colour of a folder card. `grey` is the default of the interface and removes a stored colour.",
+      "oneOf": [
+        {
+          "const": "grey",
+          "description": "No colour.",
+          "type": "string"
+        },
+        {
+          "const": "red",
+          "description": "Red.",
+          "type": "string"
+        },
+        {
+          "const": "blue",
+          "description": "Blue.",
+          "type": "string"
+        },
+        {
+          "const": "green",
+          "description": "Green.",
+          "type": "string"
+        },
+        {
+          "const": "yellow",
+          "description": "Yellow.",
+          "type": "string"
+        }
+      ]
+    },
+    "UiPinsAddParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.pins.add`.",
+      "properties": {
+        "placement": {
+          "$ref": "#/$defs/PinPlacement",
+          "default": "both",
+          "description": "Where the entry is shown. Defaults to `both`."
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The folder or file. It must be in the index."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "UiPinsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.pins.list`.",
+      "type": "object"
+    },
+    "UiPinsRemoveParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.pins.remove`.",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The entry to unpin."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "UiPinsReorderParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.pins.reorder`. Identifiers that are not pinned are ignored.",
+      "properties": {
+        "entry_ids": {
+          "description": "File identifiers in the new order.",
+          "items": {
+            "$ref": "#/$defs/FileId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entry_ids"
+      ],
+      "type": "object"
+    },
+    "UiRecentListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.recent.list`.",
+      "properties": {
+        "limit": {
+          "description": "Maximum number of entries, 1 to 200. Defaults to 20.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "UiRecentTouchParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ui.recent.touch`.",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The folder or file that was opened. It must be in the index."
+        }
+      },
+      "required": [
+        "target"
+      ],
       "type": "object"
     },
     "VolumesListParams": {
@@ -568,6 +1015,261 @@
         },
         "params": {
           "$ref": "#/$defs/FilesOpenExternalParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`search.files`: find entries by their name.",
+      "properties": {
+        "method": {
+          "const": "search.files",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SearchFilesParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`search.content`: find entries by words in their indexed content.",
+      "properties": {
+        "method": {
+          "const": "search.content",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SearchContentParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.list`: all tags.",
+      "properties": {
+        "method": {
+          "const": "tags.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.create`: add a tag.",
+      "properties": {
+        "method": {
+          "const": "tags.create",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsCreateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.update`: rename or recolour a tag.",
+      "properties": {
+        "method": {
+          "const": "tags.update",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsUpdateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.delete`: remove a tag and its assignments.",
+      "properties": {
+        "method": {
+          "const": "tags.delete",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsDeleteParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.assign`: label entries with a tag.",
+      "properties": {
+        "method": {
+          "const": "tags.assign",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsAssignParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`tags.unassign`: remove a tag from entries.",
+      "properties": {
+        "method": {
+          "const": "tags.unassign",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TagsUnassignParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.appearance.set`: store the colour of an entry.",
+      "properties": {
+        "method": {
+          "const": "ui.appearance.set",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiAppearanceSetParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.list`: pinned entries.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiPinsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.add`: pin an entry.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.add",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiPinsAddParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.remove`: unpin an entry.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.remove",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiPinsRemoveParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.pins.reorder`: change the order of the pins.",
+      "properties": {
+        "method": {
+          "const": "ui.pins.reorder",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiPinsReorderParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.recent.list`: recently opened entries.",
+      "properties": {
+        "method": {
+          "const": "ui.recent.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiRecentListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ui.recent.touch`: remember that an entry was opened.",
+      "properties": {
+        "method": {
+          "const": "ui.recent.touch",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UiRecentTouchParams"
         }
       },
       "required": [

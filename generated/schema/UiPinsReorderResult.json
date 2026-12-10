@@ -1,0 +1,97 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "PinPlacement": {
+      "description": "Where a pinned entry is shown.",
+      "oneOf": [
+        {
+          "const": "home",
+          "description": "Only on the home page.",
+          "type": "string"
+        },
+        {
+          "const": "sidebar",
+          "description": "Only in the sidebar.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "On both.",
+          "type": "string"
+        }
+      ]
+    },
+    "PinnedEntryDto": {
+      "description": "One pinned entry.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/PinPlacement",
+          "description": "Where the entry is shown."
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "placement"
+      ],
+      "type": "object"
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ui.pins.reorder`.",
+  "properties": {
+    "pins": {
+      "description": "The pinned entries in their new order.",
+      "items": {
+        "$ref": "#/$defs/PinnedEntryDto"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "pins"
+  ],
+  "title": "UiPinsReorderResult",
+  "type": "object"
+}

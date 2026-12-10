@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A tag with its display name and optional colour.",
+  "properties": {
+    "color": {
+      "description": "Colour as `#rrggbb`, or `null` for the default colour of the interface.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "Display text, 1 to 40 characters.",
+      "type": "string"
+    },
+    "tag_id": {
+      "description": "Identifier of the tag, used by every other `tags.*` method.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id",
+    "name"
+  ],
+  "title": "TagDto",
+  "type": "object"
+}

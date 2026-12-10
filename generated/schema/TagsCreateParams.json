@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `tags.create`.",
+  "properties": {
+    "color": {
+      "description": "Optional colour as `#rrggbb`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "Display text, 1 to 40 characters. Names are unique, ignoring case.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "TagsCreateParams",
+  "type": "object"
+}

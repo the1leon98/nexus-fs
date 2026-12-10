@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "UiColor": {
+      "description": "Colour of a folder card. `grey` is the default of the interface and removes a stored colour.",
+      "oneOf": [
+        {
+          "const": "grey",
+          "description": "No colour.",
+          "type": "string"
+        },
+        {
+          "const": "red",
+          "description": "Red.",
+          "type": "string"
+        },
+        {
+          "const": "blue",
+          "description": "Blue.",
+          "type": "string"
+        },
+        {
+          "const": "green",
+          "description": "Green.",
+          "type": "string"
+        },
+        {
+          "const": "yellow",
+          "description": "Yellow.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ui.appearance.set`.",
+  "properties": {
+    "color": {
+      "$ref": "#/$defs/UiColor",
+      "description": "The stored colour."
+    }
+  },
+  "required": [
+    "color"
+  ],
+  "title": "UiAppearanceSetResult",
+  "type": "object"
+}

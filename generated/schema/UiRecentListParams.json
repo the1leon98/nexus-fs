@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ui.recent.list`.",
+  "properties": {
+    "limit": {
+      "description": "Maximum number of entries, 1 to 200. Defaults to 20.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "title": "UiRecentListParams",
+  "type": "object"
+}

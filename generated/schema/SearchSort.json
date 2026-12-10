@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Order of search results.",
+  "oneOf": [
+    {
+      "const": "relevance",
+      "description": "Exact name first, then matches at the start of the name, then the rest; shorter names\nbefore longer ones, then the natural name order.",
+      "type": "string"
+    },
+    {
+      "const": "name",
+      "description": "Natural name order.",
+      "type": "string"
+    },
+    {
+      "const": "modified",
+      "description": "Time of the last change.",
+      "type": "string"
+    },
+    {
+      "const": "size",
+      "description": "Size.",
+      "type": "string"
+    }
+  ],
+  "title": "SearchSort"
+}

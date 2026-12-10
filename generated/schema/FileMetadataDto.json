@@ -3,6 +3,17 @@
     "FileEntryDto": {
       "description": "An entry of a folder.",
       "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stored folder colour, when the entry is in the index and has one."
+        },
         "created_at": {
           "description": "Creation time in Unix milliseconds.",
           "format": "int64",
@@ -41,6 +52,13 @@
             "integer",
             "null"
           ]
+        },
+        "tags": {
+          "description": "Tags of the entry, when it is in the index.",
+          "items": {
+            "$ref": "#/$defs/TagDto"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -77,6 +95,61 @@
     "RootId": {
       "description": "Identifier of a configured storage root.",
       "type": "string"
+    },
+    "TagDto": {
+      "description": "A tag with its display name and optional colour.",
+      "properties": {
+        "color": {
+          "description": "Colour as `#rrggbb`, or `null` for the default colour of the interface.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display text, 1 to 40 characters.",
+          "type": "string"
+        },
+        "tag_id": {
+          "description": "Identifier of the tag, used by every other `tags.*` method.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "UiColor": {
+      "description": "Colour of a folder card. `grey` is the default of the interface and removes a stored colour.",
+      "oneOf": [
+        {
+          "const": "grey",
+          "description": "No colour.",
+          "type": "string"
+        },
+        {
+          "const": "red",
+          "description": "Red.",
+          "type": "string"
+        },
+        {
+          "const": "blue",
+          "description": "Blue.",
+          "type": "string"
+        },
+        {
+          "const": "green",
+          "description": "Green.",
+          "type": "string"
+        },
+        {
+          "const": "yellow",
+          "description": "Yellow.",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -74,6 +74,29 @@ pub async fn color(conn: &mut SqliteConnection, entry_id: i64) -> Result<Option<
     )
 }
 
+/// Returns the chosen colours of several entries.
+///
+/// Entries without a stored colour are absent from the result.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn colors_of(
+    conn: &mut SqliteConnection,
+    entry_ids: &[i64],
+) -> Result<Vec<(i64, AppearanceColor)>> {
+    if entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = vec!["?"; entry_ids.len()].join(", ");
+    let sql =
+        format!("SELECT entry_id, color FROM entry_appearance WHERE entry_id IN ({placeholders})");
+    let mut query = sqlx::query_as::<_, (i64, AppearanceColor)>(sqlx::AssertSqlSafe(sql));
+    for entry_id in entry_ids {
+        query = query.bind(entry_id);
+    }
+    Ok(query.fetch_all(conn).await?)
+}
+
 /// Removes the chosen colour. Returns `false` if the entry had none.
 ///
 /// # Errors
@@ -165,6 +188,35 @@ pub async fn pins(
     })
 }
 
+/// Returns the pinned entries together with their placement, in their stored order.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn pin_rows(
+    conn: &mut SqliteConnection,
+    placement: Option<PinPlacement>,
+) -> Result<Vec<(i64, PinPlacement)>> {
+    Ok(match placement {
+        None => {
+            sqlx::query_as(
+                "SELECT entry_id, placement FROM pinned_entries \
+                            ORDER BY position, entry_id",
+            )
+            .fetch_all(conn)
+            .await?
+        }
+        Some(placement) => {
+            sqlx::query_as(
+                "SELECT entry_id, placement FROM pinned_entries \
+                 WHERE placement = ?1 OR placement = 'both' ORDER BY position, entry_id",
+            )
+            .bind(placement)
+            .fetch_all(conn)
+            .await?
+        }
+    })
+}
+
 /// Remembers that an entry was opened and drops everything beyond the newest [`RECENT_LIMIT`].
 ///
 /// # Errors
@@ -200,6 +252,20 @@ pub async fn touch_recent(
 pub async fn recent(conn: &mut SqliteConnection, limit: u32) -> Result<Vec<i64>> {
     Ok(sqlx::query_scalar(
         "SELECT entry_id FROM recent_entries ORDER BY opened_at DESC, entry_id DESC LIMIT ?1",
+    )
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns the most recently opened entries with their time and count, newest first.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn recent_rows(conn: &mut SqliteConnection, limit: u32) -> Result<Vec<(i64, i64, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT entry_id, opened_at, open_count FROM recent_entries \
+         ORDER BY opened_at DESC, entry_id DESC LIMIT ?1",
     )
     .bind(limit)
     .fetch_all(conn)

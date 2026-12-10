@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ui.pins.remove`.",
+  "properties": {
+    "removed": {
+      "description": "Whether the entry was pinned.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "removed"
+  ],
+  "title": "UiPinsRemoveResult",
+  "type": "object"
+}

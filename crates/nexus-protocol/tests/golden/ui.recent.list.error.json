@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The limit must be between 1 and 200",
+    "data": {
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where a pinned entry is shown.",
+  "oneOf": [
+    {
+      "const": "home",
+      "description": "Only on the home page.",
+      "type": "string"
+    },
+    {
+      "const": "sidebar",
+      "description": "Only in the sidebar.",
+      "type": "string"
+    },
+    {
+      "const": "both",
+      "description": "On both.",
+      "type": "string"
+    }
+  ],
+  "title": "PinPlacement"
+}

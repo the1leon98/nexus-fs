@@ -1,0 +1,16 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "entries": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "rel_path": "docs",
+        "name": "docs",
+        "kind": "folder",
+        "opened_at": 1764832950000,
+        "open_count": 2
+      }
+    ]
+  }
+}

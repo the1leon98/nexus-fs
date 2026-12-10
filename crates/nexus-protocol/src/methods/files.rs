@@ -126,6 +126,12 @@ pub struct FileEntryDto {
     pub hidden: bool,
     /// Whether the entry is marked as read-only.
     pub read_only: bool,
+    /// Tags of the entry, when it is in the index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<crate::methods::tags::TagDto>,
+    /// Stored folder colour, when the entry is in the index and has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::methods::ui::UiColor>,
 }
 
 /// Result of `files.list`.

@@ -16,11 +16,26 @@ use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
+use crate::methods::search::{
+    SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult,
+    SearchSort,
+};
 use crate::methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,
 };
 use crate::methods::system::{IndexStatusInfo, StatusInfo, SystemStatusParams};
+use crate::methods::tags::{
+    TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult,
+    TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams,
+    TagsUnassignResult, TagsUpdateParams, TagsUpdateResult,
+};
+use crate::methods::ui::{
+    PinPlacement, PinnedEntryDto, RecentEntryDto, UiAppearanceSetParams, UiAppearanceSetResult,
+    UiColor, UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult,
+    UiPinsRemoveParams, UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult,
+    UiRecentListParams, UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult,
+};
 use crate::methods::volumes::{FsType, VolumeDto, VolumesListParams, VolumesListResult};
 use crate::request::Request;
 use crate::response::{
@@ -88,6 +103,44 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("PathRef", schema_for!(PathRef)),
         ("ReadEncoding", schema_for!(ReadEncoding)),
         ("SortOrder", schema_for!(SortOrder)),
+        ("SearchSort", schema_for!(SearchSort)),
+        ("SearchMatch", schema_for!(SearchMatch)),
+        ("SearchFilter", schema_for!(SearchFilter)),
+        ("SearchFilesParams", schema_for!(SearchFilesParams)),
+        ("SearchContentParams", schema_for!(SearchContentParams)),
+        ("SearchHitDto", schema_for!(SearchHitDto)),
+        ("SearchResult", schema_for!(SearchResult)),
+        ("TagDto", schema_for!(TagDto)),
+        ("TagsListParams", schema_for!(TagsListParams)),
+        ("TagsListResult", schema_for!(TagsListResult)),
+        ("TagsCreateParams", schema_for!(TagsCreateParams)),
+        ("TagsCreateResult", schema_for!(TagsCreateResult)),
+        ("TagsUpdateParams", schema_for!(TagsUpdateParams)),
+        ("TagsUpdateResult", schema_for!(TagsUpdateResult)),
+        ("TagsDeleteParams", schema_for!(TagsDeleteParams)),
+        ("TagsDeleteResult", schema_for!(TagsDeleteResult)),
+        ("TagsAssignParams", schema_for!(TagsAssignParams)),
+        ("TagsAssignResult", schema_for!(TagsAssignResult)),
+        ("TagsUnassignParams", schema_for!(TagsUnassignParams)),
+        ("TagsUnassignResult", schema_for!(TagsUnassignResult)),
+        ("UiColor", schema_for!(UiColor)),
+        ("PinPlacement", schema_for!(PinPlacement)),
+        ("UiAppearanceSetParams", schema_for!(UiAppearanceSetParams)),
+        ("UiAppearanceSetResult", schema_for!(UiAppearanceSetResult)),
+        ("PinnedEntryDto", schema_for!(PinnedEntryDto)),
+        ("UiPinsListParams", schema_for!(UiPinsListParams)),
+        ("UiPinsListResult", schema_for!(UiPinsListResult)),
+        ("UiPinsAddParams", schema_for!(UiPinsAddParams)),
+        ("UiPinsAddResult", schema_for!(UiPinsAddResult)),
+        ("UiPinsRemoveParams", schema_for!(UiPinsRemoveParams)),
+        ("UiPinsRemoveResult", schema_for!(UiPinsRemoveResult)),
+        ("UiPinsReorderParams", schema_for!(UiPinsReorderParams)),
+        ("UiPinsReorderResult", schema_for!(UiPinsReorderResult)),
+        ("UiRecentListParams", schema_for!(UiRecentListParams)),
+        ("RecentEntryDto", schema_for!(RecentEntryDto)),
+        ("UiRecentListResult", schema_for!(UiRecentListResult)),
+        ("UiRecentTouchParams", schema_for!(UiRecentTouchParams)),
+        ("UiRecentTouchResult", schema_for!(UiRecentTouchResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

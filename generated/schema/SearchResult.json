@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "SearchHitDto": {
+      "description": "One result of a search.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "Which part of the entry matched."
+        },
+        "modified_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the entry."
+        },
+        "size": {
+          "description": "Size in bytes, or `null` for everything but files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "modified_at",
+        "match"
+      ],
+      "type": "object"
+    },
+    "SearchMatch": {
+      "description": "Which part of an entry matched.",
+      "oneOf": [
+        {
+          "const": "name",
+          "description": "The name matched.",
+          "type": "string"
+        },
+        {
+          "const": "content",
+          "description": "The indexed content matched.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `search.files` and `search.content`.",
+  "properties": {
+    "index_fresh_at": {
+      "description": "Age of the oldest searched root if every searched root has a finished scan, else `null`.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "items": {
+      "description": "Results of this page.",
+      "items": {
+        "$ref": "#/$defs/SearchHitDto"
+      },
+      "type": "array"
+    },
+    "next_cursor": {
+      "description": "Cursor for the next page, or `null` on the last page.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "took_ms": {
+      "description": "Time that the search took, in milliseconds.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "type_counts": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Number of results per file extension, without the dot. Folders and entries without an\nextension are not counted.",
+      "type": "object"
+    },
+    "type_counts_capped": {
+      "description": "Whether only the first 10,000 results were counted.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "items",
+    "type_counts",
+    "type_counts_capped",
+    "took_ms"
+  ],
+  "title": "SearchResult",
+  "type": "object"
+}

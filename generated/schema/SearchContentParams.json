@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "SearchFilter": {
+      "additionalProperties": false,
+      "description": "Restricts a search.",
+      "properties": {
+        "ext": {
+          "description": "Only files with one of these extensions, ignoring case. Folders are not affected.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only entries of this kind."
+        },
+        "max_size": {
+          "description": "Only entries of at most this size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_size": {
+          "description": "Only entries of at least this size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified_after": {
+          "description": "Only entries changed at or after this time, in Unix milliseconds.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified_before": {
+          "description": "Only entries changed at or before this time, in Unix milliseconds.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tag_ids": {
+          "description": "Only entries that have **all** of these tags.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `search.content`. Same as [`SearchFilesParams`], but the order is always\nrelevance: results with the best match first.",
+  "properties": {
+    "cursor": {
+      "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "filter": {
+      "$ref": "#/$defs/SearchFilter",
+      "default": {},
+      "description": "Restriction of the results."
+    },
+    "limit": {
+      "description": "Maximum number of results, 1 to 1000. Defaults to 200.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "query": {
+      "default": "",
+      "description": "Text to find in a file's content, at most 200 characters. Empty only together with\n`tag_ids`.",
+      "type": "string"
+    },
+    "root_ids": {
+      "description": "Storage roots to search. Empty searches every root the caller may search and read.",
+      "items": {
+        "$ref": "#/$defs/RootId"
+      },
+      "type": "array"
+    }
+  },
+  "title": "SearchContentParams",
+  "type": "object"
+}

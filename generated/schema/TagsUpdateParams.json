@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `tags.update`.",
+  "properties": {
+    "color": {
+      "description": "New colour as `#rrggbb`. An empty string removes the colour; leaving it out keeps it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "New display text. Leave it out to keep the name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tag_id": {
+      "description": "The tag to change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id"
+  ],
+  "title": "TagsUpdateParams",
+  "type": "object"
+}

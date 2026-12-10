@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
+    "PathRef": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "By its identifier in the index. Not available before the index exists.",
+          "properties": {
+            "file_id": {
+              "$ref": "#/$defs/FileId",
+              "description": "Identifier of the entry."
+            }
+          },
+          "required": [
+            "file_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By its absolute path, which must be inside a storage root.",
+          "properties": {
+            "path": {
+              "description": "Absolute path, for example `D:\\Projects\\a.txt`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "By a path relative to a storage root.",
+          "properties": {
+            "rel_path": {
+              "description": "Path below the root. Empty for the root itself.",
+              "type": "string"
+            },
+            "root_id": {
+              "$ref": "#/$defs/RootId",
+              "description": "The storage root."
+            }
+          },
+          "required": [
+            "root_id",
+            "rel_path"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Refers to a file or folder in exactly one of three ways."
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `tags.assign`.",
+  "properties": {
+    "tag_id": {
+      "description": "The tag to assign.",
+      "type": "string"
+    },
+    "targets": {
+      "description": "Files and folders that receive the tag. Every target must be in the index.",
+      "items": {
+        "$ref": "#/$defs/PathRef"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "tag_id",
+    "targets"
+  ],
+  "title": "TagsAssignParams",
+  "type": "object"
+}

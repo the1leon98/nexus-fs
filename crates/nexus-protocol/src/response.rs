@@ -8,8 +8,17 @@ use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult,
 };
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
+use crate::methods::search::{SearchContentResult, SearchFilesResult};
 use crate::methods::settings::{SettingsGetResult, SettingsSetResult};
 use crate::methods::system::StatusInfo;
+use crate::methods::tags::{
+    TagsAssignResult, TagsCreateResult, TagsDeleteResult, TagsListResult, TagsUnassignResult,
+    TagsUpdateResult,
+};
+use crate::methods::ui::{
+    UiAppearanceSetResult, UiPinsAddResult, UiPinsListResult, UiPinsRemoveResult,
+    UiPinsReorderResult, UiRecentListResult, UiRecentTouchResult,
+};
 use crate::methods::volumes::VolumesListResult;
 use crate::request::Request;
 
@@ -50,6 +59,51 @@ pub enum Response {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalResult),
+    /// `search.files`: entries whose name matches.
+    #[serde(rename = "search.files")]
+    SearchFiles(SearchFilesResult),
+    /// `search.content`: entries whose indexed content matches.
+    #[serde(rename = "search.content")]
+    SearchContent(SearchContentResult),
+    /// `tags.list`: all tags.
+    #[serde(rename = "tags.list")]
+    TagsList(TagsListResult),
+    /// `tags.create`: the new tag.
+    #[serde(rename = "tags.create")]
+    TagsCreate(TagsCreateResult),
+    /// `tags.update`: the changed tag.
+    #[serde(rename = "tags.update")]
+    TagsUpdate(TagsUpdateResult),
+    /// `tags.delete`: the removed tag.
+    #[serde(rename = "tags.delete")]
+    TagsDelete(TagsDeleteResult),
+    /// `tags.assign`: how many targets received the tag.
+    #[serde(rename = "tags.assign")]
+    TagsAssign(TagsAssignResult),
+    /// `tags.unassign`: how many targets lost the tag.
+    #[serde(rename = "tags.unassign")]
+    TagsUnassign(TagsUnassignResult),
+    /// `ui.appearance.set`: the stored colour.
+    #[serde(rename = "ui.appearance.set")]
+    UiAppearanceSet(UiAppearanceSetResult),
+    /// `ui.pins.list`: pinned entries.
+    #[serde(rename = "ui.pins.list")]
+    UiPinsList(UiPinsListResult),
+    /// `ui.pins.add`: the pinned entry.
+    #[serde(rename = "ui.pins.add")]
+    UiPinsAdd(UiPinsAddResult),
+    /// `ui.pins.remove`: whether the entry was pinned.
+    #[serde(rename = "ui.pins.remove")]
+    UiPinsRemove(UiPinsRemoveResult),
+    /// `ui.pins.reorder`: the pins in their new order.
+    #[serde(rename = "ui.pins.reorder")]
+    UiPinsReorder(UiPinsReorderResult),
+    /// `ui.recent.list`: recently opened entries.
+    #[serde(rename = "ui.recent.list")]
+    UiRecentList(UiRecentListResult),
+    /// `ui.recent.touch`: when the entry was opened.
+    #[serde(rename = "ui.recent.touch")]
+    UiRecentTouch(UiRecentTouchResult),
     /// `settings.get`: known settings with their values.
     #[serde(rename = "settings.get")]
     SettingsGet(SettingsGetResult),

@@ -8,6 +8,7 @@ pub mod content;
 pub mod entries;
 pub mod roots;
 pub mod scans;
+pub mod search;
 pub mod settings;
 pub mod tags;
 pub mod ui;

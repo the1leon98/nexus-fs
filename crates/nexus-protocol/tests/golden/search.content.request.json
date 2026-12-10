@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "search.content",
+  "params": {
+    "query": "\"genaue Wortgruppe\" wort*",
+    "root_ids": ["01900000-0000-7000-8000-000000000001"],
+    "filter": {
+      "kind": "file",
+      "ext": ["md"]
+    },
+    "limit": 5
+  }
+}
