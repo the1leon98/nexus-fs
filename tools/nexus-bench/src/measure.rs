@@ -9,7 +9,8 @@ use anyhow::{Context, Result, bail};
 use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext};
 use nexus_protocol::{
     Event, FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, PathRef, Request,
-    Response, RootDto, RootId, RootsAddParams, SessionId, SortOrder, SystemStatusParams,
+    Response, RootDto, RootId, RootsAddParams, SearchFilesParams, SearchFilter, SearchSort,
+    SessionId, SortOrder, SystemStatusParams,
 };
 use tokio::sync::broadcast;
 
@@ -55,6 +56,8 @@ pub struct BenchResult {
     pub list_first: Stats,
     pub list_last: Stats,
     pub metadata: Stats,
+    /// Name search in the root, the target value from TESTING.md 6.1 (S4-03).
+    pub search: Stats,
     pub incremental: Stats,
     /// One changed file in the root folder, which is the large folder of DS-FLAT (S4-02).
     pub incremental_large: Stats,
@@ -99,6 +102,15 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     let data_dir = temporary_data_dir()?;
     let context = context();
     let mut core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    // Content extraction would compete with the measurements and is not part of them.
+    core.handle(
+        &context,
+        Request::SettingsSet(nexus_protocol::SettingsSetParams {
+            key: "index.content.enabled".to_owned(),
+            value: nexus_protocol::SettingValue::Bool(false),
+        }),
+    )
+    .await?;
 
     // 1. First index.
     let root = add_root(&core, &context, &absolute).await?;
@@ -146,6 +158,7 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     .await?;
 
     let metadata = measure_metadata(&core, &context, root.root_id, &first_page, runs).await?;
+    let search = measure_search(&core, &context, root.root_id, runs).await?;
 
     // A small folder for the incremental measurement is created only now: the listing above must
     // measure the dataset as generated, and the folder keeps the watched change small. The one
@@ -179,6 +192,7 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
         list_first,
         list_last,
         metadata,
+        search,
         incremental,
         incremental_large,
         load,
@@ -335,6 +349,40 @@ async fn measure_metadata(
             }),
         )
         .await?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// Measures a name search with a fixed query that matches about a hundred dataset files.
+async fn measure_search(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    runs: usize,
+) -> Result<Stats> {
+    let mut samples = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let started = Instant::now();
+        let response = core
+            .handle(
+                context,
+                Request::SearchFiles(SearchFilesParams {
+                    query: "file-0500".to_owned(),
+                    root_ids: vec![root_id],
+                    filter: SearchFilter::default(),
+                    sort: SearchSort::Relevance,
+                    order: SortOrder::Asc,
+                    limit: Some(200),
+                    cursor: None,
+                }),
+            )
+            .await?;
+        match response {
+            Response::SearchFiles(result) if !result.items.is_empty() => {}
+            Response::SearchFiles(_) => bail!("the name search found nothing"),
+            other => bail!("unexpected response to search.files: {other:?}"),
+        }
         samples.push(started.elapsed());
     }
     Ok(stats(&samples))

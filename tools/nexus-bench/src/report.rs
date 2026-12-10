@@ -182,6 +182,7 @@ werden im manuellen Testplan geprüft.
 {list_first_row}
 {list_last_row}
 {metadata_row}
+{search_row}
 {incremental_row}
 {incremental_large_row}
 
@@ -189,9 +190,9 @@ werden im manuellen Testplan geprüft.
 |---|---|
 | Indizierten Ordner öffnen (`files.list`, erste Seite 500) | {open_assessment} |
 | Metadatenabfrage | {metadata_assessment} |
+| Dateinamensuche (100k Einträge) | {search_assessment} |
 | Inkrementelle Änderung (1 Datei) bis Index aktuell | {incremental_assessment} |
 | Inkrementelle Änderung im großen Ordner (1 Datei) | {incremental_large_assessment} |
-| Dateinamensuche (100k Einträge) | nicht gemessen – folgt mit der Suche in Sprint 4 |
 | KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | nicht gemessen – MCP folgt in Sprint 6 |
 | Scrollen in 100k-Liste (≥ 55 FPS) | nicht gemessen – UI-Messung, manueller Testplan |
 
@@ -219,6 +220,8 @@ Der Wurzelordner enthält {root_files} Einträge.
 - Der lokale Datensatzpfad steht nicht im Bericht, damit keine Benutzerpfade veröffentlicht werden.
 - Der Abgleich nach 1 % Änderungen wurde nach einem Neustart des Core gemessen.
 - Der Watcher-Test legt die Dateien so schnell wie möglich an; die tatsächliche Dauer steht oben.
+- Die Inhaltssuche (`index.content.enabled`) war während der Messung ausgeschaltet, damit sie nicht
+  mit den Messwerten konkurriert.
 "#,
         dataset = result.dataset,
         date = environment.date,
@@ -242,6 +245,7 @@ Der Wurzelordner enthält {root_files} Einträge.
         list_first_row = table_row("`files.list` erste Seite", "< 100 ms", result.list_first),
         list_last_row = table_row("`files.list` letzte Seite", "< 100 ms", result.list_last),
         metadata_row = table_row("Metadatenabfrage", "< 50 ms", result.metadata),
+        search_row = table_row("Dateinamensuche", "< 100 ms", result.search),
         incremental_row = table_row("Inkrementelle Änderung", "< 1 s", result.incremental),
         incremental_large_row = table_row(
             "Inkrementelle Änderung im großen Ordner",
@@ -250,6 +254,7 @@ Der Wurzelordner enthält {root_files} Einträge.
         ),
         open_assessment = assessment(result.list_first, 100.0),
         metadata_assessment = assessment(result.metadata, 50.0),
+        search_assessment = assessment(result.search, 100.0),
         incremental_assessment = assessment(result.incremental, 1000.0),
         incremental_large_assessment = assessment(result.incremental_large, 1000.0),
         load_files = result.load.files,

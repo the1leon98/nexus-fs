@@ -15,6 +15,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `nexus_filesystem::natural_sort_key` turns a name into a byte-comparable key whose order is exactly
   `natural_cmp`. A property test over 10,000 generated pairs covers digit runs with leading zeros,
   several scripts, punctuation and case mappings with a different UTF-8 width.
+- `search.files` (S4-03) searches names across all permitted roots with the filters `kind`, `ext`,
+  `modified_after`/`modified_before`, `min_size`/`max_size` and `tag_ids`, the sorts `relevance`,
+  `name`, `modified` and `size`, and a versioned cursor. A query of three or more characters is bound
+  as one quoted FTS5 string against the trigram index; one or two characters use the `name_key`
+  prefix. `type_counts` stop after 10,000 hits and `index_fresh_at` reports the oldest scanned root.
+- `search.content` (S4-04) searches the indexed text with `bm25` relevance. Words must all occur,
+  `"exact phrase"` and `word*` are supported, and every term is translated into a quoted FTS5 string.
+  Only roots with `search` and `read` are searched.
+- `tags.list`, `tags.create`, `tags.update`, `tags.delete`, `tags.assign` and `tags.unassign` manage
+  labels with an optional `#rrggbb` colour; names are 1–40 characters and unique ignoring case.
+  `ui.appearance.set`, `ui.pins.*` and `ui.recent.*` store folder colours, pinned entries with
+  placement and order, and the 200 most recently opened entries. All of them are reserved for the
+  user and require the target to be in the index (`NOT_FOUND` with `reason = not_indexed`).
+  `files.list` and `files.get_metadata` return `tags` and `color` for indexed entries.
 
 ### Changed
 - `files.list` sorts, filters and pages an indexed folder in SQL: folders first, then the sort value,
@@ -30,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   name instead of comparing the UTF-8 byte lengths. This keeps "case differences alone compare equal"
   for the rare letters whose upper-case form has a different width and makes the order reproducible
   by a stored sort key.
+- The core extracts file contents after every successful scan or reconcile in a background worker
+  with low priority. Watcher changes index only the affected files; a compared folder triggers a full
+  content run. `index.content.enabled = false` removes the stored text at once, and
+  `index.content.max_bytes` limits the file size.
+- `nexus-bench` measures the name search on the dataset and reports it against the 100 ms target.
 
 ### Fixed
 - `system.status` reports `index.last_finished_at` from `scan_runs`, so the status bar shows the real
