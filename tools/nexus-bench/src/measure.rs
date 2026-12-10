@@ -91,10 +91,6 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     }
     let absolute =
         std::path::absolute(dataset).with_context(|| format!("resolving {}", dataset.display()))?;
-    // A small folder for the incremental measurement, so one file change does not force the
-    // watcher to compare a very large folder on every run.
-    let live_dir = absolute.join("live");
-    fs::create_dir_all(&live_dir).with_context(|| format!("creating {}", live_dir.display()))?;
     let (files, folders, bytes) = generate::count_entries(&absolute)?;
     if files == 0 {
         bail!("{} contains no files", absolute.display());
@@ -150,6 +146,13 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     .await?;
 
     let metadata = measure_metadata(&core, &context, root.root_id, &first_page, runs).await?;
+
+    // A small folder for the incremental measurement is created only now: the listing above must
+    // measure the dataset as generated, and the folder keeps the watched change small. The one
+    // comparison of the large folder that creates it is setup, not part of the measurement.
+    let live_dir = absolute.join("live");
+    fs::create_dir_all(&live_dir).with_context(|| format!("creating {}", live_dir.display()))?;
+    wait_until_folder_indexed(&core, &context, root.root_id, "live").await?;
     let incremental = measure_incremental(&core, &absolute, root.root_id, runs).await?;
     let incremental_large = measure_incremental_large(&core, &absolute, root.root_id, runs).await?;
 
@@ -335,6 +338,27 @@ async fn measure_metadata(
         samples.push(started.elapsed());
     }
     Ok(stats(&samples))
+}
+
+/// Waits until a new folder is in the index, so its changes are compared as single entries.
+async fn wait_until_folder_indexed(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    rel_path: &str,
+) -> Result<()> {
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        if let Ok(page) = list_page(core, context, root_id, rel_path, None).await
+            && page.index_fresh_at.is_some()
+        {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            bail!("the folder {rel_path} was not indexed within {INDEX_TIMEOUT:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 async fn measure_incremental(
