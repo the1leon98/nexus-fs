@@ -52,9 +52,9 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-132 | Eigenes Handle-Verfahren statt cap-std | accepted |
 | D-134 | nexus-db legt seine eigenen Ordner an | accepted |
 | D-136 | Entwicklungswerkzeuge in `tools/` dürfen `std::fs` nutzen | accepted |
-| D-137 | Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge | proposed |
-| D-138 | Schnittstelle für UI-Daten (`ui.*`) | proposed |
-| D-139 | Dateivorschau ohne Ausführung von Inhalten | proposed |
+| D-137 | Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge | accepted |
+| D-138 | Schnittstelle für UI-Daten (`ui.*`) | accepted |
+| D-139 | Dateivorschau ohne Ausführung von Inhalten | accepted |
 
 ---
 
@@ -331,7 +331,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** Crates unter `crates/` und Programme unter `bins/` und `apps/` bleiben an die Regel gebunden.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-09.
 
-### D-137 Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge — proposed
+### D-137 Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge — accepted
 - **Kontext:** Benchmark Sprint 3: In einem Ordner mit 100.000 Einträgen braucht `files.list` p95 1,57 s und eine geänderte Datei
   p95 49,6 s bis zum Index. Die natürliche Sortierung läuft nur im Core, deshalb werden alle Kinder geladen; jedes Watcher-Ereignis
   liest den ganzen Ordner neu.
@@ -345,8 +345,9 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Sortierung im Core mit Zwischenspeicher je Ordner (Speicher, Ungültigwerden schwierig); Sortierung nach `name_key`
   statt natürlich (widerspricht der Entscheidung vom 2026-12-09); nur Ordner-Abgleich beschleunigen (bleibt linear).
 - **Konsequenzen:** Jeder Schreibweg muss `sort_key` setzen; ein Property-Test sichert die Gleichheit mit `natural_cmp`.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-10.
 
-### D-138 Schnittstelle für UI-Daten (`ui.*`) — proposed
+### D-138 Schnittstelle für UI-Daten (`ui.*`) — accepted
 - **Kontext:** D-128 legt Tabellen für Ordnerfarben, Angeheftet und Zuletzt geöffnet fest, aber keine Methoden.
 - **Entscheidung:** Neue Methoden, nur für `user:*`: `ui.appearance.set {target, color}`, `ui.pins.list`, `ui.pins.add {target, placement?}`,
   `ui.pins.remove {target}`, `ui.pins.reorder {entry_ids[]}`, `ui.recent.list {limit?}`, `ui.recent.touch {target}`. `target` ist ein
@@ -355,8 +356,9 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Speicherung nur im Frontend (geht beim Neuinstallieren verloren, nicht zwischen Clients teilbar); Teil von `settings.*`
   (Einträge sind dateibezogen und brauchen Fremdschlüssel).
 - **Konsequenzen:** Protokoll bleibt 1.x (nur neue Methoden und optionale Felder).
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-10.
 
-### D-139 Dateivorschau ohne Ausführung von Inhalten — proposed
+### D-139 Dateivorschau ohne Ausführung von Inhalten — accepted
 - **Kontext:** SECURITY.md 11 verlangt, dass HTML/SVG aus Benutzerdateien nie im App-Kontext ausgeführt werden; die genaue Regel war
   für Sprint 4 offen.
 - **Entscheidung:** Die Vorschau zeigt nur Text (als reinen Text, auch HTML, SVG und Markdown) und Rasterbilder (`png`, `jpg`, `jpeg`,
@@ -366,6 +368,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Bilder bereits.
 - **Alternativen:** `iframe sandbox` (mehr Angriffsfläche, kaum Nutzen für v0.1); Vorschau im Host als Bild rendern (aufwendig).
 - **Konsequenzen:** Eine Prüfung im Build verhindert `iframe` und `dangerouslySetInnerHTML` in der Vorschau.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-10.
 
 ---
 

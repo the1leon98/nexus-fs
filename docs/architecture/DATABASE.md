@@ -169,6 +169,7 @@ Roots muss der Pfad deshalb aufgelöst werden, sonst passen `volume_id` und `rel
 | index_error | TEXT | Fehlercode, NULL wenn ok |
 | scan_generation | INTEGER | NN, Generation des letzten Sehens |
 | indexed_at | INTEGER | NN |
+| sort_key | TEXT | NN, Standard `''`; natürlicher Sortierschlüssel des Namens, Bytevergleich = `natural_cmp` (ab Migration 0003, D-137) |
 
 Indizes:
 - **U** (root_id, rel_path_key)
@@ -177,6 +178,7 @@ Indizes:
 - (root_id, ext)
 - (root_id, modified_at)
 - (root_id, size)
+- (parent_id, sort_key), (parent_id, size, sort_key), (parent_id, modified_at, sort_key) – ab Migration 0003 für `files.list` aus dem Index (D-137)
 
 Validierung (Core/Index): `kind='file'` ⇒ `size IS NOT NULL`. `rel_path` endet nie auf `\`.
 `content_hash` gilt nur, wenn `hash_mtime = modified_at`.
@@ -484,6 +486,9 @@ Beim Start von `nexusd`:
 - Jeder Scan erhöht `scan_generation` des Roots. Nach erfolgreichem Lesen eines Ordners werden
   Kinder mit älterer Generation gelöscht (Regel in Abschnitt 5).
 - Einträge, deren Ordner nicht gelesen werden konnte (Zugriff verweigert), bekommen `index_state='stale'`.
+- **Einzelner Eintrag (D-137):** Ein Watcher-Ereignis mit konkretem Pfad wird durch gezieltes Lesen genau dieses Pfads geprüft.
+  Ergibt das `NotFound` **und** ist der Elternordner lesbar, wird nur dieser Eintrag (mit Teilbaum) gelöscht. Ordner- und
+  Root-Abgleiche löschen weiterhin nur nach vollständig gelesenem Elternordner.
 - Offline-Roots: Einträge bleiben unverändert, UI kennzeichnet sie.
 - API-Antworten enthalten `index_fresh_at`, damit Agenten wissen, wie alt die Daten sind.
 - Vor jeder **schreibenden** Operation prüft der Core den Ist-Zustand auf der Platte – der Index ist
