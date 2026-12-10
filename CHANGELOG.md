@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   content run. `index.content.enabled = false` removes the stored text at once, and
   `index.content.max_bytes` limits the file size.
 - `nexus-bench` measures the name search on the dataset and reports it against the 100 ms target.
+  DS-100K: p95 17.5 ms for `search.files` (report `docs/benchmarks/2026-12-10_S4_0269a0c.md`).
 
 ### Fixed
 - `system.status` reports `index.last_finished_at` from `scan_runs`, so the status bar shows the real
