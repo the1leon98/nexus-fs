@@ -441,7 +441,7 @@ pub async fn page_children(
         has_more |= more;
     }
 
-    if remaining > 0 {
+    if !has_more {
         let prefix = format!("parent_id = ? AND kind <> 'dir'{filter_sql}");
         let (sql, binds) = group_query(
             &prefix,

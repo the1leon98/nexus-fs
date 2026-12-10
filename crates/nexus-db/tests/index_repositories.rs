@@ -5,7 +5,9 @@
 mod common;
 
 use nexus_db::repo::content::{self, ContentIndex};
-use nexus_db::repo::entries::{self, EntryKind, EntrySort, SortOrder};
+use nexus_db::repo::entries::{
+    self, ChildCursor, ChildFilter, EntryKind, EntrySort, FileEntry, SortOrder, SortValue,
+};
 use nexus_db::repo::roots;
 use nexus_db::repo::scans::{self, ScanKind, ScanStatus};
 use nexus_db::repo::volumes;
@@ -26,6 +28,120 @@ async fn seeded() -> (tempfile::TempDir, nexus_db::Db, RootId, i64) {
         .await
         .unwrap();
     (dir, db, root_id, folder_id)
+}
+
+/// Position of one entry, as `files.list` builds it from a cursor (D-137).
+fn cursor(entry: &FileEntry, sort: EntrySort) -> ChildCursor {
+    let value = match sort {
+        EntrySort::Name => SortValue::Nothing,
+        EntrySort::Modified => SortValue::Integer(entry.entry.modified_at),
+        EntrySort::Size => SortValue::Integer(entry.entry.size.unwrap_or(0)),
+        EntrySort::Kind => SortValue::Text(entry.entry.ext.clone().unwrap_or_default()),
+    };
+    ChildCursor {
+        is_folder: entry.entry.kind == EntryKind::Dir,
+        value,
+        sort_key: entry.entry.sort_key.clone(),
+        name: entry.entry.name.clone(),
+    }
+}
+
+#[tokio::test]
+async fn pages_of_children_start_with_folders_and_lose_no_entry() {
+    let (dir, db, root_id, folder_id) = seeded().await;
+    db.write(async |conn| {
+        for (name, kind) in [
+            ("dirA", EntryKind::Dir),
+            ("dirB", EntryKind::Dir),
+            ("a.txt", EntryKind::File),
+            ("b.txt", EntryKind::File),
+            ("c.txt", EntryKind::File),
+        ] {
+            let entry = common::entry(root_id, Some(folder_id), name, kind);
+            entries::upsert_batch(&mut *conn, &[entry]).await?;
+        }
+
+        // A page that is filled by folders alone must still have a cursor when files follow.
+        let first = entries::page_children(
+            &mut *conn,
+            folder_id,
+            EntrySort::Name,
+            SortOrder::Asc,
+            &ChildFilter::default(),
+            None,
+            2,
+        )
+        .await?;
+        let names: Vec<&str> = first
+            .entries
+            .iter()
+            .map(|e| e.entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["dirA", "dirB"]);
+        assert!(first.has_more);
+        assert_eq!((first.folders, first.files), (2, 3));
+
+        let last = first.entries.last().expect("the page has entries");
+        let second = entries::page_children(
+            &mut *conn,
+            folder_id,
+            EntrySort::Name,
+            SortOrder::Asc,
+            &ChildFilter::default(),
+            Some(&cursor(last, EntrySort::Name)),
+            2,
+        )
+        .await?;
+        let names: Vec<&str> = second
+            .entries
+            .iter()
+            .map(|e| e.entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["a.txt", "b.txt"]);
+        assert!(second.has_more);
+
+        let last = second.entries.last().expect("the page has entries");
+        let third = entries::page_children(
+            &mut *conn,
+            folder_id,
+            EntrySort::Name,
+            SortOrder::Asc,
+            &ChildFilter::default(),
+            Some(&cursor(last, EntrySort::Name)),
+            2,
+        )
+        .await?;
+        let names: Vec<&str> = third
+            .entries
+            .iter()
+            .map(|e| e.entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["c.txt"]);
+        assert!(!third.has_more);
+
+        // The extension filter keeps folders and matches only the named extension.
+        let filter = ChildFilter {
+            kinds: None,
+            extensions: vec!["txt".to_owned()],
+        };
+        let filtered = entries::page_children(
+            &mut *conn,
+            folder_id,
+            EntrySort::Name,
+            SortOrder::Asc,
+            &filter,
+            None,
+            10,
+        )
+        .await?;
+        assert_eq!(filtered.entries.len(), 5);
+        assert_eq!((filtered.folders, filtered.files), (2, 3));
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    common::close(dir, db).await;
 }
 
 #[tokio::test]
