@@ -229,7 +229,9 @@ async fn names_are_found_with_ranks_and_prefixes() {
     assert!(result.index_fresh_at.is_some());
     assert_eq!(result.type_counts.get("txt"), Some(&3));
 
-    // Case-insensitive two-letter prefix.
+    // One-letter and two-letter prefixes both use the case-folded name key.
+    let result = setup.search(setup.params("A")).await.unwrap();
+    assert_eq!(names(&result), ["Alpha", "Alpha.txt", "alpha report.txt"]);
     let result = setup.search(setup.params("AL")).await.unwrap();
     assert_eq!(names(&result), ["Alpha", "Alpha.txt", "alpha report.txt"]);
 
