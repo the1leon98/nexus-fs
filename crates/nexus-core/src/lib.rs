@@ -33,6 +33,7 @@ use tokio::sync::broadcast;
 use std::time::Instant;
 
 use nexus_db::Db;
+use nexus_db::repo::scans;
 use nexus_protocol::protocol_version_string;
 
 use crate::error::{blocking, db_error};
@@ -97,13 +98,17 @@ impl Core {
     async fn status(&self) -> Result<StatusInfo, NexusError> {
         let uptime_ms = u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
         let (roots_online, roots_total) = roots::count(self).await?;
+        let last_finished_at = {
+            let mut conn = self.db.read().await.map_err(db_error)?;
+            scans::last_finished_at(&mut conn).await.map_err(db_error)?
+        };
         Ok(StatusInfo {
             server_version: self.config.server_version.clone(),
             protocol_version: protocol_version_string(),
             uptime_ms,
             roots_online,
             roots_total,
-            index: self.index.status(),
+            index: self.index.status(last_finished_at),
         })
     }
 

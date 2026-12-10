@@ -18,6 +18,11 @@ pub struct IndexStatusInfo {
     pub folders: u64,
     /// Files that the running runs wrote so far, summed over all roots.
     pub files: u64,
+    /// End of the last successful run over all roots, in Unix milliseconds.
+    ///
+    /// Comes from `scan_runs`, so the status survives a restart. Absent while no run has finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_finished_at: Option<i64>,
 }
 
 /// Result of `system.status`: version, uptime, root availability, and index progress.

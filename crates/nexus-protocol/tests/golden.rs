@@ -3,12 +3,13 @@
 use nexus_protocol::{
     ContentEncoding, ErrorCode, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
     FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
-    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, JsonRpcVersion, NexusError,
-    PathRef, ReadEncoding, Request, Response, RootDto, RootId, RootKind, RootStatus,
-    RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult,
-    RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SettingDto,
-    SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult,
-    SortOrder, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams, VolumesListResult,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, IndexStatusInfo,
+    JsonRpcVersion, NexusError, PathRef, ReadEncoding, Request, Response, RootDto, RootId,
+    RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult, RootsRemoveParams,
+    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
+    RpcResponse, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
+    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, VolumeDto, VolumesListParams,
+    VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -114,6 +115,30 @@ fn golden_error_deserializes_to_typed_error() {
     let data = response.error.data.expect("error data");
     assert_eq!(data.nexus_code, ErrorCode::PathOutsideRoot);
     assert!(!data.retryable);
+}
+
+#[test]
+fn index_status_carries_the_end_of_the_last_run() {
+    let info = IndexStatusInfo {
+        scanning: false,
+        folders: 1,
+        files: 2,
+        last_finished_at: Some(1_700_000_000_000),
+    };
+    let json = serde_json::to_value(&info).expect("serialize index status");
+    assert_eq!(json["last_finished_at"], 1_700_000_000_000_i64);
+    let parsed: IndexStatusInfo = serde_json::from_value(json).expect("parse index status");
+    assert_eq!(parsed, info);
+
+    let without = IndexStatusInfo {
+        last_finished_at: None,
+        ..info
+    };
+    let json = serde_json::to_value(&without).expect("serialize index status");
+    assert!(
+        json.get("last_finished_at").is_none(),
+        "the field is absent while no run has finished"
+    );
 }
 
 const ROOT_ID: &str = "01900000-0000-7000-8000-000000000001";

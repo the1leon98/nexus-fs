@@ -49,7 +49,8 @@ function useCoreConnection(): CoreConnection {
   return connection;
 }
 
-function indexLabel(status: IndexStatus): string {
+/** Text of the index area in the status bar (UI_SPEC.md 3.4). */
+export function indexLabel(status: IndexStatus): string {
   if (!status.known) {
     return "Not indexed yet";
   }

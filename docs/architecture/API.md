@@ -118,7 +118,9 @@ Gemeinsame Typen:
 `NOT_FOUND`. Solange es keine Freigaben für Agenten gibt, ist `roots.list` für sie leer.
 
 `system.status` enthält das optionale Feld `index` mit `scanning` und den Zählern `folders` und `files` über alle Roots.
-Das Feld fehlt, solange kein Root eingerichtet ist; die Erweiterung ist additiv (Protokoll bleibt 1.x).
+`index.last_finished_at` (Unix-ms) ist das Ende des letzten erfolgreichen Laufs über alle Roots aus `scan_runs`; es fehlt,
+solange kein Lauf abgeschlossen ist. Das Feld fehlt insgesamt, solange kein Root eingerichtet ist; die Erweiterung ist
+additiv (Protokoll bleibt 1.x).
 
 Lesende Dateimethoden (S2-07):
 - Alle außer `files.list` haben ein Feld `target` vom Typ `PathRef`. `file_id` braucht den Index und ergibt bis dahin

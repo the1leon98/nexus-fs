@@ -47,7 +47,9 @@ function withProgress(state: IndexState, event: Extract<Event, { event: "index.p
  * Follows the index progress through `system.status` and the `index.progress` events.
  *
  * Progress is kept per root so several storage areas can run at the same time; the bar shows the
- * sum. A finished run shows "Indexed" with the local time.
+ * sum. A finished run shows "Indexed" with the end of the last successful run. That time comes
+ * from the `scan_runs` table (`last_finished_at`), so it is the real time of the run and not the
+ * moment the app was opened (S4-00).
  */
 export function useIndexStatus(): IndexStatus {
   const [state, setState] = useState<IndexState>(EMPTY);
@@ -55,6 +57,21 @@ export function useIndexStatus(): IndexStatus {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
+
+    /** Takes the end of the last successful run from the core, which reads it from `scan_runs`. */
+    const loadFinishedAt = (): void => {
+      void nexusCall({ method: "system.status", params: {} })
+        .then((result) => {
+          const finished = result.index?.last_finished_at;
+          if (!active || finished == null || result.index?.scanning === true) {
+            return;
+          }
+          setState((current) => ({ ...current, lastIndexedAt: finished }));
+        })
+        .catch(() => {
+          // The bar keeps the local time; the core itself reports connection problems elsewhere.
+        });
+    };
 
     void nexusCall({ method: "system.status", params: {} })
       .then((result) => {
@@ -64,7 +81,10 @@ export function useIndexStatus(): IndexStatus {
         setState((current) => ({
           ...current,
           initial: result.index ?? null,
-          lastIndexedAt: result.index?.scanning === true ? null : Date.now(),
+          lastIndexedAt:
+            result.index?.scanning === true
+              ? null
+              : (result.index?.last_finished_at ?? null),
         }));
       })
       .catch(() => {
@@ -76,6 +96,9 @@ export function useIndexStatus(): IndexStatus {
         return;
       }
       setState((current) => withProgress(current, event));
+      if (event.done) {
+        loadFinishedAt();
+      }
     })
       .then((stop) => {
         if (active) {

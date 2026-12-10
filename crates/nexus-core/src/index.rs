@@ -31,6 +31,8 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
 const RETRY_BASE: Duration = Duration::from_secs(10);
 /// Longest wait between two attempts for a root that keeps failing.
 const RETRY_MAX: Duration = Duration::from_secs(300);
+/// A watcher that ran this long is healthy: its end restarts the base wait instead of growing it.
+const HEALTHY_WATCH: Duration = Duration::from_secs(600);
 
 /// Decides whether a volume is currently present. Tests replace it to simulate an unplugged drive.
 type VolumeProbe = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -136,7 +138,10 @@ impl IndexService {
     }
 
     /// Aggregated index progress for `system.status`.
-    pub(crate) fn status(&self) -> Option<IndexStatusInfo> {
+    ///
+    /// `last_finished_at` comes from `scan_runs` so that the status bar shows the real time of the
+    /// last run instead of the moment the app was opened (S4-00).
+    pub(crate) fn status(&self, last_finished_at: Option<i64>) -> Option<IndexStatusInfo> {
         let progress = lock(&self.inner.progress);
         if progress.is_empty() {
             return None;
@@ -145,6 +150,7 @@ impl IndexService {
             scanning: progress.values().any(|entry| !entry.done),
             folders: progress.values().map(|entry| entry.folders).sum(),
             files: progress.values().map(|entry| entry.files).sum(),
+            last_finished_at,
         })
     }
 
@@ -491,6 +497,7 @@ impl IndexService {
         // cannot fall between the scan and the watcher.
         self.emit_progress(root_id, counters.folders, counters.files, true);
         self.set_status(root_id, RootStatus::Online);
+        let watcher_started = Instant::now();
         let (sender, mut receiver) = mpsc::unbounded_channel::<FsEvent>();
         let pump = tokio::task::spawn_blocking(move || {
             while let Ok(event) = events.recv() {
@@ -500,7 +507,9 @@ impl IndexService {
             }
         });
 
-        self.consume_events(&root, &mut stop, &mut receiver).await;
+        if self.consume_events(&root, &mut stop, &mut receiver).await {
+            self.watcher_ended(root_id, watcher_started.elapsed());
+        }
         drop(watcher);
         let _ = pump.await;
     }
@@ -508,22 +517,23 @@ impl IndexService {
     /// Applies events until the root is stopped or the watcher ends.
     ///
     /// A watcher that ends or reports an error closes its channel (S3-08), so the root task ends
-    /// here and the monitor can start it again at the current mount point of the volume.
+    /// here and the monitor can start it again at the current mount point of the volume. Returns
+    /// `true` when the watcher ended on its own; a stop from the service returns `false`.
     async fn consume_events(
         &self,
         root: &StorageRoot,
         stop: &mut watch::Receiver<bool>,
         receiver: &mut mpsc::UnboundedReceiver<FsEvent>,
-    ) {
+    ) -> bool {
         loop {
             tokio::select! {
                 changed = stop.changed() => {
                     if changed.is_err() || *stop.borrow() {
-                        break;
+                        return false;
                     }
                 }
                 event = receiver.recv() => {
-                    let Some(first) = event else { break; };
+                    let Some(first) = event else { return true; };
                     let mut batch = vec![first];
                     while let Ok(event) = receiver.try_recv() {
                         batch.push(event);
@@ -532,6 +542,19 @@ impl IndexService {
                 }
             }
         }
+    }
+
+    /// Handles a watcher that ended on its own (S4-00).
+    ///
+    /// A watcher that ended counts as a failed attempt, so the monitor waits before the next try.
+    /// One that worked for at least [`HEALTHY_WATCH`] resets the growing wait first, because the
+    /// end is then not a permanent error.
+    fn watcher_ended(&self, root_id: RootId, ran_for: Duration) {
+        if ran_for >= HEALTHY_WATCH {
+            self.clear_failures(root_id);
+        }
+        self.record_failure(root_id);
+        self.set_status(root_id, RootStatus::Error);
     }
 
     async fn apply_events(&self, root: &StorageRoot, batch: &[FsEvent]) {
@@ -671,7 +694,11 @@ mod tests {
     impl Setup {
         async fn wait_for_scan(&self) {
             for _ in 0..100 {
-                if self.service.status().is_some_and(|status| !status.scanning) {
+                if self
+                    .service
+                    .status(None)
+                    .is_some_and(|status| !status.scanning)
+                {
                     return;
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -770,15 +797,60 @@ mod tests {
         let task = tokio::spawn(async move {
             service
                 .consume_events(&root, &mut stop, &mut receiver)
-                .await;
+                .await
         });
         // Dropping the sender is how a stopped or failed watcher ends its stream.
         drop(sender);
 
-        tokio::time::timeout(Duration::from_secs(2), task)
+        let ended = tokio::time::timeout(Duration::from_secs(2), task)
             .await
             .expect("the event loop ends with the watcher")
             .expect("the event loop did not panic");
+        assert!(ended, "a closed watcher channel counts as an end");
+
+        setup.service.shutdown().await;
+        setup.db.close().await;
+        setup.temp.close().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_watcher_that_ends_at_once_is_not_started_again_before_the_wait() {
+        let mut setup = setup().await;
+        setup
+            .service
+            .watcher_ended(setup.root.root_id, Duration::from_millis(5));
+        assert_eq!(setup.next_status().await, RootStatus::Error);
+
+        // The monitor would start the root again only after the first retry wait.
+        setup.service.sweep().await;
+        setup.expect_no_status(Duration::from_millis(300)).await;
+        let failures = lock(&setup.service.inner.retries)
+            .get(&setup.root.root_id)
+            .map(|retry| retry.failures);
+        assert_eq!(failures, Some(1));
+
+        setup.service.shutdown().await;
+        setup.db.close().await;
+        setup.temp.close().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_watcher_that_ran_for_a_long_time_restarts_after_the_base_wait() {
+        let setup = setup().await;
+        let root_id = setup.root.root_id;
+        setup
+            .service
+            .watcher_ended(root_id, Duration::from_millis(5));
+        setup.service.watcher_ended(root_id, HEALTHY_WATCH);
+
+        let failures = lock(&setup.service.inner.retries)
+            .get(&root_id)
+            .map(|retry| retry.failures);
+        assert_eq!(
+            failures,
+            Some(1),
+            "a long-running watcher resets the growing wait"
+        );
 
         setup.service.shutdown().await;
         setup.db.close().await;

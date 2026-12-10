@@ -401,6 +401,12 @@ export interface IndexStatusInfo {
    */
   folders: number;
   /**
+   * End of the last successful run over all roots, in Unix milliseconds.
+   *
+   * Comes from `scan_runs`, so the status survives a restart. Absent while no run has finished.
+   */
+  last_finished_at?: number | null;
+  /**
    * Whether at least one root is being indexed right now.
    */
   scanning: boolean;

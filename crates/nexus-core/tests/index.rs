@@ -179,6 +179,80 @@ async fn a_file_created_outside_is_reported_for_its_folder() {
 }
 
 #[tokio::test]
+async fn the_last_finished_time_survives_a_restart() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("root");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("a.txt"), "a").unwrap();
+
+    let core = Core::start(config(temp.path())).await.unwrap();
+    let mut events = core.subscribe();
+    let response = core
+        .handle(
+            &context(Principal::UserDesktop),
+            Request::RootsAdd(RootsAddParams {
+                path: folder.to_str().unwrap().to_owned(),
+                display_name: None,
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::RootsAdd(root) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    wait_until_indexed(&mut events, root.root_id).await;
+    let scanned_at = core
+        .handle(
+            &context(Principal::UserDesktop),
+            Request::SystemStatus(nexus_protocol::SystemStatusParams {}),
+        )
+        .await
+        .unwrap();
+    let Response::SystemStatus(scanned_at) = scanned_at else {
+        panic!("wrong response: {scanned_at:?}");
+    };
+    let scanned_at = scanned_at
+        .index
+        .expect("the index is reported")
+        .last_finished_at
+        .expect("a finished scan has a time");
+    assert!(scanned_at > 1_700_000_000_000, "{scanned_at}");
+    core.shutdown().await;
+
+    // The folder disappears while the core is stopped, so the next start cannot finish a run and
+    // the status must show the time of the run that is stored in `scan_runs`.
+    fs::rename(&folder, temp.path().join("moved")).unwrap();
+    let core = Core::start(config(temp.path())).await.unwrap();
+    let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
+    let restarted = loop {
+        let response = core
+            .handle(
+                &context(Principal::UserDesktop),
+                Request::SystemStatus(nexus_protocol::SystemStatusParams {}),
+            )
+            .await
+            .unwrap();
+        let Response::SystemStatus(status) = response else {
+            panic!("wrong response: {response:?}");
+        };
+        if let Some(index) = status.index
+            && !index.scanning
+        {
+            break index.last_finished_at;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the restarted core did not report a status"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    assert_eq!(restarted, Some(scanned_at));
+
+    core.shutdown().await;
+    temp.close().unwrap();
+}
+
+#[tokio::test]
 async fn removing_a_root_during_a_scan_leaves_no_rows() {
     let setup = Setup::new().await;
     let folder = setup.folder("root");

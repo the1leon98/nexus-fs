@@ -464,32 +464,6 @@ pub async fn upsert_batches(conn: &mut SqliteConnection, entries: &[NewEntry]) -
     Ok(())
 }
 
-/// Sets `name` and `name_key` of one entry and nothing else.
-///
-/// The reconciliation uses this to move a group of swapped names out of the way: the unique
-/// constraint on `(parent_id, name_key)` is checked per statement, so writing the final names only
-/// works when the rows involved no longer hold the old ones.
-///
-/// Returns `false` if no entry with this identifier exists.
-///
-/// # Errors
-/// Fails if the statement cannot be executed.
-pub async fn set_name(
-    conn: &mut SqliteConnection,
-    entry_id: i64,
-    name: &str,
-    name_key: &str,
-) -> Result<bool> {
-    let result =
-        sqlx::query("UPDATE file_entries SET name = ?2, name_key = ?3 WHERE entry_id = ?1")
-            .bind(entry_id)
-            .bind(name)
-            .bind(name_key)
-            .execute(conn)
-            .await?;
-    Ok(result.rows_affected() > 0)
-}
-
 /// Deletes the children of a folder that were not seen by the given generation.
 ///
 /// Descendants are removed by the foreign key cascade. Only call this after the whole folder was

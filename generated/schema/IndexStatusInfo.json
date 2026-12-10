@@ -14,6 +14,14 @@
       "minimum": 0,
       "type": "integer"
     },
+    "last_finished_at": {
+      "description": "End of the last successful run over all roots, in Unix milliseconds.\n\nComes from `scan_runs`, so the status survives a restart. Absent while no run has finished.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "scanning": {
       "description": "Whether at least one root is being indexed right now.",
       "type": "boolean"
