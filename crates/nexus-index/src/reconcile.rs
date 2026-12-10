@@ -539,7 +539,19 @@ impl Indexer {
             }
             EntryInspection::Entry(meta) => {
                 if meta.kind == entries::EntryKind::Dir {
-                    return Ok(EntryOutcome::NeedsFolder(parent));
+                    // A folder that is already indexed is compared itself; only a new folder needs
+                    // its parent, so that the parent adds the entry (D-137).
+                    let key = PathKey::of(rel_path);
+                    let mut conn = self.db.read().await?;
+                    let known = entries::get_by_rel_path(&mut conn, root_id, key.as_str())
+                        .await?
+                        .is_some_and(|known| known.entry.kind == entries::EntryKind::Dir);
+                    drop(conn);
+                    return Ok(EntryOutcome::NeedsFolder(if known {
+                        rel_path.to_owned()
+                    } else {
+                        parent
+                    }));
                 }
                 let parent_key = PathKey::of(&parent);
                 let parent_id = match find_folder_id(&self.db, root_id, parent_key.as_str()).await {

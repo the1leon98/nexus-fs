@@ -422,8 +422,9 @@ pub async fn page_children(
     let mut remaining = limit;
 
     // A page behind a folder cursor continues with the next folders; behind a file cursor the
-    // folder group is already complete.
-    if after.is_none_or(|cursor| cursor.is_folder) {
+    // folder group is already complete. A folder without subfolders skips the folder query, which
+    // would otherwise read every entry of the folder (D-137).
+    if folders > 0 && after.is_none_or(|cursor| cursor.is_folder) {
         let prefix = format!("parent_id = ? AND kind = 'dir'{filter_sql}");
         let (sql, binds) = group_query(
             &prefix,
