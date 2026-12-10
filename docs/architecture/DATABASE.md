@@ -178,7 +178,7 @@ Indizes:
 - (root_id, ext)
 - (root_id, modified_at)
 - (root_id, size)
-- (parent_id, sort_key), (parent_id, size, sort_key), (parent_id, modified_at, sort_key) – ab Migration 0003 für `files.list` aus dem Index (D-137)
+- (parent_id, sort_key), (parent_id, size, sort_key), (parent_id, modified_at, sort_key), (parent_id, kind, ext) – ab Migration 0003 für `files.list` aus dem Index (D-137; der letzte für die Zähler)
 
 Validierung (Core/Index): `kind='file'` ⇒ `size IS NOT NULL`. `rel_path` endet nie auf `\`.
 `content_hash` gilt nur, wenn `hash_mtime = modified_at`.

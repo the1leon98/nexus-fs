@@ -61,6 +61,7 @@ async fn indexes_exist() {
         [
             "idx_audit_events_principal_ts",
             "idx_audit_events_ts",
+            "idx_file_entries_parent_kind_ext",
             "idx_file_entries_parent_modified_sort",
             "idx_file_entries_parent_name",
             "idx_file_entries_parent_size_sort",
@@ -278,6 +279,29 @@ async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
             ("10.txt".to_owned(), "KEY:10.txt".to_owned()),
         ]
     );
+    drop(conn);
+
+    // An interrupted backfill (crash after migration 3) leaves empty keys behind. The next start
+    // must finish the job although the schema is already at version 3.
+    db.write(async |conn| {
+        sqlx::query("UPDATE file_entries SET sort_key = '' WHERE name = '10.txt'")
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    db.close().await;
+    let db = Db::open(&path).await.unwrap();
+    db.migrate(&backups, |name| format!("KEY:{name}"))
+        .await
+        .unwrap();
+    let mut conn = db.read().await.unwrap();
+    let empty: i64 = sqlx::query_scalar("SELECT count(*) FROM file_entries WHERE sort_key = ''")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(empty, 0, "the interrupted backfill was not finished");
     drop(conn);
     common::close(dir, db).await;
 }

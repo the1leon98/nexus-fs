@@ -618,14 +618,14 @@ fn inspect_entry(
         }
         Err(_) => return EntryInspection::NeedsFolder(parent_rel.to_owned()),
     };
-    // Deleting needs a readable parent folder (D-137); opening it for listing is enough.
-    let readable = read_dir(&parent).is_ok();
     match handle.child(&parent, name) {
         Ok(child) => match meta_for(&child, rel_path, name, context.supports_file_ids) {
             Ok(meta) => EntryInspection::Entry(Box::new(meta)),
             Err(_) => EntryInspection::NeedsFolder(parent_rel.to_owned()),
         },
-        Err(FsError::NotFound) if readable => EntryInspection::Missing,
+        // Deleting needs a readable parent folder (D-137). It is checked only here: listing a
+        // large folder for every event would cost far more than the event itself.
+        Err(FsError::NotFound) if read_dir(&parent).is_ok() => EntryInspection::Missing,
         Err(_) => EntryInspection::NeedsFolder(parent_rel.to_owned()),
     }
 }

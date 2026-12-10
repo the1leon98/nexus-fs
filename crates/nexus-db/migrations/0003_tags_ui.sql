@@ -8,6 +8,9 @@ ALTER TABLE file_entries ADD COLUMN sort_key TEXT NOT NULL DEFAULT '';
 CREATE INDEX idx_file_entries_parent_sort ON file_entries (parent_id, sort_key);
 CREATE INDEX idx_file_entries_parent_size_sort ON file_entries (parent_id, size, sort_key);
 CREATE INDEX idx_file_entries_parent_modified_sort ON file_entries (parent_id, modified_at, sort_key);
+-- Covers the folder/file counts of `files.list` (with and without an extension filter), so a large
+-- folder is counted from the index instead of reading every row.
+CREATE INDEX idx_file_entries_parent_kind_ext ON file_entries (parent_id, kind, ext);
 
 -- Tags and their assignment to entries (DATABASE.md 6.17).
 CREATE TABLE tags (

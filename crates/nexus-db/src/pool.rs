@@ -15,8 +15,6 @@ static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 const READ_CONNECTIONS: u32 = 4;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
-/// Migration that introduced `file_entries.sort_key` (D-137).
-const SORT_KEY_MIGRATION: i64 = 3;
 /// Rows per transaction while the sort key is recalculated.
 const SORT_KEY_BATCH: i64 = 1000;
 
@@ -77,9 +75,11 @@ impl Db {
     /// If the database already contains tables, a copy is written to `backup_dir` first.
     ///
     /// The natural sort key lives in `nexus-filesystem`, which `nexus-db` must not depend on
-    /// (ARCHITECTURE.md 3.1), so the caller passes the function. It runs once for the rows that
-    /// existed before migration 3, in blocks of [`SORT_KEY_BATCH`]; later rows get their key from
-    /// `entries::upsert_batch`.
+    /// (ARCHITECTURE.md 3.1), so the caller passes the function. It fills every row whose key is
+    /// still empty, in blocks of [`SORT_KEY_BATCH`]: the rows that existed before migration 3, and
+    /// rows that a backfill interrupted by a crash left behind. A real key is never empty (it ends
+    /// with a marker), so the check is cheap and finds exactly the unfinished rows. New rows get
+    /// their key from `entries::upsert_batch`.
     ///
     /// # Errors
     /// Returns [`DbError::SchemaTooNew`] without changing anything if the database was created by
@@ -88,15 +88,11 @@ impl Db {
     where
         F: Fn(&str) -> String,
     {
-        let previous = self.schema_version().await?;
         self.migrate_with(&MIGRATOR, backup_dir.as_ref()).await?;
-        if previous < SORT_KEY_MIGRATION {
-            self.backfill_sort_keys(sort_key).await?;
-        }
-        Ok(())
+        self.backfill_sort_keys(sort_key).await
     }
 
-    /// Recalculates `sort_key` of every stored entry in blocks of [`SORT_KEY_BATCH`].
+    /// Calculates `sort_key` for every entry whose key is empty, in blocks of [`SORT_KEY_BATCH`].
     async fn backfill_sort_keys<F>(&self, sort_key: F) -> Result<()>
     where
         F: Fn(&str) -> String,
@@ -107,8 +103,8 @@ impl Db {
             let next = self
                 .write(async |conn| {
                     let rows: Vec<(i64, String)> = sqlx::query_as(
-                        "SELECT entry_id, name FROM file_entries WHERE entry_id > ?1 \
-                         ORDER BY entry_id LIMIT ?2",
+                        "SELECT entry_id, name FROM file_entries \
+                         WHERE entry_id > ?1 AND sort_key = '' ORDER BY entry_id LIMIT ?2",
                     )
                     .bind(from)
                     .bind(SORT_KEY_BATCH)
@@ -225,9 +221,20 @@ impl Db {
     /// # Errors
     /// Returns [`DbError::Corrupt`] with the reported problems if the file is damaged.
     pub async fn quick_check(&self) -> Result<()> {
-        let report: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
+        let report: Vec<String> = match sqlx::query_scalar("PRAGMA quick_check")
             .fetch_all(&self.writer)
-            .await?;
+            .await
+        {
+            Ok(report) => report,
+            // A damaged page can stop the check itself with SQLITE_CORRUPT (11) or SQLITE_NOTADB
+            // (26) instead of a report. That is the same finding, not an unrelated failure.
+            Err(sqlx::Error::Database(error))
+                if matches!(error.code().as_deref(), Some("11" | "26")) =>
+            {
+                return Err(DbError::Corrupt(error.message().to_owned()));
+            }
+            Err(error) => return Err(error.into()),
+        };
         if report.len() == 1 && report[0] == "ok" {
             Ok(())
         } else {
