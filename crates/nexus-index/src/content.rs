@@ -78,54 +78,112 @@ impl Indexer {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            if protected(&candidate.entry.rel_path) {
-                self.clear_content(candidate.entry_id).await?;
-                summary.skipped += 1;
-                continue;
-            }
-            if is_placeholder(attributes(&candidate.entry)) {
-                self.clear_content(candidate.entry_id).await?;
-                summary.skipped += 1;
-                continue;
-            }
-            if self.is_unchanged(&candidate).await? {
-                summary.unchanged += 1;
-                continue;
-            }
-
-            let entry_id = candidate.entry_id;
-            let rel_path = candidate.entry.rel_path.clone();
-            let worker = Arc::clone(&handle);
-            let read = spawn_blocking(move || read_text(&worker, &rel_path, max_bytes)).await;
-            let read = match read {
-                Ok(read) => read,
-                Err(_) => {
-                    summary.failed += 1;
-                    continue;
-                }
-            };
-            match read {
-                Ok(Some(file)) if file.modified_at == candidate.entry.modified_at => {
-                    self.store_content(entry_id, &file, true).await?;
-                    summary.indexed += 1;
-                }
-                Ok(Some(file)) => {
-                    // The file changed since the scan. Index what was read, but do not attach the
-                    // hash to the old modification time; the next scan will reconcile the row.
-                    self.store_content(entry_id, &file, false).await?;
-                    summary.indexed += 1;
-                }
-                Ok(None) => {
-                    self.clear_content(entry_id).await?;
-                    summary.skipped += 1;
-                }
-                Err(_) => {
-                    summary.failed += 1;
-                }
-            }
+            self.index_candidate(&handle, &candidate, max_bytes, &mut summary)
+                .await?;
             tokio::task::yield_now().await;
         }
         Ok(summary)
+    }
+
+    /// Extracts the text of the named files only (watcher fast path, S4-04).
+    ///
+    /// Paths that are no longer in the index or are no longer files are skipped. Everything else
+    /// behaves like [`Indexer::index_content`], including the protection list and the hash check.
+    ///
+    /// # Errors
+    /// Fails if the database cannot be read or written. Files that cannot be read are counted in
+    /// [`ContentSummary::skipped`] or [`ContentSummary::failed`] and do not stop the run.
+    pub async fn index_files(
+        &self,
+        root: &StorageRoot,
+        rel_paths: &[String],
+        max_bytes: u64,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<ContentSummary> {
+        let mut summary = ContentSummary::default();
+        if !root.index_content || max_bytes == 0 || rel_paths.is_empty() {
+            return Ok(summary);
+        }
+        let handle = Arc::new(crate::scan::open_root(self.db(), root).await?.handle);
+        for rel_path in rel_paths {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let key = nexus_filesystem::PathKey::of(rel_path.trim_matches('\\'))
+                .as_str()
+                .to_owned();
+            let candidate = {
+                let mut conn = self.db().read().await?;
+                entries::get_by_rel_path(&mut conn, root.root_id, &key).await?
+            };
+            let Some(candidate) = candidate else {
+                summary.skipped += 1;
+                continue;
+            };
+            if candidate.entry.kind != nexus_db::repo::entries::EntryKind::File {
+                continue;
+            }
+            self.index_candidate(&handle, &candidate, max_bytes, &mut summary)
+                .await?;
+            tokio::task::yield_now().await;
+        }
+        Ok(summary)
+    }
+
+    /// Extracts and stores the text of one indexed file.
+    async fn index_candidate(
+        &self,
+        handle: &Arc<RootHandle>,
+        candidate: &FileEntry,
+        max_bytes: u64,
+        summary: &mut ContentSummary,
+    ) -> Result<()> {
+        if protected(&candidate.entry.rel_path) {
+            self.clear_content(candidate.entry_id).await?;
+            summary.skipped += 1;
+            return Ok(());
+        }
+        if is_placeholder(attributes(&candidate.entry)) {
+            self.clear_content(candidate.entry_id).await?;
+            summary.skipped += 1;
+            return Ok(());
+        }
+        if self.is_unchanged(candidate).await? {
+            summary.unchanged += 1;
+            return Ok(());
+        }
+
+        let entry_id = candidate.entry_id;
+        let rel_path = candidate.entry.rel_path.clone();
+        let worker = Arc::clone(handle);
+        let read = spawn_blocking(move || read_text(&worker, &rel_path, max_bytes)).await;
+        let read = match read {
+            Ok(read) => read,
+            Err(_) => {
+                summary.failed += 1;
+                return Ok(());
+            }
+        };
+        match read {
+            Ok(Some(file)) if file.modified_at == candidate.entry.modified_at => {
+                self.store_content(entry_id, &file, true).await?;
+                summary.indexed += 1;
+            }
+            Ok(Some(file)) => {
+                // The file changed since the scan. Index what was read, but do not attach the
+                // hash to the old modification time; the next scan will reconcile the row.
+                self.store_content(entry_id, &file, false).await?;
+                summary.indexed += 1;
+            }
+            Ok(None) => {
+                self.clear_content(entry_id).await?;
+                summary.skipped += 1;
+            }
+            Err(_) => {
+                summary.failed += 1;
+            }
+        }
+        Ok(())
     }
 
     async fn is_unchanged(&self, candidate: &FileEntry) -> Result<bool> {

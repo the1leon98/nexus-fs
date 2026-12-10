@@ -190,7 +190,7 @@ pub(super) const fn file_kind(kind: EntryKind) -> FileKind {
 }
 
 /// Converts the kind of a stored entry. All links look the same to clients.
-pub(super) const fn stored_file_kind(kind: DbEntryKind) -> FileKind {
+pub(crate) const fn stored_file_kind(kind: DbEntryKind) -> FileKind {
     match kind {
         DbEntryKind::Dir => FileKind::Folder,
         DbEntryKind::File => FileKind::File,

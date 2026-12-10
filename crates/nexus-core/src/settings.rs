@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+use nexus_db::Db;
+use nexus_db::repo::content as content_repo;
 use nexus_db::repo::settings::{self as repo, Setting};
 use nexus_protocol::{
     ErrorCode, NexusError, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult,
@@ -118,6 +120,7 @@ pub(crate) async fn set(
     let value = to_json(params.value);
     let now = audit::now_ms();
     let key = params.key.clone();
+    let disabling_content = key == CONTENT_ENABLED && params.value == SettingValue::Bool(false);
     core.db
         .write(async |conn| {
             let existing = repo::get(conn, &key).await?;
@@ -131,11 +134,20 @@ pub(crate) async fn set(
             } else {
                 repo::insert(conn, &setting).await?;
             }
+            // Switching content search off removes the stored text at once, so no old hit can
+            // survive the change (S4-04).
+            if key == CONTENT_ENABLED && value == serde_json::Value::Bool(false) {
+                content_repo::clear_all(conn).await?;
+            }
             audit::settings_changed(conn, context, key, value).await?;
             Ok(())
         })
         .await
         .map_err(db_error)?;
+    if disabling_content {
+        // A run that is still writing must not bring back what was just deleted.
+        core.index.stop_all_content().await;
+    }
     Ok(SettingsSetResult {
         setting: SettingDto {
             key: params.key,
@@ -169,4 +181,33 @@ fn to_json(value: SettingValue) -> serde_json::Value {
         SettingValue::Bool(value) => serde_json::Value::Bool(value),
         SettingValue::Number(value) => serde_json::Value::Number(value.into()),
     }
+}
+
+/// Reads the two settings that control content extraction for the indexer (S4-04).
+///
+/// Returns whether content search is enabled and the size limit in bytes. Stored values of the
+/// wrong type or range fall back to the defaults, exactly like `settings.get`.
+///
+/// # Errors
+/// Fails if the settings cannot be read.
+pub(crate) async fn content_index_settings(db: &Db) -> nexus_db::Result<(bool, u64)> {
+    let mut conn = db.read().await?;
+    let stored: HashMap<String, Setting> = repo::list(&mut conn)
+        .await?
+        .into_iter()
+        .map(|setting| (setting.key.clone(), setting))
+        .collect();
+    let value = |key: &str| {
+        stored
+            .get(key)
+            .and_then(|setting| from_json(&setting.value))
+            .filter(|value| definition(key).is_some_and(|definition| definition.accepts(*value)))
+    };
+    let enabled = value(CONTENT_ENABLED)
+        .and_then(SettingValue::as_bool)
+        .unwrap_or(true);
+    let max_bytes = value(CONTENT_MAX_BYTES)
+        .and_then(SettingValue::as_number)
+        .unwrap_or(DEFAULT_CONTENT_MAX_BYTES);
+    Ok((enabled, u64::try_from(max_bytes).unwrap_or(0)))
 }

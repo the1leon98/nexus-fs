@@ -7,7 +7,7 @@ use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
 use crate::context::RequestContext;
 use crate::error::Result;
-use crate::{Core, files, roots, settings};
+use crate::{Core, files, roots, search, settings, tags, ui};
 
 /// Routes one request to its implementation.
 pub(crate) async fn dispatch(
@@ -53,6 +53,92 @@ pub(crate) async fn dispatch(
             require_user(context)?;
             let result = files::open_external(core, context, params).await?;
             Ok(Response::FilesOpenExternal(result))
+        }
+        Request::SearchFiles(params) => {
+            let result = search::files(core, context, params).await?;
+            Ok(Response::SearchFiles(result))
+        }
+        Request::SearchContent(params) => {
+            let result = search::content(core, context, params).await?;
+            Ok(Response::SearchContent(result))
+        }
+        Request::TagsList(params) => {
+            require_user(context)?;
+            tags::list(core, context, params)
+                .await
+                .map(Response::TagsList)
+        }
+        Request::TagsCreate(params) => {
+            require_user(context)?;
+            tags::create(core, context, params)
+                .await
+                .map(Response::TagsCreate)
+        }
+        Request::TagsUpdate(params) => {
+            require_user(context)?;
+            tags::update(core, context, params)
+                .await
+                .map(Response::TagsUpdate)
+        }
+        Request::TagsDelete(params) => {
+            require_user(context)?;
+            tags::delete(core, context, params)
+                .await
+                .map(Response::TagsDelete)
+        }
+        Request::TagsAssign(params) => {
+            require_user(context)?;
+            tags::assign(core, context, params)
+                .await
+                .map(Response::TagsAssign)
+        }
+        Request::TagsUnassign(params) => {
+            require_user(context)?;
+            tags::unassign(core, context, params)
+                .await
+                .map(Response::TagsUnassign)
+        }
+        Request::UiAppearanceSet(params) => {
+            require_user(context)?;
+            ui::appearance_set(core, context, params)
+                .await
+                .map(Response::UiAppearanceSet)
+        }
+        Request::UiPinsList(params) => {
+            require_user(context)?;
+            ui::pins_list(core, context, params)
+                .await
+                .map(Response::UiPinsList)
+        }
+        Request::UiPinsAdd(params) => {
+            require_user(context)?;
+            ui::pins_add(core, context, params)
+                .await
+                .map(Response::UiPinsAdd)
+        }
+        Request::UiPinsRemove(params) => {
+            require_user(context)?;
+            ui::pins_remove(core, context, params)
+                .await
+                .map(Response::UiPinsRemove)
+        }
+        Request::UiPinsReorder(params) => {
+            require_user(context)?;
+            ui::pins_reorder(core, context, params)
+                .await
+                .map(Response::UiPinsReorder)
+        }
+        Request::UiRecentList(params) => {
+            require_user(context)?;
+            ui::recent_list(core, context, params)
+                .await
+                .map(Response::UiRecentList)
+        }
+        Request::UiRecentTouch(params) => {
+            require_user(context)?;
+            ui::recent_touch(core, context, params)
+                .await
+                .map(Response::UiRecentTouch)
         }
         Request::SettingsGet(params) => {
             require_user(context)?;

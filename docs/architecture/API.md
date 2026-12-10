@@ -134,6 +134,37 @@ Lesende Dateimethoden (S2-07):
 - `files.open_external` lehnt Programme, Skripte und Verknüpfungen ab (`details.reason = blocked_type`).
 - Aufrufer ohne Recht erhalten `PERMISSION_DENIED`, auch für Dateien und Roots, die es nicht gibt.
 
+Suche (S4-03/S4-04):
+- `search.files` und `search.content` nehmen `query` (höchstens 200 Zeichen, getrimmt), `root_ids?`, `filter?`
+  (`kind`, `ext[]`, `modified_after`/`modified_before` in Unix-ms, `min_size`/`max_size`, `tag_ids[]` – alle genannten
+  Tags müssen passen), `limit` (1–1000, Standard 200) und `cursor`. `search.files` hat zusätzlich `sort`
+  (`relevance` Standard, `name`, `modified`, `size`) und `order`.
+- Der Suchtext erreicht FTS5 **nie** als Syntax: ab drei Zeichen wird er als eine Zeichenkette in Anführungszeichen
+  gebunden (eingebettete `"` verdoppelt), ein bis zwei Zeichen nutzen das Präfix von `name_key`. `search.content`
+  übersetzt Wörter (alle müssen vorkommen), `"genaue Wortgruppe"` und `wort*` in ebenso gequotete Ausdrücke; Eingaben
+  ohne Buchstaben oder Ziffern liefern eine leere Liste.
+- Ergebnisse enthalten nur Roots, für die der Aufrufer `search` hat; `search.content` verlangt zusätzlich `read`.
+  Agenten erhalten `PERMISSION_DENIED`. Ein leeres `query` ist nur zusammen mit `tag_ids` erlaubt.
+- Antwort: `items[]` (`root_id`, `rel_path`, `name`, `kind`, `size`, `modified_at`, `match` = `name`/`content`),
+  `next_cursor`, `type_counts` (Endung → Anzahl über höchstens die ersten 10.000 Treffer; Einträge ohne Endung zählen
+  nicht), `type_counts_capped`, `took_ms` und `index_fresh_at` (ältester Stand der durchsuchten Roots, `null`, wenn ein
+  Root noch nie gescannt wurde). Der Cursor gehört zu Query, Roots und Filter; ein fremder Cursor ist `INVALID_ARGUMENT`.
+- Inhalte werden nach jedem erfolgreichen Scan/Abgleich im Hintergrund extrahiert; Watcher-Änderungen indizieren nur die
+  betroffenen Dateien neu. `index.content.enabled = false` löscht die gespeicherten Inhaltseinträge sofort,
+  `index.content.max_bytes` begrenzt die Dateigröße.
+
+Tags und UI-Daten (S4-05, D-128, D-138):
+- `tags.list`, `tags.create {name, color?}`, `tags.update {tag_id, name?, color?}`, `tags.delete`,
+  `tags.assign {tag_id, targets[]}`, `tags.unassign {tag_id, targets[]}`. Namen haben 1–40 Zeichen und sind ohne
+  Groß-/Kleinschreibung eindeutig; eine Farbe ist `#rrggbb`. In `tags.update` entfernt `color: ""` die Farbe, ein
+  fehlendes Feld lässt sie stehen.
+- `ui.appearance.set {target, color}` (`grey` löscht die Zeile), `ui.pins.list`, `ui.pins.add {target, placement?}`,
+  `ui.pins.remove {target}`, `ui.pins.reorder {entry_ids[]}`, `ui.recent.list {limit?}`, `ui.recent.touch {target}`.
+  Nur `user:*`; Agenten erhalten `PERMISSION_DENIED`.
+- Jedes Ziel ist ein `PathRef` und muss im Index stehen; sonst `NOT_FOUND` mit `details.reason = "not_indexed"`.
+  Jede Änderung schreibt ein Audit-Ereignis (`settings_changed` mit Ziel `tags.*` bzw. `ui.*`).
+- `files.list` und `files.get_metadata` liefern `tags[]` (Name, Farbe) und `color` mit, wenn der Eintrag im Index steht.
+
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
 | `session.hello` | Handshake | – | S6 (In-Process: implizit) |
@@ -158,7 +189,8 @@ Lesende Dateimethoden (S2-07):
 | `ops.undo` | Inverse Operation erzeugen (neue op_id, `undo_of` gesetzt) | wie Ursprungsrecht; Agenten nur eigene | S5 |
 | `approvals.list` | Offene Freigaben | nur `user:desktop` | S6 |
 | `approvals.decide` | `{ approval_id, decision: approve/reject, note? }` | nur `user:desktop` | S6 |
-| `tags.list` / `tags.create` / `tags.assign` / `tags.unassign` | Tags | create bzw. read | S4 |
+| `tags.list` / `tags.create` / `tags.update` / `tags.delete` / `tags.assign` / `tags.unassign` | Tags (Name, Farbe, Zuordnung) | nur `user:*` | S4 |
+| `ui.appearance.set` / `ui.pins.*` / `ui.recent.*` | Ordnerfarben, Angeheftet, Zuletzt geöffnet (D-138) | nur `user:*` | S4 |
 | `projects.list` / `projects.create` / `projects.update` / `projects.add_files` / `projects.remove_files` | Projekte | `user:*` | S5 |
 | `projects.get_context` | Beschreibung, `ai_context`, Schlüsseldateien (Metadaten), Dateiliste (paginiert) | read | S6 |
 | `grants.list` / `grants.set` / `profiles.*` | Rechte verwalten | nur `user:desktop` | S6 |

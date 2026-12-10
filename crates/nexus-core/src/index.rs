@@ -48,6 +48,8 @@ struct Inner {
     indexer: Indexer,
     events: EventBus,
     roots: Mutex<HashMap<RootId, RootRuntime>>,
+    /// One content worker per root; it handles full and file-only runs one after another.
+    content: Mutex<HashMap<RootId, ContentRuntime>>,
     /// Roots that are being removed; they must not be started again by the monitor.
     paused: Mutex<HashSet<RootId>>,
     /// Growing wait after a root failed to index, so a permanent error is not retried every sweep.
@@ -65,6 +67,20 @@ struct RootRuntime {
     cancel: Arc<AtomicBool>,
     stop: watch::Sender<bool>,
     task: Option<JoinHandle<()>>,
+}
+
+/// The content worker of one root and the channel that feeds it.
+struct ContentRuntime {
+    jobs: mpsc::UnboundedSender<ContentJob>,
+    task: JoinHandle<()>,
+}
+
+/// One unit of content extraction (S4-04).
+enum ContentJob {
+    /// Extract the text of every small file of the root.
+    Full,
+    /// Extract the text of these files only, after watcher events.
+    Files(Vec<String>),
 }
 
 /// Last reported counters of one root.
@@ -86,6 +102,14 @@ struct Retry {
 fn retry_delay(failures: u32) -> Duration {
     let doublings = failures.saturating_sub(1).min(6);
     (RETRY_BASE * 2u32.pow(doublings)).min(RETRY_MAX)
+}
+
+/// Merges a queued content job into a running batch; a full run always wins.
+fn merge_content_job(job: ContentJob, full: &mut bool, files: &mut Vec<String>) {
+    match job {
+        ContentJob::Full => *full = true,
+        ContentJob::Files(paths) => files.extend(paths),
+    }
 }
 
 /// Locks a mutex and ignores poisoning: a panicked task must not stop the index for everybody.
@@ -116,6 +140,7 @@ impl IndexService {
                 db,
                 events,
                 roots: Mutex::new(HashMap::new()),
+                content: Mutex::new(HashMap::new()),
                 paused: Mutex::new(HashSet::new()),
                 retries: Mutex::new(HashMap::new()),
                 progress: Mutex::new(HashMap::new()),
@@ -334,6 +359,7 @@ impl IndexService {
             return;
         };
         runtime.cancel.store(true, Ordering::Relaxed);
+        self.stop_content(root_id).await;
         self.finish_progress(root_id);
         let _ = runtime.stop.send(true);
         if let Some(mut task) = runtime.task.take() {
@@ -352,6 +378,136 @@ impl IndexService {
         self.stop_root(root_id).await;
         self.clear_failures(root_id);
         self.set_status(root_id, RootStatus::Offline);
+    }
+
+    /// Queues a full or file-only content run for a root.
+    ///
+    /// The worker of a root runs one job after another, so content extraction never competes with
+    /// itself and never runs while the root is scanned (the worker exists only after a scan).
+    fn content_changed(&self, root: &StorageRoot, files: &[String], reconcile: bool) {
+        if !reconcile && files.is_empty() {
+            return;
+        }
+        let root_id = root.root_id;
+        let jobs = {
+            let mut content = lock(&self.inner.content);
+            match content.get(&root_id) {
+                Some(runtime) => runtime.jobs.clone(),
+                None => {
+                    let Some(cancel) = lock(&self.inner.roots)
+                        .get(&root_id)
+                        .map(|runtime| Arc::clone(&runtime.cancel))
+                    else {
+                        return;
+                    };
+                    let (jobs, receiver) = mpsc::unbounded_channel();
+                    let task = tokio::spawn(self.clone().run_content(
+                        root.clone(),
+                        receiver,
+                        Arc::clone(&cancel),
+                    ));
+                    content.insert(
+                        root_id,
+                        ContentRuntime {
+                            jobs: jobs.clone(),
+                            task,
+                        },
+                    );
+                    jobs
+                }
+            }
+        };
+        let job = if reconcile {
+            ContentJob::Full
+        } else {
+            ContentJob::Files(files.to_vec())
+        };
+        if jobs.send(job).is_err() {
+            lock(&self.inner.content).remove(&root_id);
+        }
+    }
+
+    /// Stops the content worker of a root. Nothing of it survives.
+    async fn stop_content(&self, root_id: RootId) {
+        let Some(runtime) = lock(&self.inner.content).remove(&root_id) else {
+            return;
+        };
+        runtime.task.abort();
+        let _ = runtime.task.await;
+    }
+
+    /// Stops every content worker, for example when content search is switched off while a run is
+    /// still writing (S4-04).
+    pub(crate) async fn stop_all_content(&self) {
+        let runtimes: Vec<ContentRuntime> = {
+            let mut content = lock(&self.inner.content);
+            content.drain().map(|(_, runtime)| runtime).collect()
+        };
+        for runtime in runtimes {
+            runtime.task.abort();
+            let _ = runtime.task.await;
+        }
+    }
+
+    /// Runs queued content jobs of one root, one after another, with the current settings.
+    async fn run_content(
+        self,
+        root: StorageRoot,
+        mut jobs: mpsc::UnboundedReceiver<ContentJob>,
+        cancel: Arc<AtomicBool>,
+    ) {
+        let root_id = root.root_id;
+        while let Some(first) = jobs.recv().await {
+            let mut full = false;
+            let mut files = Vec::new();
+            merge_content_job(first, &mut full, &mut files);
+            while let Ok(job) = jobs.try_recv() {
+                merge_content_job(job, &mut full, &mut files);
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let (enabled, max_bytes) =
+                match crate::settings::content_index_settings(&self.inner.db).await {
+                    Ok(settings) => settings,
+                    Err(error) => {
+                        tracing::warn!(%root_id, %error, "the content settings could not be read");
+                        continue;
+                    }
+                };
+            if !enabled {
+                // Switching the setting off already cleared the stored text.
+                continue;
+            }
+            let result = if full {
+                self.inner
+                    .indexer
+                    .index_content(&root, max_bytes, Arc::clone(&cancel))
+                    .await
+            } else {
+                self.inner
+                    .indexer
+                    .index_files(&root, &files, max_bytes, Arc::clone(&cancel))
+                    .await
+            };
+            match result {
+                Ok(summary) => {
+                    tracing::debug!(
+                        %root_id,
+                        indexed = summary.indexed,
+                        unchanged = summary.unchanged,
+                        skipped = summary.skipped,
+                        "content run finished"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(%root_id, %error, "content extraction failed");
+                }
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+        }
     }
 
     fn set_status(&self, root_id: RootId, status: RootStatus) {
@@ -415,6 +571,7 @@ impl IndexService {
         self.clone().run_root_inner(root, cancel, stop).await;
         // The task is over; a later volume check may start it again.
         lock(&self.inner.roots).remove(&root_id);
+        self.stop_content(root_id).await;
     }
 
     async fn run_root_inner(
@@ -475,6 +632,9 @@ impl IndexService {
             }
         }
         self.clear_failures(root_id);
+
+        // Content extraction starts only after the scan of this root finished (S4-04).
+        self.content_changed(&root, &[], true);
 
         if full_scan {
             self.mark_full_scan(root_id).await;
@@ -572,6 +732,9 @@ impl IndexService {
                         rel_path: folder,
                     });
                 }
+                // Only the changed files need a new content run; a compared folder needs a full
+                // one because its files are not named (S4-04).
+                self.content_changed(root, &summary.files, summary.content_reconcile);
             }
             Err(error) => {
                 tracing::warn!(root_id = %root.root_id, %error, "watcher events could not be applied");

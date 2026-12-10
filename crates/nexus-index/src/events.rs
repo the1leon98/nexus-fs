@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
+use nexus_db::repo::entries::EntryKind;
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{FsError, FsEvent, Watcher};
 
@@ -39,6 +40,10 @@ pub struct EventSummary {
     pub deleted: u64,
     /// Folders that could not be read completely.
     pub errors: u64,
+    /// Files whose content changed, relative to the root, so only those need a new content run.
+    pub files: Vec<String>,
+    /// Whether a whole folder was compared, so the content of unknown files may have changed.
+    pub content_reconcile: bool,
 }
 
 impl EventSummary {
@@ -117,6 +122,10 @@ impl Indexer {
         }
         inspected.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
         for (_, path, inspection) in inspected {
+            let is_file = matches!(
+                &inspection,
+                EntryInspection::Entry(meta) if meta.kind == EntryKind::File
+            );
             let mut changed = crate::ReconcileSummary::default();
             match self
                 .apply_entry(
@@ -133,6 +142,9 @@ impl Indexer {
                 EntryOutcome::Changed => {
                     summary.count(&changed);
                     folders.insert(parent_of(&path));
+                    if is_file {
+                        summary.files.push(path);
+                    }
                 }
                 EntryOutcome::NeedsFolder(folder) => {
                     fallback.insert(folder);
@@ -149,6 +161,8 @@ impl Indexer {
                     summary.count(&changed);
                     if changed.inserted + changed.updated + changed.moved + changed.deleted > 0 {
                         folders.insert(folder);
+                        // The files of a compared folder are not named individually.
+                        summary.content_reconcile = true;
                     }
                 }
                 // The folder vanished before it could be read. Its parent is in this batch too.
@@ -170,6 +184,7 @@ impl Indexer {
             .await?;
         let mut summary = EventSummary {
             full_reconcile: true,
+            content_reconcile: true,
             ..EventSummary::default()
         };
         summary.count(&changed);

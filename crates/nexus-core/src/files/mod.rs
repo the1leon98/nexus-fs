@@ -1,13 +1,16 @@
 //! Reading access to files and folders, directly from disk.
 
-mod list;
+pub(crate) mod list;
 mod text;
+
+use std::collections::HashMap;
 
 use nexus_db::repo::entries::{
     self, ChildFilter, EntryKind as DbEntryKind, EntrySort, IndexState, SortOrder as DbSortOrder,
 };
 use nexus_db::repo::roots::StorageRoot;
 use nexus_db::repo::scans;
+use nexus_db::repo::{tags as tag_repo, ui as ui_repo};
 use nexus_filesystem::{
     Blake3Hash, EntryKind, FsError, Links, NormalizedPath, PathError, PathKey, RootHandle,
     ScopedPath, hash_bytes, hash_file, open_with_default_app, read_dir, read_range, stat,
@@ -17,7 +20,7 @@ use nexus_protocol::{
     ErrorCode, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
     FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
     FilesOpenExternalResult, FilesReadParams, FilesReadResult, NexusError, PathRef, ReadEncoding,
-    SortOrder,
+    SortOrder, TagDto, UiColor,
 };
 
 use crate::context::RequestContext;
@@ -79,12 +82,21 @@ pub(crate) async fn list(
             }
             _ => None,
         };
+        let ui = entry_ui(
+            core,
+            page.entries
+                .iter()
+                .map(|row| row.entry_id)
+                .collect::<Vec<_>>(),
+        )
+        .await?;
         let items = page
             .entries
             .into_iter()
             .map(|row| {
                 let entry = row.entry;
                 let attributes = u32::try_from(entry.attributes).unwrap_or(u32::MAX);
+                let (tags, color) = ui.get(&row.entry_id).cloned().unwrap_or_default();
                 FileEntryDto {
                     rel_path: if folder_rel.is_empty() {
                         entry.name.clone()
@@ -98,6 +110,8 @@ pub(crate) async fn list(
                     modified_at: entry.modified_at,
                     hidden: attributes & ATTRIBUTE_HIDDEN != 0,
                     read_only: attributes & ATTRIBUTE_READ_ONLY != 0,
+                    tags,
+                    color,
                 }
             })
             .collect();
@@ -154,6 +168,8 @@ pub(crate) async fn list(
             modified_at: entry.modified_at,
             hidden: entry.attributes & ATTRIBUTE_HIDDEN != 0,
             read_only: entry.attributes & ATTRIBUTE_READ_ONLY != 0,
+            tags: Vec::new(),
+            color: None,
         });
         Ok(FilesListResult {
             items: items.collect(),
@@ -205,7 +221,7 @@ async fn indexed_folder(
 }
 
 /// Case-insensitive key of a path relative to the root, as the scanner stores it.
-fn rel_path_key(rel_path: &str) -> String {
+pub(crate) fn rel_path_key(rel_path: &str) -> String {
     let normalized = rel_path.replace('/', "\\");
     PathKey::of(normalized.trim_matches('\\'))
         .as_str()
@@ -256,7 +272,8 @@ pub(crate) async fn get_metadata(
 ) -> Result<FileMetadataDto> {
     let (root, rel_path) = locate(core, context, params.target).await?;
     let root_id = root.root_id;
-    blocking(move || {
+    let key = rel_path_key(&rel_path);
+    let mut metadata = blocking(move || {
         let (root, file) = open(&root, &rel_path)?;
         let metadata = stat(&file).map_err(fs_error)?;
         let content_hash = if params.include_hash && metadata.kind == EntryKind::File {
@@ -281,12 +298,66 @@ pub(crate) async fn get_metadata(
                 modified_at: metadata.modified_at,
                 hidden: metadata.attributes & ATTRIBUTE_HIDDEN != 0,
                 read_only: metadata.attributes & ATTRIBUTE_READ_ONLY != 0,
+                tags: Vec::new(),
+                color: None,
             },
             link_count: metadata.link_count,
             content_hash,
         })
     })
-    .await
+    .await?;
+
+    // Tags and the colour live in the index; a file that is not indexed has none yet.
+    let entry_id = {
+        let mut conn = core.db.read().await.map_err(db_error)?;
+        entries::get_by_rel_path(&mut conn, root_id, &key)
+            .await
+            .map_err(db_error)?
+            .map(|entry| entry.entry_id)
+    };
+    if let Some(entry_id) = entry_id {
+        let ui = entry_ui(core, vec![entry_id]).await?;
+        if let Some((tags, color)) = ui.get(&entry_id) {
+            metadata.entry.tags.clone_from(tags);
+            metadata.entry.color = *color;
+        }
+    }
+    Ok(metadata)
+}
+
+/// Loads tags and colours of several entries in two queries.
+///
+/// The result maps every entry that has at least one tag or a colour.
+async fn entry_ui(
+    core: &Core,
+    entry_ids: Vec<i64>,
+) -> Result<HashMap<i64, (Vec<TagDto>, Option<UiColor>)>> {
+    let mut result: HashMap<i64, (Vec<TagDto>, Option<UiColor>)> = HashMap::new();
+    if entry_ids.is_empty() {
+        return Ok(result);
+    }
+    let mut conn = core.db.read().await.map_err(db_error)?;
+    let tags = tag_repo::of_entries(&mut conn, &entry_ids)
+        .await
+        .map_err(db_error)?;
+    for entry_tag in tags {
+        result
+            .entry(entry_tag.entry_id)
+            .or_default()
+            .0
+            .push(TagDto {
+                tag_id: entry_tag.tag.tag_id,
+                name: entry_tag.tag.name,
+                color: entry_tag.tag.color,
+            });
+    }
+    let colors = ui_repo::colors_of(&mut conn, &entry_ids)
+        .await
+        .map_err(db_error)?;
+    for (entry_id, color) in colors {
+        result.entry(entry_id).or_default().1 = Some(crate::ui::ui_color(color));
+    }
+    Ok(result)
 }
 
 /// `files.read`
@@ -354,7 +425,7 @@ pub(crate) async fn open_external(
 }
 
 /// Finds the storage root of a reference and checks the permission to read in it.
-async fn locate(
+pub(crate) async fn locate(
     core: &Core,
     context: &RequestContext,
     target: PathRef,

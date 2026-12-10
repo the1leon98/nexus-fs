@@ -10,6 +10,8 @@ use crate::error::Result;
 pub(crate) enum Permission {
     /// List folders and read files.
     Read,
+    /// Search the index of the root.
+    Search,
 }
 
 /// Checks whether the caller has a permission in a storage root.
