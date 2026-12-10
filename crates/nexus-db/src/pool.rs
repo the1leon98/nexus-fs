@@ -15,6 +15,10 @@ static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 const READ_CONNECTIONS: u32 = 4;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Migration that introduced `file_entries.sort_key` (D-137).
+const SORT_KEY_MIGRATION: i64 = 3;
+/// Rows per transaction while the sort key is recalculated.
+const SORT_KEY_BATCH: i64 = 1000;
 
 /// A reading connection borrowed from the pool. Writing through it fails (`query_only`).
 pub type ReadConn = PoolConnection<Sqlite>;
@@ -68,15 +72,63 @@ impl Db {
         Ok(db)
     }
 
-    /// Applies all pending migrations.
+    /// Applies all pending migrations and fills `file_entries.sort_key` after migration 3.
     ///
     /// If the database already contains tables, a copy is written to `backup_dir` first.
+    ///
+    /// The natural sort key lives in `nexus-filesystem`, which `nexus-db` must not depend on
+    /// (ARCHITECTURE.md 3.1), so the caller passes the function. It runs once for the rows that
+    /// existed before migration 3, in blocks of [`SORT_KEY_BATCH`]; later rows get their key from
+    /// `entries::upsert_batch`.
     ///
     /// # Errors
     /// Returns [`DbError::SchemaTooNew`] without changing anything if the database was created by
     /// a newer version. Any other failure leaves the schema at the last complete migration.
-    pub async fn migrate(&self, backup_dir: impl AsRef<Path>) -> Result<()> {
-        self.migrate_with(&MIGRATOR, backup_dir.as_ref()).await
+    pub async fn migrate<F>(&self, backup_dir: impl AsRef<Path>, sort_key: F) -> Result<()>
+    where
+        F: Fn(&str) -> String,
+    {
+        let previous = self.schema_version().await?;
+        self.migrate_with(&MIGRATOR, backup_dir.as_ref()).await?;
+        if previous < SORT_KEY_MIGRATION {
+            self.backfill_sort_keys(sort_key).await?;
+        }
+        Ok(())
+    }
+
+    /// Recalculates `sort_key` of every stored entry in blocks of [`SORT_KEY_BATCH`].
+    async fn backfill_sort_keys<F>(&self, sort_key: F) -> Result<()>
+    where
+        F: Fn(&str) -> String,
+    {
+        let mut last = 0_i64;
+        loop {
+            let from = last;
+            let next = self
+                .write(async |conn| {
+                    let rows: Vec<(i64, String)> = sqlx::query_as(
+                        "SELECT entry_id, name FROM file_entries WHERE entry_id > ?1 \
+                         ORDER BY entry_id LIMIT ?2",
+                    )
+                    .bind(from)
+                    .bind(SORT_KEY_BATCH)
+                    .fetch_all(&mut *conn)
+                    .await?;
+                    for (entry_id, name) in &rows {
+                        sqlx::query("UPDATE file_entries SET sort_key = ?2 WHERE entry_id = ?1")
+                            .bind(entry_id)
+                            .bind(sort_key(name))
+                            .execute(&mut *conn)
+                            .await?;
+                    }
+                    Ok(rows.last().map(|(entry_id, _)| *entry_id))
+                })
+                .await?;
+            match next {
+                Some(entry_id) => last = entry_id,
+                None => return Ok(()),
+            }
+        }
     }
 
     async fn migrate_with(&self, migrator: &Migrator, backup_dir: &Path) -> Result<()> {
@@ -228,9 +280,17 @@ mod tests {
         MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0) + 1
     }
 
+    /// Stand-in for `nexus_filesystem::natural_sort_key`: the test database has no entries when it
+    /// is migrated, so the backfill is never called with a name.
+    fn test_sort_key(name: &str) -> String {
+        name.to_owned()
+    }
+
     async fn database_with_one_setting(dir: &Path) -> (Db, Setting) {
         let db = Db::open(dir.join("nexus.db")).await.unwrap();
-        db.migrate(dir.join("backups")).await.unwrap();
+        db.migrate(dir.join("backups"), test_sort_key)
+            .await
+            .unwrap();
         let setting = Setting {
             key: "a.b".to_owned(),
             value: serde_json::json!(42),

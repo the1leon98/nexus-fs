@@ -17,8 +17,17 @@ pub async fn migrated_db() -> (TempDir, Db) {
     let db = Db::open(dir.path().join("database").join("nexus.db"))
         .await
         .unwrap();
-    db.migrate(dir.path().join("backups")).await.unwrap();
+    db.migrate(dir.path().join("backups"), test_sort_key)
+        .await
+        .unwrap();
     (dir, db)
+}
+
+/// Stand-in for `nexus_filesystem::natural_sort_key`. The tests here start from an empty database,
+/// so the backfill of `Db::migrate` never calls it; the exact order is tested in `nexus-filesystem`
+/// and through `files.list`.
+pub fn test_sort_key(name: &str) -> String {
+    name.to_uppercase()
 }
 
 /// Deletes the folder of a test. This only works once all its databases are closed.
@@ -99,6 +108,7 @@ pub fn entry(root_id: RootId, parent_id: Option<i64>, rel_path: &str, kind: Entr
         index_error: None,
         scan_generation: 1,
         indexed_at: 2_000,
+        sort_key: test_sort_key(&name),
     }
 }
 

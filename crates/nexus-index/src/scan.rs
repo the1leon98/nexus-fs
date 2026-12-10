@@ -11,7 +11,7 @@ use nexus_db::repo::scans::{self, ScanKind, ScanStatus};
 use nexus_db::repo::{roots, volumes};
 use nexus_filesystem::{
     EntryKind as FsEntryKind, FsError, Links, NormalizedPath, PathKey, RootHandle, ScopedPath,
-    read_dir, reparse_target, stat, volume_by_id,
+    natural_sort_key, read_dir, reparse_target, stat, volume_by_id,
 };
 use nexus_protocol::{FileId, RootId};
 use tokio::sync::mpsc::Sender;
@@ -104,6 +104,7 @@ impl EntryMeta {
             index_error: None,
             scan_generation: generation,
             indexed_at,
+            sort_key: natural_sort_key(&self.name),
         }
     }
 

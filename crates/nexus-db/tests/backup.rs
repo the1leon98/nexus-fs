@@ -25,7 +25,7 @@ async fn backup_opens_and_contains_the_same_rows() {
 
     let copy = Db::open(&target).await.unwrap();
     copy.quick_check().await.unwrap();
-    assert_eq!(copy.schema_version().await.unwrap(), 2);
+    assert_eq!(copy.schema_version().await.unwrap(), 3);
     let mut conn = copy.read().await.unwrap();
     assert_eq!(volumes::list(&mut conn).await.unwrap(), [common::volume()]);
     assert_eq!(roots::list(&mut conn).await.unwrap(), [root]);
@@ -60,7 +60,9 @@ async fn quick_check_detects_damage() {
     let (dir, db) = common::migrated_db().await;
     db.quick_check().await.unwrap();
     db.write(async |conn| {
-        for index in 0..500 {
+        // Enough data that the end of the file is a data page and not part of the schema, so the
+        // database can still be opened and `quick_check` reports the damage.
+        for index in 0..4_000 {
             sqlx::query(
                 "INSERT INTO settings VALUES ('key.' || ?1, '\"' || hex(zeroblob(100)) || '\"', 1)",
             )
@@ -75,10 +77,11 @@ async fn quick_check_detects_damage() {
     let copy = dir.path().join("damaged.db");
     db.backup_to(&copy).await.unwrap();
 
-    // Overwrite one page near the end; the header and the schema stay readable.
+    // Overwrite one page in the middle of the file; the header and the schema stay readable and
+    // the page belongs to the inserted settings rows.
     let mut file = std::fs::OpenOptions::new().write(true).open(&copy).unwrap();
     let length = file.metadata().unwrap().len();
-    file.seek(SeekFrom::Start(length - 4096)).unwrap();
+    file.seek(SeekFrom::Start(length / 2)).unwrap();
     file.write_all(&[0xFF; 4096]).unwrap();
     drop(file);
 

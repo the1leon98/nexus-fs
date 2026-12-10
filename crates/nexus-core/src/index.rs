@@ -640,7 +640,12 @@ mod tests {
         let db = Db::open(temp.path().join("database").join("nexus.db"))
             .await
             .unwrap();
-        db.migrate(temp.path().join("backups")).await.unwrap();
+        db.migrate(
+            temp.path().join("backups"),
+            nexus_filesystem::natural_sort_key,
+        )
+        .await
+        .unwrap();
         let volume = Volume {
             volume_id: info.volume_id.clone(),
             serial: i64::from(info.serial),

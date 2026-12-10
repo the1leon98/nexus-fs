@@ -9,6 +9,8 @@ pub mod entries;
 pub mod roots;
 pub mod scans;
 pub mod settings;
+pub mod tags;
+pub mod ui;
 pub mod volumes;
 
 use sqlx::Row;

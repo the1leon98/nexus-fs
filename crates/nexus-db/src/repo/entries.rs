@@ -117,6 +117,8 @@ pub struct NewEntry {
     pub scan_generation: i64,
     /// Time at which the entry was written.
     pub indexed_at: i64,
+    /// Byte-comparable natural sort key of `name` (DATABASE.md 6.3, D-137).
+    pub sort_key: String,
 }
 
 /// A stored row of `file_entries`.
@@ -157,6 +159,7 @@ impl<'r> FromRow<'r, SqliteRow> for FileEntry {
                 index_error: row.try_get("index_error")?,
                 scan_generation: row.try_get("scan_generation")?,
                 indexed_at: row.try_get("indexed_at")?,
+                sort_key: row.try_get("sort_key")?,
             },
         })
     }
@@ -166,9 +169,9 @@ const UPSERT: &str = "INSERT INTO file_entries (\
     uid, root_id, parent_id, name, name_key, rel_path, rel_path_key, kind, ext, size, \
     created_at, modified_at, attributes, link_count, fs_file_id, reparse_tag, reparse_target, \
     dir_case_sensitive, content_hash, hash_mtime, index_state, index_error, scan_generation, \
-    indexed_at\
+    indexed_at, sort_key\
 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-    ?19, ?20, ?21, ?22, ?23, ?24) \
+    ?19, ?20, ?21, ?22, ?23, ?24, ?25) \
 ON CONFLICT (root_id, rel_path_key) DO UPDATE SET \
     parent_id = excluded.parent_id, \
     name = excluded.name, \
@@ -193,7 +196,8 @@ ON CONFLICT (root_id, rel_path_key) DO UPDATE SET \
     index_state = excluded.index_state, \
     index_error = excluded.index_error, \
     scan_generation = excluded.scan_generation, \
-    indexed_at = excluded.indexed_at";
+    indexed_at = excluded.indexed_at, \
+    sort_key = excluded.sort_key";
 
 /// Inserts entries and updates existing entries with the same `(root_id, rel_path_key)`.
 ///
@@ -230,6 +234,7 @@ pub async fn upsert_batch(conn: &mut SqliteConnection, entries: &[NewEntry]) -> 
             .bind(&entry.index_error)
             .bind(entry.scan_generation)
             .bind(entry.indexed_at)
+            .bind(&entry.sort_key)
             .execute(&mut *conn)
             .await?;
     }

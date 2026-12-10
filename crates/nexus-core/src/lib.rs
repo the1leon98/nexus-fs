@@ -63,7 +63,9 @@ impl Core {
     /// folder or the database cannot be used.
     pub async fn start(config: CoreConfig) -> Result<Self, NexusError> {
         let db = Db::open(config.database_path()).await.map_err(db_error)?;
-        db.migrate(config.backup_dir()).await.map_err(db_error)?;
+        db.migrate(config.backup_dir(), nexus_filesystem::natural_sort_key)
+            .await
+            .map_err(db_error)?;
         let data_dir = config.data_dir.clone();
         let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
         let events = EventBus::new();

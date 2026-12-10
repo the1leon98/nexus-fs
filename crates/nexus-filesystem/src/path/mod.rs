@@ -9,6 +9,6 @@ mod normalize;
 mod validate;
 
 pub use key::PathKey;
-pub use natural::natural_cmp;
+pub use natural::{natural_cmp, natural_sort_key};
 pub use normalize::NormalizedPath;
 pub use validate::validate_new_name;

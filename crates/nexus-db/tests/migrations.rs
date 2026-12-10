@@ -26,14 +26,19 @@ async fn empty_database_gets_all_strict_tables() {
     let expected = [
         "audit_events",
         "content_index",
+        "entry_appearance",
         "file_entries",
+        "file_tags",
+        "pinned_entries",
+        "recent_entries",
         "scan_runs",
         "settings",
         "storage_roots",
+        "tags",
         "volumes",
     ];
     assert_eq!(tables, expected.map(|name| (name.to_owned(), 1)));
-    assert_eq!(db.schema_version().await.unwrap(), 2);
+    assert_eq!(db.schema_version().await.unwrap(), 3);
     // Nothing to protect in a new database.
     assert!(!dir.path().join("backups").exists());
 
@@ -56,12 +61,18 @@ async fn indexes_exist() {
         [
             "idx_audit_events_principal_ts",
             "idx_audit_events_ts",
+            "idx_file_entries_parent_modified_sort",
             "idx_file_entries_parent_name",
+            "idx_file_entries_parent_size_sort",
+            "idx_file_entries_parent_sort",
             "idx_file_entries_root_ext",
             "idx_file_entries_root_file_id",
             "idx_file_entries_root_modified",
             "idx_file_entries_root_rel_path",
             "idx_file_entries_root_size",
+            "idx_file_tags_tag",
+            "idx_pinned_entries_position",
+            "idx_recent_entries_opened",
         ]
     );
 
@@ -73,14 +84,14 @@ async fn indexes_exist() {
 async fn migrating_twice_and_reopening_changes_nothing() {
     let (dir, db) = common::migrated_db().await;
     let backups = dir.path().join("backups");
-    db.migrate(&backups).await.unwrap();
+    db.migrate(&backups, common::test_sort_key).await.unwrap();
     db.close().await;
 
     let db = Db::open(dir.path().join("database").join("nexus.db"))
         .await
         .unwrap();
-    db.migrate(&backups).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 2);
+    db.migrate(&backups, common::test_sort_key).await.unwrap();
+    assert_eq!(db.schema_version().await.unwrap(), 3);
     assert!(!backups.exists());
 
     common::close(dir, db).await;
@@ -102,13 +113,16 @@ async fn newer_schema_is_rejected_without_changes() {
     .unwrap();
 
     let backups = dir.path().join("backups");
-    let error = db.migrate(&backups).await.unwrap_err();
+    let error = db
+        .migrate(&backups, common::test_sort_key)
+        .await
+        .unwrap_err();
     assert!(
         matches!(
             error,
             DbError::SchemaTooNew {
                 found: 9999,
-                supported: 2
+                supported: 3
             }
         ),
         "{error:?}"
@@ -155,10 +169,10 @@ async fn version_one_database_is_backed_up_before_migrating() {
 
     let backups = dir.path().join("backups");
     let db = Db::open(&path).await.unwrap();
-    db.migrate(&backups).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 2);
+    db.migrate(&backups, common::test_sort_key).await.unwrap();
+    assert_eq!(db.schema_version().await.unwrap(), 3);
 
-    let backup = backups.join("pre-migration-2.db");
+    let backup = backups.join("pre-migration-3.db");
     assert!(backup.exists(), "missing pre-migration backup");
     let copy = Db::open(&backup).await.unwrap();
     assert_eq!(copy.schema_version().await.unwrap(), 1);
@@ -169,6 +183,101 @@ async fn version_one_database_is_backed_up_before_migrating() {
 
     let mut conn = db.read().await.unwrap();
     assert_eq!(root_count(&mut conn).await, 1);
+    drop(conn);
+    common::close(dir, db).await;
+}
+
+#[tokio::test]
+async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("database").join("nexus.db");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+    // Only the migrations up to 0002: this is the state before the sort key existed.
+    let migrations = tempfile::tempdir().unwrap();
+    for name in ["0001_init.sql", "0002_index.sql"] {
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("migrations")
+                .join(name),
+            migrations.path().join(name),
+        )
+        .unwrap();
+    }
+    let migrator = Migrator::new(migrations.path()).await.unwrap();
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true)
+                .foreign_keys(true)
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full),
+        )
+        .await
+        .unwrap();
+    migrator.run(&pool).await.unwrap();
+    seed_root(&pool).await;
+    sqlx::query(
+        "INSERT INTO file_entries (uid, root_id, parent_id, name, name_key, rel_path, \
+         rel_path_key, kind, ext, size, created_at, modified_at, attributes, link_count, \
+         index_state, scan_generation, indexed_at) \
+         VALUES ('0190a0b0-0000-7000-8000-000000000010', '0190a0b0-0000-7000-8000-000000000001', \
+         NULL, '', '', '', '', 'dir', NULL, NULL, 1, 1, 0, 1, 'ok', 1, 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let parent: i64 = sqlx::query_scalar("SELECT entry_id FROM file_entries")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for (uid, name) in [
+        ("0190a0b0-0000-7000-8000-000000000011", "010.txt"),
+        ("0190a0b0-0000-7000-8000-000000000012", "10.txt"),
+    ] {
+        sqlx::query(
+            "INSERT INTO file_entries (uid, root_id, parent_id, name, name_key, rel_path, \
+             rel_path_key, kind, ext, size, created_at, modified_at, attributes, link_count, \
+             index_state, scan_generation, indexed_at) \
+             VALUES (?1, '0190a0b0-0000-7000-8000-000000000001', ?2, ?3, ?3, ?3, ?3, 'file', \
+             'txt', 0, 1, 1, 0, 1, 'ok', 1, 1)",
+        )
+        .bind(uid)
+        .bind(parent)
+        .bind(name)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    pool.close().await;
+    migrations.close().unwrap();
+
+    let backups = dir.path().join("backups");
+    let db = Db::open(&path).await.unwrap();
+    db.migrate(&backups, |name| format!("KEY:{name}"))
+        .await
+        .unwrap();
+    assert_eq!(db.schema_version().await.unwrap(), 3);
+    assert!(
+        backups.join("pre-migration-3.db").exists(),
+        "missing pre-migration backup"
+    );
+
+    let mut conn = db.read().await.unwrap();
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, sort_key FROM file_entries")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (String::new(), "KEY:".to_owned()),
+            ("010.txt".to_owned(), "KEY:010.txt".to_owned()),
+            ("10.txt".to_owned(), "KEY:10.txt".to_owned()),
+        ]
+    );
     drop(conn);
     common::close(dir, db).await;
 }

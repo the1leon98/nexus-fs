@@ -49,7 +49,12 @@ pub async fn create(supports_file_ids: bool) -> Fixture {
     let db = Db::open(temp.path().join("database").join("nexus.db"))
         .await
         .unwrap();
-    db.migrate(temp.path().join("backups")).await.unwrap();
+    db.migrate(
+        temp.path().join("backups"),
+        nexus_filesystem::natural_sort_key,
+    )
+    .await
+    .unwrap();
 
     let row = Volume {
         volume_id: volume.volume_id.clone(),
