@@ -342,7 +342,9 @@ pub(crate) fn meta_for(
         rel_path: rel_path.to_owned(),
         rel_path_key: PathKey::of(rel_path).as_str().to_owned(),
         kind,
-        ext: (kind == EntryKind::File).then(|| extension(name)).flatten(),
+        // Folders have no extension; files and links carry theirs so that filtering and the kind
+        // sort can happen in SQL (D-137).
+        ext: (kind != EntryKind::Dir).then(|| extension(name)).flatten(),
         size: (kind == EntryKind::File).then(|| {
             metadata
                 .size

@@ -129,6 +129,186 @@ async fn create_modify_rename_and_delete_arrive_within_two_seconds() {
     fixture.close().await;
 }
 
+/// A concrete event changes exactly one entry, even when its folder cannot be listed (D-137).
+#[tokio::test]
+async fn a_changed_file_is_one_entry_change_without_a_folder_comparison() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("many")).unwrap();
+    for index in 0..1_000 {
+        fs::write(
+            fixture
+                .dir
+                .join("many")
+                .join(format!("file_{index:04}.txt")),
+            [],
+        )
+        .unwrap();
+    }
+    let indexer = scan(&fixture).await;
+
+    // The folder can no longer be listed. A folder comparison would mark it stale and would not
+    // index the new file; the single-entry path reads exactly the path from the event.
+    let denied = common::deny_read(&fixture.dir.join("many"));
+    fs::write(fixture.dir.join(r"many\new.txt"), "v1").unwrap();
+    let summary = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Created(r"many\new.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            summary.inserted,
+            summary.updated,
+            summary.moved,
+            summary.deleted,
+            summary.full_reconcile
+        ),
+        (1, 0, 0, 0, false)
+    );
+    assert_eq!(summary.folders, ["many"]);
+    let created = common::entry(&fixture, r"many\new.txt")
+        .await
+        .expect("the new file is indexed");
+    assert_eq!(
+        common::entry(&fixture, "many")
+            .await
+            .expect("the folder is indexed")
+            .entry
+            .index_state,
+        nexus_db::repo::entries::IndexState::Ok,
+        "the folder was not compared"
+    );
+    drop(denied);
+
+    // Rename: the file keeps its identity, again as a single entry.
+    fs::rename(
+        fixture.dir.join(r"many\new.txt"),
+        fixture.dir.join(r"many\renamed.txt"),
+    )
+    .unwrap();
+    let summary = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Renamed {
+                from: r"many\new.txt".to_owned(),
+                to: r"many\renamed.txt".to_owned(),
+            }],
+            3,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            summary.inserted,
+            summary.updated,
+            summary.moved,
+            summary.deleted
+        ),
+        (0, 0, 1, 0)
+    );
+    assert_eq!(
+        common::entry(&fixture, r"many\renamed.txt")
+            .await
+            .expect("the renamed file is indexed")
+            .entry
+            .uid,
+        created.entry.uid,
+        "the move kept the identity"
+    );
+
+    // Delete.
+    fs::remove_file(fixture.dir.join(r"many\renamed.txt")).unwrap();
+    let summary = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Removed(r"many\renamed.txt".to_owned())],
+            4,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            summary.inserted,
+            summary.updated,
+            summary.moved,
+            summary.deleted
+        ),
+        (0, 0, 0, 1)
+    );
+    assert!(common::entry(&fixture, r"many\renamed.txt").await.is_none());
+
+    fixture.close().await;
+}
+
+/// Events can lie: a removal for a file that still exists must not delete anything.
+#[tokio::test]
+async fn a_removal_for_an_existing_file_keeps_the_entry() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::write(fixture.dir.join(r"dir\still-here.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+
+    let summary = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Removed(r"dir\still-here.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            summary.inserted,
+            summary.updated,
+            summary.moved,
+            summary.deleted
+        ),
+        (0, 0, 0, 0)
+    );
+    assert!(
+        common::entry(&fixture, r"dir\still-here.txt")
+            .await
+            .is_some(),
+        "the entry stays because the file exists"
+    );
+
+    fixture.close().await;
+}
+
+/// A removal of a file that is really gone removes exactly that entry.
+#[tokio::test]
+async fn a_removal_of_a_missing_file_deletes_the_entry() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::write(fixture.dir.join(r"dir\gone.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+
+    fs::remove_file(fixture.dir.join(r"dir\gone.txt")).unwrap();
+    let summary = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Removed(r"dir\gone.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            summary.inserted,
+            summary.updated,
+            summary.moved,
+            summary.deleted
+        ),
+        (0, 0, 0, 1)
+    );
+    assert!(common::entry(&fixture, r"dir\gone.txt").await.is_none());
+
+    fixture.close().await;
+}
+
 /// 10,000 files in one burst. The platform buffer overflows, so the events alone are not reliable;
 /// the overflow notice must make the comparison complete.
 #[tokio::test]

@@ -93,7 +93,7 @@ impl Setup {
 
     /// Waits until the background index has seen at least `files` files and has a watcher.
     async fn wait_for_index(&self, files: u64) {
-        for _ in 0..600 {
+        for _ in 0..2_400 {
             let status = self
                 .user(Request::SystemStatus(SystemStatusParams {}))
                 .await;
@@ -107,6 +107,23 @@ impl Setup {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         panic!("the index did not become ready");
+    }
+
+    /// Deletes the history of finished scans so that `files.list` reads from disk again.
+    ///
+    /// This is the only way to get the file system path of `files.list` after the background index
+    /// has seen the folder; the test compares both paths with the same data.
+    async fn forget_scans(&self) {
+        let db = Db::open(self.temp.path().join(r"data\database\nexus.db"))
+            .await
+            .unwrap();
+        db.write(async |conn| {
+            sqlx::query("DELETE FROM scan_runs").execute(conn).await?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        db.close().await;
     }
 
     async fn metadata(
@@ -323,6 +340,105 @@ async fn pages_from_the_index_contain_every_entry_exactly_once() {
         }
     }
     setup.close().await;
+}
+
+/// A folder with 20,000 entries is sorted and paged exactly like the file system in every order.
+#[tokio::test]
+async fn a_large_folder_is_sorted_and_paged_like_the_file_system() {
+    let setup = Setup::new().await;
+    for index in 0..20_000_usize {
+        let name = match index % 5 {
+            0 => format!("{index:05}.txt"),
+            1 => format!("File{index}.txt"),
+            2 => format!("file{index:04}.log"),
+            3 => format!("a{}b{index}.json", index % 100),
+            _ => format!("Z{index:03}.TXT"),
+        };
+        setup.write(&name, vec![b'x'; index % 5]);
+    }
+    for name in ["dir2", "dir10", "Dir1"] {
+        fs::create_dir(setup.folder.join(name)).unwrap();
+    }
+    setup.wait_for_index(20_000).await;
+
+    let sorts = [
+        FileSort::Name,
+        FileSort::Modified,
+        FileSort::Size,
+        FileSort::Kind,
+    ];
+    let filter = FileFilter {
+        kind: None,
+        ext: vec![".TXT".to_owned()],
+    };
+    let mut indexed = Vec::new();
+    for sort in sorts {
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            indexed.push(walk_pages(&setup, sort, order, FileFilter::default(), true).await);
+        }
+    }
+    let filtered = walk_pages(&setup, FileSort::Name, SortOrder::Asc, filter.clone(), true).await;
+
+    // Without a finished scan `files.list` reads the folder from the disk. Both paths must return
+    // the same pages in the same order.
+    setup.forget_scans().await;
+    let mut from_disk = Vec::new();
+    for sort in sorts {
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            from_disk.push(walk_pages(&setup, sort, order, FileFilter::default(), false).await);
+        }
+    }
+    let filtered_disk = walk_pages(&setup, FileSort::Name, SortOrder::Asc, filter, false).await;
+
+    assert_eq!(
+        indexed, from_disk,
+        "the index must order like the file system"
+    );
+    assert_eq!(indexed.len(), 8);
+    assert_eq!(
+        indexed[0].1.len(),
+        20_003,
+        "every entry appears exactly once"
+    );
+    assert_eq!(filtered, filtered_disk);
+    assert_eq!(
+        filtered.1.len(),
+        12_000 + 3,
+        "txt files plus the three folders"
+    );
+    setup.close().await;
+}
+
+/// Pages once through a folder and returns the page sizes and the entries in order.
+async fn walk_pages(
+    setup: &Setup,
+    sort: FileSort,
+    order: SortOrder,
+    filter: FileFilter,
+    from_index: bool,
+) -> (Vec<usize>, Vec<(String, String, FileKind, Option<u64>)>) {
+    let mut params = setup.list_params("");
+    (params.sort, params.order, params.filter, params.limit) = (sort, order, filter, Some(500));
+    let (mut sizes, mut items) = (Vec::new(), Vec::new());
+    loop {
+        let page = setup.list(params.clone()).await.unwrap();
+        assert_eq!(
+            page.index_fresh_at.is_some(),
+            from_index,
+            "the page comes from the expected source"
+        );
+        sizes.push(page.items.len());
+        items.extend(
+            page.items
+                .into_iter()
+                .map(|item| (item.rel_path, item.name, item.kind, item.size)),
+        );
+        params.cursor = page.next_cursor;
+        if params.cursor.is_none() {
+            break;
+        }
+    }
+    (sizes, items)
 }
 
 #[tokio::test]

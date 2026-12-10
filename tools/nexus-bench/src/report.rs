@@ -115,10 +115,10 @@ pub fn render(result: &BenchResult, environment: &Environment) -> String {
         |bytes| format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0)),
     );
     let large_folder_note = if result.large_folder {
-        if result.list_last.p95_ms < 100.0 {
-            "Ziel für den großen Ordner erreicht (p95 < 100 ms)."
+        if result.list_last.p95_ms < 100.0 && result.incremental_large.p95_ms < 1000.0 {
+            "Ziele für den großen Ordner erreicht (`files.list` p95 < 100 ms, Änderung p95 < 1 s)."
         } else {
-            "**Befund für Sprint 4:** p95 über 100 ms bei einem Ordner mit 100.000 Einträgen."
+            "**Ziel für den großen Ordner nicht erreicht:** p95 über 100 ms beim Öffnen oder über 1 s bei einer Änderung."
         }
     } else {
         "Der Datensatz hat keinen Ordner mit 100.000 Einträgen; die Messung mit DS-FLAT (100.000) steht noch aus."
@@ -130,7 +130,7 @@ pub fn render(result: &BenchResult, environment: &Environment) -> String {
     };
 
     format!(
-        r#"# Benchmark Sprint 3 – {dataset}
+        r#"# Benchmark – {dataset}
 
 - Datum: {date}
 - Commit: `{commit}`
@@ -183,12 +183,14 @@ werden im manuellen Testplan geprüft.
 {list_last_row}
 {metadata_row}
 {incremental_row}
+{incremental_large_row}
 
 | Messung | Bewertung |
 |---|---|
 | Indizierten Ordner öffnen (`files.list`, erste Seite 500) | {open_assessment} |
 | Metadatenabfrage | {metadata_assessment} |
 | Inkrementelle Änderung (1 Datei) bis Index aktuell | {incremental_assessment} |
+| Inkrementelle Änderung im großen Ordner (1 Datei) | {incremental_large_assessment} |
 | Dateinamensuche (100k Einträge) | nicht gemessen – folgt mit der Suche in Sprint 4 |
 | KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | nicht gemessen – MCP folgt in Sprint 6 |
 | Scrollen in 100k-Liste (≥ 55 FPS) | nicht gemessen – UI-Messung, manueller Testplan |
@@ -208,6 +210,7 @@ Der Wurzelordner enthält {root_files} Einträge.
 
 - Erste Seite: p95 {list_first_p95} (max {list_first_max})
 - Letzte Seite: p95 {list_last_p95} (max {list_last_max})
+- Inkrementelle Änderung im großen Ordner: p95 {incremental_large_p95} (max {incremental_large_max})
 - {large_folder_note}
 
 ## Hinweise
@@ -240,9 +243,15 @@ Der Wurzelordner enthält {root_files} Einträge.
         list_last_row = table_row("`files.list` letzte Seite", "< 100 ms", result.list_last),
         metadata_row = table_row("Metadatenabfrage", "< 50 ms", result.metadata),
         incremental_row = table_row("Inkrementelle Änderung", "< 1 s", result.incremental),
+        incremental_large_row = table_row(
+            "Inkrementelle Änderung im großen Ordner",
+            "< 1 s",
+            result.incremental_large
+        ),
         open_assessment = assessment(result.list_first, 100.0),
         metadata_assessment = assessment(result.metadata, 50.0),
         incremental_assessment = assessment(result.incremental, 1000.0),
+        incremental_large_assessment = assessment(result.incremental_large, 1000.0),
         load_files = result.load.files,
         load_create = seconds(result.load.create),
         load_indexed = seconds(result.load.indexed),
@@ -256,6 +265,8 @@ Der Wurzelordner enthält {root_files} Einträge.
         list_first_max = millis(result.list_first.max_ms),
         list_last_p95 = millis(result.list_last.p95_ms),
         list_last_max = millis(result.list_last.max_ms),
+        incremental_large_p95 = millis(result.incremental_large.p95_ms),
+        incremental_large_max = millis(result.incremental_large.max_ms),
         large_folder_note = large_folder_note,
     )
 }

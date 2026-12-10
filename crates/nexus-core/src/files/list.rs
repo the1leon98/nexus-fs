@@ -5,15 +5,16 @@
 
 use std::cmp::Ordering;
 
-use nexus_filesystem::{EntryKind, PathKey, RawEntry, natural_cmp};
+use nexus_db::repo::entries::{ChildCursor, EntryKind as DbEntryKind, SortValue};
+use nexus_filesystem::{EntryKind, RawEntry, natural_cmp, natural_sort_key};
 use nexus_protocol::{ErrorCode, FileFilter, FileKind, FileSort, NexusError, SortOrder};
 use serde::{Deserialize, Serialize};
 
 use crate::base64;
 use crate::error::Result;
 
-/// Cursors from before the natural sort are rejected.
-const CURSOR_VERSION: u8 = 2;
+/// Cursors from before the lower-case extension key are rejected.
+const CURSOR_VERSION: u8 = 3;
 
 /// The part of the listing that belongs to one page.
 #[derive(Debug)]
@@ -26,7 +27,7 @@ pub(super) struct Page {
 
 /// Position of an entry. The name makes it unique within a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Key {
+pub(super) struct Key {
     /// Folders come first in both directions.
     is_folder: bool,
     value: KeyValue,
@@ -52,18 +53,53 @@ struct Cursor {
 
 impl Key {
     fn new(entry: &RawEntry, sort: FileSort) -> Self {
-        let is_folder = entry.kind == EntryKind::Dir;
+        Self::of(
+            entry.kind == EntryKind::Dir,
+            &entry.name,
+            entry.size,
+            entry.modified_at,
+            sort,
+        )
+    }
+
+    /// Builds the position of one entry from its raw values.
+    fn of(
+        is_folder: bool,
+        name: &str,
+        size: Option<u64>,
+        modified_at: i64,
+        sort: FileSort,
+    ) -> Self {
         let value = match sort {
             FileSort::Name => KeyValue::Nothing,
-            FileSort::Modified => KeyValue::Time(entry.modified_at),
-            FileSort::Size => KeyValue::Size(entry.size.unwrap_or(0)),
+            FileSort::Modified => KeyValue::Time(modified_at),
+            FileSort::Size => KeyValue::Size(size.unwrap_or(0)),
             FileSort::Kind if is_folder => KeyValue::Nothing,
-            FileSort::Kind => KeyValue::Extension(extension_key(&entry.name)),
+            FileSort::Kind => KeyValue::Extension(extension_key(name)),
         };
         Self {
             is_folder,
             value,
-            name: entry.name.clone(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// Converts the cursor into the position that the database pages from (D-137).
+    ///
+    /// The sort key is derived from the name, so the cursor format stays independent of the
+    /// stored `sort_key` and works for both the file system and the index.
+    pub(super) fn child_cursor(&self) -> ChildCursor {
+        let value = match &self.value {
+            KeyValue::Nothing => SortValue::Nothing,
+            KeyValue::Time(time) => SortValue::Integer(*time),
+            KeyValue::Size(size) => SortValue::Integer(i64::try_from(*size).unwrap_or(i64::MAX)),
+            KeyValue::Extension(extension) => SortValue::Text(extension.clone()),
+        };
+        ChildCursor {
+            is_folder: self.is_folder,
+            value,
+            sort_key: natural_sort_key(&self.name),
+            name: self.name.clone(),
         }
     }
 
@@ -99,7 +135,7 @@ pub(super) fn page(
     let extensions: Vec<String> = filter
         .ext
         .iter()
-        .map(|ext| key(ext.strip_prefix('.').unwrap_or(ext)))
+        .map(|ext| ext.strip_prefix('.').unwrap_or(ext).to_lowercase())
         .collect();
 
     let (mut folders, mut files) = (0, 0);
@@ -153,6 +189,15 @@ pub(super) const fn file_kind(kind: EntryKind) -> FileKind {
     }
 }
 
+/// Converts the kind of a stored entry. All links look the same to clients.
+pub(super) const fn stored_file_kind(kind: DbEntryKind) -> FileKind {
+    match kind {
+        DbEntryKind::Dir => FileKind::Folder,
+        DbEntryKind::File => FileKind::File,
+        DbEntryKind::Symlink | DbEntryKind::Junction | DbEntryKind::ReparseOther => FileKind::Link,
+    }
+}
+
 fn matches(entry: &RawEntry, kind: Option<FileKind>, extensions: &[String]) -> bool {
     kind.is_none_or(|kind| kind == file_kind(entry.kind))
         && (extensions.is_empty()
@@ -160,16 +205,12 @@ fn matches(entry: &RawEntry, kind: Option<FileKind>, extensions: &[String]) -> b
             || extensions.contains(&extension_key(&entry.name)))
 }
 
-/// Extension without the dot. Names like `.gitignore` have none.
+/// Extension without the dot and lower case; names like `.gitignore` have none.
 fn extension_key(name: &str) -> String {
     match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => key(extension),
+        Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
         _ => String::new(),
     }
-}
-
-fn key(text: &str) -> String {
-    PathKey::of(text).as_str().to_owned()
 }
 
 #[allow(clippy::needless_pass_by_value)] // Nothing else needs the cursor.
@@ -181,7 +222,8 @@ fn write_cursor(cursor: Cursor) -> Result<String> {
     Ok(base64::encode(&json))
 }
 
-fn parse_cursor(text: &str, sort: FileSort, order: SortOrder) -> Result<Key> {
+/// Reads a cursor of the given order, or fails with `INVALID_ARGUMENT`.
+pub(super) fn parse_cursor(text: &str, sort: FileSort, order: SortOrder) -> Result<Key> {
     base64::decode(text)
         .and_then(|json| serde_json::from_slice::<Cursor>(&json).ok())
         .filter(|cursor| {
@@ -194,6 +236,26 @@ fn parse_cursor(text: &str, sort: FileSort, order: SortOrder) -> Result<Key> {
                 "The cursor is invalid or belongs to another order",
             )
         })
+}
+
+/// Builds the cursor behind the last entry of an index page (D-137).
+pub(super) fn cursor_from_entry(
+    entry: &nexus_db::repo::entries::FileEntry,
+    sort: FileSort,
+    order: SortOrder,
+) -> Result<String> {
+    write_cursor(Cursor {
+        version: CURSOR_VERSION,
+        sort,
+        order,
+        after: Key::of(
+            entry.entry.kind == DbEntryKind::Dir,
+            &entry.entry.name,
+            entry.entry.size.and_then(|size| u64::try_from(size).ok()),
+            entry.entry.modified_at,
+            sort,
+        ),
+    })
 }
 
 #[cfg(test)]

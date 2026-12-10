@@ -315,20 +315,259 @@ pub async fn set_content_hash(
     Ok(result.rows_affected() > 0)
 }
 
-/// Returns all direct children of a folder without sorting them in SQL.
+/// What a [`page_children`] call keeps from the folder's children.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChildFilter {
+    /// Kinds to keep; `None` keeps all. Folders first is a property of the listing, not a filter.
+    pub kinds: Option<Vec<EntryKind>>,
+    /// Lower-case extensions without a dot; empty keeps every extension.
+    pub extensions: Vec<String>,
+}
+
+impl ChildFilter {
+    /// SQL suffix for the filter and the values of its placeholders.
+    fn sql(&self) -> (String, Vec<String>) {
+        let mut sql = String::new();
+        if let Some(kinds) = &self.kinds {
+            let names: Vec<&str> = kinds.iter().map(kind_name).collect();
+            sql.push_str(&format!(" AND kind IN ({})", names.join(", ")));
+        }
+        let mut extensions = Vec::new();
+        if !self.extensions.is_empty() {
+            let placeholders = vec!["?"; self.extensions.len()].join(", ");
+            sql.push_str(&format!(" AND (kind = 'dir' OR ext IN ({placeholders}))"));
+            extensions.clone_from(&self.extensions);
+        }
+        (sql, extensions)
+    }
+}
+
+fn kind_name(kind: &EntryKind) -> &'static str {
+    match kind {
+        EntryKind::File => "'file'",
+        EntryKind::Dir => "'dir'",
+        EntryKind::Symlink => "'symlink'",
+        EntryKind::Junction => "'junction'",
+        EntryKind::ReparseOther => "'reparse_other'",
+    }
+}
+
+/// One value of a keyset cursor, in the type of the sorted column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SortValue {
+    /// No value; used for the name sort.
+    Nothing,
+    /// Time or size.
+    Integer(i64),
+    /// Lower-case extension; used for the kind sort.
+    Text(String),
+}
+
+/// Position of the last entry of a page (D-137).
 ///
-/// `files.list` sorts with the natural name comparison in the core, so the database has to return
-/// every child. The order is deterministic only to make failures reproducible.
+/// The database continues behind this position instead of an offset, so entries that are added or
+/// removed between two pages neither repeat nor hide others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildCursor {
+    /// Folders always come first in both directions.
+    pub is_folder: bool,
+    /// Value of the sorted column.
+    pub value: SortValue,
+    /// Natural sort key of `name`.
+    pub sort_key: String,
+    /// Name exactly as on disk; unique within a folder.
+    pub name: String,
+}
+
+/// One page of the direct children of a folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildPage {
+    /// The entries of the page in the requested order.
+    pub entries: Vec<FileEntry>,
+    /// Number of folders below the folder, after the filter.
+    pub folders: u64,
+    /// Number of files and links below the folder, after the filter.
+    pub files: u64,
+    /// Whether more entries follow behind the page.
+    pub has_more: bool,
+}
+
+/// A value for the SQLite arguments of [`page_children`].
+enum Bind<'a> {
+    Integer(i64),
+    Text(&'a str),
+}
+
+/// Returns one page of the direct children of a folder, sorted and paginated in SQL (D-137).
+///
+/// Folders come first in both directions, then the sorted value, then the natural `sort_key`, then
+/// the exact name. This is the order of `list::page` in the core; `files.list` compares both paths.
 ///
 /// # Errors
 /// Fails if the query cannot be executed.
-pub async fn children_all(conn: &mut SqliteConnection, parent_id: i64) -> Result<Vec<FileEntry>> {
-    Ok(sqlx::query_as(
-        "SELECT * FROM file_entries WHERE parent_id = ?1 ORDER BY rel_path_key, entry_id",
-    )
-    .bind(parent_id)
-    .fetch_all(conn)
-    .await?)
+pub async fn page_children(
+    conn: &mut SqliteConnection,
+    parent_id: i64,
+    sort: EntrySort,
+    order: SortOrder,
+    filter: &ChildFilter,
+    after: Option<&ChildCursor>,
+    limit: u32,
+) -> Result<ChildPage> {
+    let (filter_sql, extensions) = filter.sql();
+    let (folders, files) = counts(conn, parent_id, &filter_sql, &extensions).await?;
+
+    let mut entries = Vec::new();
+    let mut has_more = false;
+    let mut remaining = limit;
+
+    // A page behind a folder cursor continues with the next folders; behind a file cursor the
+    // folder group is already complete.
+    if after.is_none_or(|cursor| cursor.is_folder) {
+        let prefix = format!("parent_id = ? AND kind = 'dir'{filter_sql}");
+        let (sql, binds) = group_query(
+            &prefix,
+            sort,
+            order,
+            &extensions,
+            after.filter(|cursor| cursor.is_folder),
+            remaining + 1,
+        );
+        let rows = fetch(conn, parent_id, sql, binds).await?;
+        let more = usize::try_from(remaining).is_ok_and(|space| rows.len() > space);
+        take(&mut entries, rows, remaining);
+        remaining -= u32::try_from(entries.len()).unwrap_or(remaining);
+        has_more |= more;
+    }
+
+    if remaining > 0 {
+        let prefix = format!("parent_id = ? AND kind <> 'dir'{filter_sql}");
+        let (sql, binds) = group_query(
+            &prefix,
+            sort,
+            order,
+            &extensions,
+            after.filter(|cursor| !cursor.is_folder),
+            remaining + 1,
+        );
+        let rows = fetch(conn, parent_id, sql, binds).await?;
+        let more = usize::try_from(remaining).is_ok_and(|space| rows.len() > space);
+        take(&mut entries, rows, remaining);
+        has_more |= more;
+    }
+
+    Ok(ChildPage {
+        entries,
+        folders,
+        files,
+        has_more,
+    })
+}
+
+/// Keeps at most `space` rows of `rows` and appends them to `entries`.
+fn take(entries: &mut Vec<FileEntry>, mut rows: Vec<FileEntry>, space: u32) {
+    if let Ok(space) = usize::try_from(space) {
+        rows.truncate(space);
+    }
+    entries.append(&mut rows);
+}
+
+/// Counts the folders and the other entries below a folder, after the filter.
+async fn counts(
+    conn: &mut SqliteConnection,
+    parent_id: i64,
+    filter_sql: &str,
+    extensions: &[String],
+) -> Result<(u64, u64)> {
+    let sql = format!(
+        "SELECT coalesce(sum(kind = 'dir'), 0), coalesce(sum(kind <> 'dir'), 0) \
+         FROM file_entries WHERE parent_id = ?{filter_sql}"
+    );
+    let mut query = sqlx::query_as::<_, (i64, i64)>(AssertSqlSafe(sql)).bind(parent_id);
+    for extension in extensions {
+        query = query.bind(extension.clone());
+    }
+    let (folders, files) = query.fetch_one(conn).await?;
+    Ok((
+        u64::try_from(folders).unwrap_or(0),
+        u64::try_from(files).unwrap_or(0),
+    ))
+}
+
+/// Builds one group query (folders or the other entries) with placeholders in binding order.
+fn group_query<'a>(
+    prefix: &str,
+    sort: EntrySort,
+    order: SortOrder,
+    extensions: &'a [String],
+    after: Option<&'a ChildCursor>,
+    limit: u32,
+) -> (String, Vec<Bind<'a>>) {
+    let direction = match order {
+        SortOrder::Asc => "ASC",
+        SortOrder::Desc => "DESC",
+    };
+    let comparator = match order {
+        SortOrder::Asc => ">",
+        SortOrder::Desc => "<",
+    };
+    let value_column = match sort {
+        EntrySort::Name => None,
+        EntrySort::Modified => Some("modified_at"),
+        EntrySort::Size => Some("coalesce(size, 0)"),
+        EntrySort::Kind => Some("coalesce(ext, '')"),
+    };
+    let order_sql = match value_column {
+        Some(column) => format!(
+            "{column} {direction}, sort_key {direction}, name {direction}, entry_id {direction}"
+        ),
+        None => format!("sort_key {direction}, name {direction}, entry_id {direction}"),
+    };
+    let cursor_sql = match value_column {
+        Some(column) => format!(" AND ({column}, sort_key, name) {comparator} (?, ?, ?)"),
+        None => format!(" AND (sort_key, name) {comparator} (?, ?)"),
+    };
+
+    let mut sql = format!("SELECT * FROM file_entries WHERE {prefix}");
+    let mut binds = Vec::new();
+    if let Some(cursor) = after {
+        sql.push_str(&cursor_sql);
+        match (&cursor.value, value_column.is_some()) {
+            (SortValue::Integer(value), true) => binds.push(Bind::Integer(*value)),
+            (SortValue::Text(value), true) => binds.push(Bind::Text(value)),
+            (SortValue::Nothing, _) => {}
+            // A cursor whose value does not fit the order cannot come from this code path.
+            (SortValue::Integer(_) | SortValue::Text(_), false) => {}
+        }
+        binds.push(Bind::Text(&cursor.sort_key));
+        binds.push(Bind::Text(&cursor.name));
+    }
+    sql.push_str(&format!(" ORDER BY {order_sql} LIMIT ?"));
+
+    let mut all = Vec::with_capacity(binds.len() + extensions.len() + 1);
+    for extension in extensions {
+        all.push(Bind::Text(extension));
+    }
+    all.extend(binds);
+    all.push(Bind::Integer(i64::from(limit)));
+    (sql, all)
+}
+
+/// Runs one group query. `parent_id` is bound first, then the extensions, cursor values and limit.
+async fn fetch(
+    conn: &mut SqliteConnection,
+    parent_id: i64,
+    sql: String,
+    binds: Vec<Bind<'_>>,
+) -> Result<Vec<FileEntry>> {
+    let mut query = sqlx::query_as::<_, FileEntry>(AssertSqlSafe(sql)).bind(parent_id);
+    for bind in binds {
+        query = match bind {
+            Bind::Integer(value) => query.bind(value),
+            Bind::Text(value) => query.bind(value),
+        };
+    }
+    Ok(query.fetch_all(conn).await?)
 }
 
 /// Returns the entry at a path below a root.

@@ -56,6 +56,8 @@ pub struct BenchResult {
     pub list_last: Stats,
     pub metadata: Stats,
     pub incremental: Stats,
+    /// One changed file in the root folder, which is the large folder of DS-FLAT (S4-02).
+    pub incremental_large: Stats,
     pub load: LoadResult,
 }
 
@@ -149,6 +151,7 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
 
     let metadata = measure_metadata(&core, &context, root.root_id, &first_page, runs).await?;
     let incremental = measure_incremental(&core, &absolute, root.root_id, runs).await?;
+    let incremental_large = measure_incremental_large(&core, &absolute, root.root_id, runs).await?;
 
     // 5. Watcher under load: 10,000 new files, then wait until the index is complete.
     let load = measure_load(&core, &context, &absolute, root.root_id).await?;
@@ -174,6 +177,7 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
         list_last,
         metadata,
         incremental,
+        incremental_large,
         load,
     };
 
@@ -347,6 +351,25 @@ async fn measure_incremental(
         fs::write(&path, b"live").with_context(|| format!("writing {}", path.display()))?;
         let started = Instant::now();
         wait_for_index_changed(&mut events, root_id, "live").await?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// One changed file in the root folder of the dataset, which is the large folder of DS-FLAT.
+async fn measure_incremental_large(
+    core: &Core,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+) -> Result<Stats> {
+    let mut events = core.subscribe();
+    let mut samples = Vec::with_capacity(runs);
+    for index in 0..runs {
+        let path = dataset.join(format!("bench-large-{index:03}.txt"));
+        fs::write(&path, b"large").with_context(|| format!("writing {}", path.display()))?;
+        let started = Instant::now();
+        wait_for_index_changed(&mut events, root_id, "").await?;
         samples.push(started.elapsed());
     }
     Ok(stats(&samples))

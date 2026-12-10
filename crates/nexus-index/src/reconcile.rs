@@ -13,14 +13,14 @@ use nexus_db::Db;
 use nexus_db::repo::entries::{self, EntrySort, FileEntry, NewEntry, SortOrder};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_db::repo::scans::{self, ScanKind, ScanStatus};
-use nexus_filesystem::{Links, PathKey};
+use nexus_filesystem::{FsError, Links, PathKey, read_dir};
 use nexus_protocol::RootId;
 
 use crate::Indexer;
-use crate::error::Result;
+use crate::error::{IndexError, Result};
 use crate::scan::{
-    BATCH_SIZE, EntryMeta, ScanProgress, ScannedFolder, collect_tree, find_folder_id, meta_for,
-    now_ms, open_root, read_folder,
+    BATCH_SIZE, EntryMeta, RootContext, ScanProgress, ScannedFolder, collect_tree, find_folder_id,
+    meta_for, now_ms, open_root, read_folder,
 };
 
 /// Result of a reconciliation.
@@ -451,6 +451,185 @@ impl Indexer {
             .write(async |conn| entries::delete(conn, entry_id).await)
             .await?)
     }
+}
+
+/// What comparing one concrete path did (D-137).
+pub(crate) enum EntryOutcome {
+    /// The index already described the entry.
+    Unchanged,
+    /// The index was changed for exactly this entry.
+    Changed,
+    /// The path needs the comparison of a whole folder, for example because it is a folder.
+    NeedsFolder(String),
+}
+
+/// What one path looks like on disk (D-137).
+pub(crate) enum EntryInspection {
+    /// The file or link exists with these values.
+    Entry(Box<EntryMeta>),
+    /// The path does not exist and the parent folder could be listed.
+    Missing,
+    /// The path needs a whole folder comparison.
+    NeedsFolder(String),
+}
+
+impl Indexer {
+    /// Reads one concrete path without reading its folder.
+    ///
+    /// # Errors
+    /// Fails if the blocking task panicked or was cancelled.
+    pub(crate) async fn inspect_path(
+        &self,
+        context: &Arc<RootContext>,
+        rel_path: &str,
+    ) -> Result<EntryInspection> {
+        let rel_path = rel_path.trim_matches('\\');
+        if rel_path.is_empty() {
+            return Ok(EntryInspection::NeedsFolder(String::new()));
+        }
+        let parent = parent_of(rel_path);
+        let name = file_name(rel_path);
+        let inspect = Arc::clone(context);
+        let path_copy = rel_path.to_owned();
+        let inspection = tokio::task::spawn_blocking(move || {
+            inspect_entry(&inspect, &path_copy, &parent, &name)
+        })
+        .await?;
+        Ok(inspection)
+    }
+
+    /// Applies the comparison of one path that [`Indexer::inspect_path`] read.
+    ///
+    /// This is the fast path for watcher events (D-137): a file or link is written on its own, a
+    /// folder and every error fall back to the comparison of the folder. A missing entry is
+    /// deleted only when the parent folder could be listed; an event that lies about a removal
+    /// therefore keeps the entry.
+    ///
+    /// # Errors
+    /// Fails if the database reports an error. File system problems become
+    /// [`EntryOutcome::NeedsFolder`].
+    pub(crate) async fn apply_entry(
+        &self,
+        root_id: RootId,
+        rel_path: &str,
+        inspection: EntryInspection,
+        generation: i64,
+        supports_file_ids: bool,
+        summary: &mut ReconcileSummary,
+    ) -> Result<EntryOutcome> {
+        let rel_path = rel_path.trim_matches('\\');
+        let parent = parent_of(rel_path);
+        match inspection {
+            EntryInspection::NeedsFolder(folder) => Ok(EntryOutcome::NeedsFolder(folder)),
+            EntryInspection::Missing => {
+                let key = PathKey::of(rel_path);
+                let mut conn = self.db.read().await?;
+                let existing = entries::get_by_rel_path(&mut conn, root_id, key.as_str()).await?;
+                drop(conn);
+                let Some(existing) = existing else {
+                    return Ok(EntryOutcome::Unchanged);
+                };
+                if existing.entry.kind == entries::EntryKind::Dir {
+                    return Ok(EntryOutcome::NeedsFolder(parent));
+                }
+                if self.delete_entry(existing.entry_id).await? {
+                    summary.deleted += 1;
+                }
+                Ok(EntryOutcome::Changed)
+            }
+            EntryInspection::Entry(meta) => {
+                if meta.kind == entries::EntryKind::Dir {
+                    return Ok(EntryOutcome::NeedsFolder(parent));
+                }
+                let parent_key = PathKey::of(&parent);
+                let parent_id = match find_folder_id(&self.db, root_id, parent_key.as_str()).await {
+                    Ok(parent_id) => parent_id,
+                    Err(IndexError::FolderUnknown(_)) => {
+                        return Ok(EntryOutcome::NeedsFolder(parent));
+                    }
+                    Err(error) => return Err(error),
+                };
+                let key = PathKey::of(rel_path);
+                let mut conn = self.db.read().await?;
+                let existing = entries::get_by_rel_path(&mut conn, root_id, key.as_str()).await?;
+                drop(conn);
+                let indexed_at = now_ms();
+                if let Some(existing) = existing {
+                    if meta.matches(&existing.entry, Some(parent_id)) {
+                        return Ok(EntryOutcome::Unchanged);
+                    }
+                    let mut update =
+                        meta.new_entry(root_id, Some(parent_id), generation, indexed_at);
+                    update.uid = existing.entry.uid;
+                    self.db
+                        .write(async |conn| {
+                            entries::upsert_batch(conn, std::slice::from_ref(&update)).await
+                        })
+                        .await?;
+                    summary.updated += 1;
+                    return Ok(EntryOutcome::Changed);
+                }
+                let mut new = meta.new_entry(root_id, Some(parent_id), generation, indexed_at);
+                if let Some(moved) = self
+                    .find_moved(root_id, supports_file_ids, &meta, &HashSet::new())
+                    .await?
+                {
+                    new.uid = moved.entry.uid;
+                    self.move_entries(root_id, &[(moved.entry, new)]).await?;
+                    summary.moved += 1;
+                } else {
+                    self.db
+                        .write(async |conn| {
+                            entries::upsert_batch(conn, std::slice::from_ref(&new)).await
+                        })
+                        .await?;
+                    summary.inserted += 1;
+                }
+                Ok(EntryOutcome::Changed)
+            }
+        }
+    }
+}
+
+/// Reads one path without following links.
+fn inspect_entry(
+    context: &RootContext,
+    rel_path: &str,
+    parent_rel: &str,
+    name: &str,
+) -> EntryInspection {
+    let handle = &context.handle;
+    let parent = match handle.scope(parent_rel, Links::Deny) {
+        Ok(parent) => parent,
+        Err(FsError::NotFound) if !parent_rel.is_empty() => {
+            return EntryInspection::NeedsFolder(parent_of(parent_rel));
+        }
+        Err(_) => return EntryInspection::NeedsFolder(parent_rel.to_owned()),
+    };
+    // Deleting needs a readable parent folder (D-137); opening it for listing is enough.
+    let readable = read_dir(&parent).is_ok();
+    match handle.child(&parent, name) {
+        Ok(child) => match meta_for(&child, rel_path, name, context.supports_file_ids) {
+            Ok(meta) => EntryInspection::Entry(Box::new(meta)),
+            Err(_) => EntryInspection::NeedsFolder(parent_rel.to_owned()),
+        },
+        Err(FsError::NotFound) if readable => EntryInspection::Missing,
+        Err(_) => EntryInspection::NeedsFolder(parent_rel.to_owned()),
+    }
+}
+
+/// The folder above `rel_path`; empty for entries directly below the root.
+pub(crate) fn parent_of(rel_path: &str) -> String {
+    rel_path
+        .rsplit_once('\\')
+        .map_or_else(String::new, |(parent, _)| parent.to_owned())
+}
+
+/// The last segment of `rel_path`.
+fn file_name(rel_path: &str) -> String {
+    rel_path
+        .rsplit_once('\\')
+        .map_or_else(|| rel_path.to_owned(), |(_, name)| name.to_owned())
 }
 
 /// Reads a single folder without descending into it.

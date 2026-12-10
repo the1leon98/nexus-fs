@@ -3,18 +3,21 @@
 mod list;
 mod text;
 
-use nexus_db::repo::entries::{self, EntryKind as DbEntryKind, FileEntry, IndexState};
+use nexus_db::repo::entries::{
+    self, ChildFilter, EntryKind as DbEntryKind, EntrySort, IndexState, SortOrder as DbSortOrder,
+};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_db::repo::scans;
 use nexus_filesystem::{
-    Blake3Hash, EntryKind, FsError, Links, NormalizedPath, PathError, PathKey, RawEntry,
-    RootHandle, ScopedPath, hash_bytes, hash_file, open_with_default_app, read_dir, read_range,
-    stat, volume_by_id,
+    Blake3Hash, EntryKind, FsError, Links, NormalizedPath, PathError, PathKey, RootHandle,
+    ScopedPath, hash_bytes, hash_file, open_with_default_app, read_dir, read_range, stat,
+    volume_by_id,
 };
 use nexus_protocol::{
-    ErrorCode, FileEntryDto, FileMetadataDto, FilesGetMetadataParams, FilesListParams,
-    FilesListResult, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
-    FilesReadResult, NexusError, PathRef, ReadEncoding,
+    ErrorCode, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
+    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, NexusError, PathRef, ReadEncoding,
+    SortOrder,
 };
 
 use crate::context::RequestContext;
@@ -44,38 +47,63 @@ pub(crate) async fn list(
     let root = roots::find(core, params.root_id).await?;
 
     // A completed scan makes the index the source for this folder. It is never mixed with the
-    // file system: changes arrive through the watcher (DATABASE.md 11, S3-07).
-    if let Some((folder_rel, entries, fresh_at)) =
-        indexed_entries(core, &root, &params.rel_path).await?
+    // file system: changes arrive through the watcher (DATABASE.md 11, S3-07). Sorting, filtering
+    // and paging happen in SQL, so only one page of a large folder is read (D-137).
+    if let Some((folder_rel, folder_id, fresh_at)) =
+        indexed_folder(core, &root, &params.rel_path).await?
     {
-        let page = list::page(
-            entries.into_iter(),
-            &params.filter,
-            (params.sort, params.order),
-            limit as usize,
-            params.cursor.as_deref(),
-        )?;
+        let filter = child_filter(&params.filter);
+        let after = params
+            .cursor
+            .as_deref()
+            .map(|text| list::parse_cursor(text, params.sort, params.order))
+            .transpose()?
+            .map(|key| key.child_cursor());
+        let page = {
+            let mut conn = core.db.read().await.map_err(db_error)?;
+            entries::page_children(
+                &mut conn,
+                folder_id,
+                entry_sort(params.sort),
+                db_sort_order(params.order),
+                &filter,
+                after.as_ref(),
+                limit,
+            )
+            .await
+            .map_err(db_error)?
+        };
+        let next_cursor = match page.entries.last() {
+            Some(last) if page.has_more => {
+                Some(list::cursor_from_entry(last, params.sort, params.order)?)
+            }
+            _ => None,
+        };
         let items = page
             .entries
             .into_iter()
-            .map(|entry| FileEntryDto {
-                rel_path: if folder_rel.is_empty() {
-                    entry.name.clone()
-                } else {
-                    format!("{folder_rel}\\{}", entry.name)
-                },
-                name: entry.name,
-                kind: list::file_kind(entry.kind),
-                size: entry.size,
-                created_at: entry.created_at,
-                modified_at: entry.modified_at,
-                hidden: entry.attributes & ATTRIBUTE_HIDDEN != 0,
-                read_only: entry.attributes & ATTRIBUTE_READ_ONLY != 0,
+            .map(|row| {
+                let entry = row.entry;
+                let attributes = u32::try_from(entry.attributes).unwrap_or(u32::MAX);
+                FileEntryDto {
+                    rel_path: if folder_rel.is_empty() {
+                        entry.name.clone()
+                    } else {
+                        format!("{folder_rel}\\{}", entry.name)
+                    },
+                    name: entry.name,
+                    kind: list::stored_file_kind(entry.kind),
+                    size: entry.size.and_then(|size| u64::try_from(size).ok()),
+                    created_at: entry.created_at,
+                    modified_at: entry.modified_at,
+                    hidden: attributes & ATTRIBUTE_HIDDEN != 0,
+                    read_only: attributes & ATTRIBUTE_READ_ONLY != 0,
+                }
             })
             .collect();
         return Ok(FilesListResult {
             items,
-            next_cursor: page.next_cursor,
+            next_cursor,
             folders: page.folders,
             files: page.files,
             skipped: 0,
@@ -143,11 +171,11 @@ pub(crate) async fn list(
 ///
 /// The root's volume must still be present, at least one scan must have finished and the folder
 /// entry must be `ok`. Otherwise the caller lists the folder directly from the file system.
-async fn indexed_entries(
+async fn indexed_folder(
     core: &Core,
     root: &StorageRoot,
     rel_path: &str,
-) -> Result<Option<(String, Vec<RawEntry>, i64)>> {
+) -> Result<Option<(String, i64, i64)>> {
     let volume_id = root.volume_id.clone();
     let present = blocking(move || Ok(volume_by_id(&volume_id).is_ok())).await?;
     if !present {
@@ -169,12 +197,9 @@ async fn indexed_entries(
     if folder.entry.kind != DbEntryKind::Dir || folder.entry.index_state != IndexState::Ok {
         return Ok(None);
     }
-    let children = entries::children_all(&mut conn, folder.entry_id)
-        .await
-        .map_err(db_error)?;
     Ok(Some((
         folder.entry.rel_path.clone(),
-        children.iter().map(raw_entry).collect(),
+        folder.entry_id,
         fresh_at,
     )))
 }
@@ -187,24 +212,39 @@ fn rel_path_key(rel_path: &str) -> String {
         .to_owned()
 }
 
-fn raw_entry(entry: &FileEntry) -> RawEntry {
-    RawEntry {
-        name: entry.entry.name.clone(),
-        kind: match entry.entry.kind {
-            DbEntryKind::File => EntryKind::File,
-            DbEntryKind::Dir => EntryKind::Dir,
-            DbEntryKind::Symlink => EntryKind::Symlink,
-            DbEntryKind::Junction => EntryKind::Junction,
-            DbEntryKind::ReparseOther => EntryKind::ReparseOther,
-        },
-        size: entry.entry.size.and_then(|size| u64::try_from(size).ok()),
-        created_at: entry.entry.created_at,
-        modified_at: entry.entry.modified_at,
-        attributes: u32::try_from(entry.entry.attributes).unwrap_or(u32::MAX),
-        reparse_tag: entry
-            .entry
-            .reparse_tag
-            .and_then(|tag| u32::try_from(tag).ok()),
+/// Converts the protocol filter into the form that the database compares.
+fn child_filter(filter: &FileFilter) -> ChildFilter {
+    ChildFilter {
+        kinds: filter.kind.map(|kind| match kind {
+            FileKind::Folder => vec![DbEntryKind::Dir],
+            FileKind::File => vec![DbEntryKind::File],
+            FileKind::Link => vec![
+                DbEntryKind::Symlink,
+                DbEntryKind::Junction,
+                DbEntryKind::ReparseOther,
+            ],
+        }),
+        extensions: filter
+            .ext
+            .iter()
+            .map(|ext| ext.strip_prefix('.').unwrap_or(ext).to_lowercase())
+            .collect(),
+    }
+}
+
+fn entry_sort(sort: FileSort) -> EntrySort {
+    match sort {
+        FileSort::Name => EntrySort::Name,
+        FileSort::Modified => EntrySort::Modified,
+        FileSort::Size => EntrySort::Size,
+        FileSort::Kind => EntrySort::Kind,
+    }
+}
+
+fn db_sort_order(order: SortOrder) -> DbSortOrder {
+    match order {
+        SortOrder::Asc => DbSortOrder::Asc,
+        SortOrder::Desc => DbSortOrder::Desc,
     }
 }
 

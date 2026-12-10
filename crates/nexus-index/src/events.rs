@@ -1,9 +1,11 @@
-//! Processing of watcher events: re-read the folders that changed (S3-04).
+//! Processing of watcher events: re-read what changed (S3-04, D-137).
 //!
-//! Events are hints, not facts (DATABASE.md 11). A single event never changes an entry; it only
-//! names a folder that [`Indexer::reconcile_dir`] compares with the index. Lost events
-//! ([`FsEvent::Overflow`]) or a burst over many folders lead to one comparison of the whole root.
+//! Events are hints, not facts (DATABASE.md 11). An event with a concrete path never changes an
+//! entry on its own: the path is read again and compared with the index. A file or link is compared
+//! as that single entry; folders, unreadable folders, lost events ([`FsEvent::Overflow`]) or a burst
+//! over many paths lead to one comparison of the folder or of the whole root.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
@@ -11,13 +13,14 @@ use std::sync::mpsc::Receiver;
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{FsError, FsEvent, Watcher};
 
+use crate::reconcile::{EntryInspection, EntryOutcome, parent_of};
 use crate::scan::open_root;
 use crate::{IndexError, Indexer, Result};
 
-/// More folders than this in one burst are cheaper to compare as a whole root.
+/// More paths than this in one burst are cheaper to compare as a whole root.
 ///
 /// ASSUMPTION: the value is a heuristic; correctness does not depend on it, only speed.
-const MAX_WATCH_DIRS: usize = 100;
+const MAX_WATCH_PATHS: usize = 100;
 
 /// What [`Indexer::apply_events`] changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -68,10 +71,11 @@ impl Indexer {
         Ok((watcher, receiver))
     }
 
-    /// Compares the folders that the events point at with the index.
+    /// Compares the paths or folders that the events point at with the index.
     ///
-    /// Lost events or more than [`MAX_WATCH_DIRS`] affected folders cause one comparison of the
-    /// whole root. Folders that disappeared in the meantime are skipped.
+    /// Lost events or more than [`MAX_WATCH_PATHS`] affected paths cause one comparison of the
+    /// whole root. Paths that need it (folders, unreadable or unknown parents) are compared as
+    /// their folder.
     ///
     /// # Errors
     /// Fails if the root is not available or the database reports an error.
@@ -88,19 +92,63 @@ impl Indexer {
             return self.reconcile_whole_root(root, generation).await;
         }
 
-        let mut folders = affected_folders(events);
-        folders.sort_by_key(|path| (path.matches('\\').count(), path.clone()));
-        if folders.len() > MAX_WATCH_DIRS {
+        let paths = affected_paths(events);
+        if paths.len() > MAX_WATCH_PATHS {
             return self.reconcile_whole_root(root, generation).await;
         }
 
+        let context = Arc::new(open_root(&self.db, root).await?);
+        let supports_file_ids = context.supports_file_ids;
         let mut summary = EventSummary::default();
-        for folder in folders {
+        let mut folders = BTreeSet::new();
+        let mut fallback = BTreeSet::new();
+
+        // Read every path first, then apply the existing entries before the missing ones: a rename
+        // must find the old entry by its file ID before the old path is deleted.
+        let mut inspected = Vec::with_capacity(paths.len());
+        for path in paths {
+            let inspection = self.inspect_path(&context, &path).await?;
+            let rank = match &inspection {
+                EntryInspection::Entry(_) => 0,
+                EntryInspection::Missing => 1,
+                EntryInspection::NeedsFolder(_) => 2,
+            };
+            inspected.push((rank, path, inspection));
+        }
+        inspected.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+        for (_, path, inspection) in inspected {
+            let mut changed = crate::ReconcileSummary::default();
+            match self
+                .apply_entry(
+                    root.root_id,
+                    &path,
+                    inspection,
+                    generation,
+                    supports_file_ids,
+                    &mut changed,
+                )
+                .await?
+            {
+                EntryOutcome::Unchanged => {}
+                EntryOutcome::Changed => {
+                    summary.count(&changed);
+                    folders.insert(parent_of(&path));
+                }
+                EntryOutcome::NeedsFolder(folder) => {
+                    fallback.insert(folder);
+                }
+            }
+        }
+
+        // Folders are compared shallow first, so a parent is in the index before its child folder.
+        let mut ordered: Vec<String> = fallback.into_iter().collect();
+        ordered.sort_by_key(|path| (path.matches('\\').count(), path.clone()));
+        for folder in ordered {
             match self.reconcile_dir(root, &folder, generation).await {
                 Ok(changed) => {
                     summary.count(&changed);
                     if changed.inserted + changed.updated + changed.moved + changed.deleted > 0 {
-                        summary.folders.push(folder);
+                        folders.insert(folder);
                     }
                 }
                 // The folder vanished before it could be read. Its parent is in this batch too.
@@ -108,6 +156,7 @@ impl Indexer {
                 Err(error) => return Err(error),
             }
         }
+        summary.folders = folders.into_iter().collect();
         Ok(summary)
     }
 
@@ -131,31 +180,28 @@ impl Indexer {
     }
 }
 
-/// Folders that contain the paths of the events, without duplicates.
-fn affected_folders(events: &[FsEvent]) -> Vec<String> {
-    let mut folders = std::collections::BTreeSet::new();
+/// Paths that the events name, without duplicates and without separators at the ends.
+fn affected_paths(events: &[FsEvent]) -> BTreeSet<String> {
+    let mut paths = BTreeSet::new();
     for event in events {
         match event {
             FsEvent::Created(path) | FsEvent::Modified(path) | FsEvent::Removed(path) => {
-                folders.insert(parent_of(path));
+                paths.insert(trim(path));
             }
             FsEvent::Renamed { from, to } => {
-                folders.insert(parent_of(from));
-                folders.insert(parent_of(to));
+                paths.insert(trim(from));
+                paths.insert(trim(to));
             }
             FsEvent::Overflow { dir } => {
-                folders.insert(dir.clone());
+                paths.insert(trim(dir));
             }
         }
     }
-    folders.into_iter().collect()
+    paths
 }
 
-/// The folder above `rel_path`; empty for entries directly below the root.
-fn parent_of(rel_path: &str) -> String {
-    rel_path
-        .rsplit_once('\\')
-        .map_or_else(String::new, |(parent, _)| parent.to_owned())
+fn trim(path: &str) -> String {
+    path.trim_matches('\\').to_owned()
 }
 
 #[cfg(test)]
@@ -163,19 +209,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folders_above_the_events_are_collected_once() {
+    fn paths_of_the_events_are_collected_once() {
         let events = [
             FsEvent::Created(r"a\b\c.txt".to_owned()),
+            FsEvent::Modified(r"a\b\c.txt".to_owned()),
             FsEvent::Modified(r"a\b\d.txt".to_owned()),
             FsEvent::Removed("x.txt".to_owned()),
             FsEvent::Renamed {
                 from: r"a\b\c.txt".to_owned(),
                 to: r"e\f\c.txt".to_owned(),
             },
+            FsEvent::Created(r"\g\\".to_owned()),
         ];
         assert_eq!(
-            affected_folders(&events),
-            [String::new(), r"a\b".to_owned(), "e\\f".to_owned()]
+            affected_paths(&events).into_iter().collect::<Vec<_>>(),
+            [
+                r"a\b\c.txt".to_owned(),
+                r"a\b\d.txt".to_owned(),
+                "e\\f\\c.txt".to_owned(),
+                "g".to_owned(),
+                "x.txt".to_owned(),
+            ]
         );
     }
 }
