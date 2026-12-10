@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Migration `0003_tags_ui` adds the tables `tags`, `file_tags`, `entry_appearance`, `pinned_entries` and
+  `recent_entries` (CHECK, UNIQUE, foreign-key cascade) and the column `file_entries.sort_key` with the
+  indexes for the folder listing (S4-01, D-137). Existing rows get their sort key while migrating, in
+  blocks of 1000. Typed repositories cover tags and the interface data: folder colour, pins with order
+  and placement, and recently opened entries capped at the newest 200.
+- `nexus_filesystem::natural_sort_key` turns a name into a byte-comparable key whose order is exactly
+  `natural_cmp`. A property test over 10,000 generated pairs covers digit runs with leading zeros,
+  several scripts, punctuation and case mappings with a different UTF-8 width.
+
+### Changed
+- `files.list` sorts, filters and pages an indexed folder in SQL: folders first, then the sort value,
+  the natural sort key and the exact name; only the entries of one page are read. `folders` and
+  `files` come from `COUNT` queries, and a cursor continues behind a stored position. The file system
+  path and the index path return the same pages in the same order in all four sort orders.
+- A watcher event with a concrete path compares only that entry (D-137): the file or link is read
+  again, a removal deletes it only after the parent folder could be listed, and a modification of a
+  folder compares that folder. Folders with new children, unreadable parents, lost events or more
+  than 100 paths in one batch fall back to the folder or root comparison. `index.changed` still names
+  every affected folder.
+- `natural_cmp` treats two names as equal when their case-insensitive texts agree up to the shorter
+  name instead of comparing the UTF-8 byte lengths. This keeps "case differences alone compare equal"
+  for the rare letters whose upper-case form has a different width and makes the order reproducible
+  by a stored sort key.
+
+### Fixed
+- `system.status` reports `index.last_finished_at` from `scan_runs`, so the status bar shows the real
+  end of the last index run after a restart instead of the moment the app was opened. A watcher that
+  ends counts as a failed attempt for the growing retry wait; one that ran for ten minutes restarts
+  with the base wait.
+- `nexus-bench` also measures one changed file in the large folder and creates the scratch folder for
+  the incremental measurement only after the listing measurement, so the listing measures the dataset
+  as generated. The new report is `docs/benchmarks/2026-12-10_S4_f54b8ac.md`.
+
 ## [0.1.0-dev.3] - 2026-12-09
 
 ### Added
