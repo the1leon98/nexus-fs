@@ -1,4 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import type {
   PinnedEntryDto,
@@ -7,6 +14,7 @@ import type {
   UiColor,
 } from "../generated/protocol";
 import { describeError } from "../lib/errors";
+import { listenNexusEvents } from "../lib/events";
 import { nexusCall } from "../lib/nexus";
 
 /** A folder or file below a storage root. */
@@ -25,12 +33,21 @@ export interface UiDataValue {
   /** Bumped after a change that affects folder listings (colour, tags). */
   readonly revision: number;
   readonly reload: () => Promise<void>;
-  readonly addPin: (target: UiTarget, placement?: "home" | "sidebar" | "both") => Promise<void>;
+  readonly addPin: (
+    target: UiTarget,
+    placement?: "home" | "sidebar" | "both",
+  ) => Promise<void>;
   readonly removePin: (target: UiTarget) => Promise<void>;
   readonly setAppearance: (target: UiTarget, color: UiColor) => Promise<void>;
   readonly createTag: (name: string, color?: string | null) => Promise<TagDto>;
-  readonly assignTag: (tagId: string, targets: readonly UiTarget[]) => Promise<number>;
-  readonly unassignTag: (tagId: string, targets: readonly UiTarget[]) => Promise<number>;
+  readonly assignTag: (
+    tagId: string,
+    targets: readonly UiTarget[],
+  ) => Promise<number>;
+  readonly unassignTag: (
+    tagId: string,
+    targets: readonly UiTarget[],
+  ) => Promise<number>;
   readonly touchRecent: (target: UiTarget) => Promise<void>;
 }
 
@@ -45,10 +62,15 @@ function sameTarget(a: UiTarget, b: UiTarget): boolean {
 }
 
 function sortTags(tags: readonly TagDto[]): TagDto[] {
-  return [...tags].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  return [...tags].sort((a, b) =>
+    a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+  );
 }
 
 /** Loads and changes the NEXUS-owned UI data (`tags.*`, `ui.*`). */
+/** Wait after the last index change before pins and recent folders are reloaded. */
+const UI_REFRESH_DELAY_MS = 300;
+
 export function UiDataProvider({ children }: { readonly children: ReactNode }) {
   const [pins, setPins] = useState<readonly PinnedEntryDto[]>([]);
   const [recent, setRecent] = useState<readonly RecentEntryDto[]>([]);
@@ -63,7 +85,10 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
   }, []);
 
   const loadRecent = useCallback(async () => {
-    const result = await nexusCall({ method: "ui.recent.list", params: { limit: 12 } });
+    const result = await nexusCall({
+      method: "ui.recent.list",
+      params: { limit: 12 },
+    });
     setRecent(result.entries);
   }, []);
 
@@ -74,9 +99,15 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const results = await Promise.allSettled([loadPins(), loadRecent(), loadTags()]);
+    const results = await Promise.allSettled([
+      loadPins(),
+      loadRecent(),
+      loadTags(),
+    ]);
     const failure = results.find((result) => result.status === "rejected");
-    setError(failure?.status === "rejected" ? describeError(failure.reason) : null);
+    setError(
+      failure?.status === "rejected" ? describeError(failure.reason) : null,
+    );
     setLoading(false);
   }, [loadPins, loadRecent, loadTags]);
 
@@ -84,8 +115,46 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
     void reload();
   }, [reload]);
 
+  // A folder renamed or moved outside the app keeps its pin and recent entry (D-140), but under a
+  // new path: reload both lists shortly after the index changed, so Home and Favorites show it
+  // without a restart. Several events are bundled into one reload; Explorer listings are not
+  // reloaded here (no revision bump).
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unlisten: (() => void) | null = null;
+    void listenNexusEvents((event) => {
+      if (!active || event.event !== "index.changed") {
+        return;
+      }
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        void Promise.allSettled([loadPins(), loadRecent()]);
+      }, UI_REFRESH_DELAY_MS);
+    }).then((stop) => {
+      if (active) {
+        unlisten = stop;
+      } else {
+        stop();
+      }
+    });
+    return () => {
+      active = false;
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      unlisten?.();
+    };
+  }, [loadPins, loadRecent]);
+
   const addPin = useCallback(
-    async (target: UiTarget, placement: "home" | "sidebar" | "both" = "both") => {
+    async (
+      target: UiTarget,
+      placement: "home" | "sidebar" | "both" = "both",
+    ) => {
       try {
         await nexusCall({
           method: "ui.pins.add",
@@ -101,11 +170,25 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
     [loadPins],
   );
 
-  const removePin = useCallback(
-    async (target: UiTarget) => {
+  const removePin = useCallback(async (target: UiTarget) => {
+    try {
+      await nexusCall({ method: "ui.pins.remove", params: { target } });
+      setPins((current) => current.filter((pin) => !sameTarget(pin, target)));
+      setError(null);
+    } catch (reason) {
+      setError(describeError(reason));
+      throw reason;
+    }
+  }, []);
+
+  const setAppearance = useCallback(
+    async (target: UiTarget, color: UiColor) => {
       try {
-        await nexusCall({ method: "ui.pins.remove", params: { target } });
-        setPins((current) => current.filter((pin) => !sameTarget(pin, target)));
+        await nexusCall({
+          method: "ui.appearance.set",
+          params: { target, color },
+        });
+        setRevision((current) => current + 1);
         setError(null);
       } catch (reason) {
         setError(describeError(reason));
@@ -114,17 +197,6 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
     },
     [],
   );
-
-  const setAppearance = useCallback(async (target: UiTarget, color: UiColor) => {
-    try {
-      await nexusCall({ method: "ui.appearance.set", params: { target, color } });
-      setRevision((current) => current + 1);
-      setError(null);
-    } catch (reason) {
-      setError(describeError(reason));
-      throw reason;
-    }
-  }, []);
 
   const createTag = useCallback(async (name: string, color?: string | null) => {
     try {
@@ -141,29 +213,41 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
     }
   }, []);
 
-  const assignTag = useCallback(async (tagId: string, targets: readonly UiTarget[]) => {
-    try {
-      const result = await nexusCall({ method: "tags.assign", params: { tag_id: tagId, targets: [...targets] } });
-      setRevision((current) => current + 1);
-      setError(null);
-      return result.assigned;
-    } catch (reason) {
-      setError(describeError(reason));
-      throw reason;
-    }
-  }, []);
+  const assignTag = useCallback(
+    async (tagId: string, targets: readonly UiTarget[]) => {
+      try {
+        const result = await nexusCall({
+          method: "tags.assign",
+          params: { tag_id: tagId, targets: [...targets] },
+        });
+        setRevision((current) => current + 1);
+        setError(null);
+        return result.assigned;
+      } catch (reason) {
+        setError(describeError(reason));
+        throw reason;
+      }
+    },
+    [],
+  );
 
-  const unassignTag = useCallback(async (tagId: string, targets: readonly UiTarget[]) => {
-    try {
-      const result = await nexusCall({ method: "tags.unassign", params: { tag_id: tagId, targets: [...targets] } });
-      setRevision((current) => current + 1);
-      setError(null);
-      return result.removed;
-    } catch (reason) {
-      setError(describeError(reason));
-      throw reason;
-    }
-  }, []);
+  const unassignTag = useCallback(
+    async (tagId: string, targets: readonly UiTarget[]) => {
+      try {
+        const result = await nexusCall({
+          method: "tags.unassign",
+          params: { tag_id: tagId, targets: [...targets] },
+        });
+        setRevision((current) => current + 1);
+        setError(null);
+        return result.removed;
+      } catch (reason) {
+        setError(describeError(reason));
+        throw reason;
+      }
+    },
+    [],
+  );
 
   const touchRecent = useCallback(
     async (target: UiTarget) => {
@@ -212,7 +296,9 @@ export function UiDataProvider({ children }: { readonly children: ReactNode }) {
     ],
   );
 
-  return <UiDataContext.Provider value={value}>{children}</UiDataContext.Provider>;
+  return (
+    <UiDataContext.Provider value={value}>{children}</UiDataContext.Provider>
+  );
 }
 
 /** Reads the UI data; must be used below `UiDataProvider`. */
