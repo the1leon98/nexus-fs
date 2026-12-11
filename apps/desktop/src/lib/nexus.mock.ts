@@ -15,6 +15,7 @@ import systemStatus from "../../e2e/fixtures/system-status.json";
 import rootsFixture from "../../e2e/fixtures/roots-list.json";
 import filesFixture from "../../e2e/fixtures/files-list.json";
 import fileContentsFixture from "../../e2e/fixtures/file-contents.json";
+import fileBinaryFixture from "../../e2e/fixtures/file-binary.json";
 import uiDataFixture from "../../e2e/fixtures/ui-data.json";
 import eventSchedule from "../../e2e/fixtures/events.json";
 
@@ -42,6 +43,7 @@ const fixtures: Readonly<Record<string, unknown>> = {
 const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
 const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
 const fileContents = fileContentsFixture as Readonly<Record<string, string>>;
+const fileBinary = fileBinaryFixture as Readonly<Record<string, string>>;
 const demoRootId = baseRoots[0]?.root_id ?? "root-demo-projects";
 
 interface UiFixture {
@@ -358,12 +360,58 @@ function searchResult(match: SearchHitDto["match"], params: MockSearchParams): S
   };
 }
 
+function toBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
+function contentFor(relPath: string): string | undefined {
+  const direct = fileContents[relPath];
+  if (direct !== undefined) {
+    return direct;
+  }
+  // Some fixtures are keyed by the file name only; nested files still get content.
+  const cut = relPath.lastIndexOf("\\");
+  return cut < 0 ? undefined : fileContents[relPath.slice(cut + 1)];
+}
+
 function readFile(
   relPath: string,
   offset: number,
   maxBytes: number,
+  encoding: string | undefined,
 ): unknown {
-  const full = fileContents[relPath];
+  if (encoding === "base64") {
+    // A real Base64 fixture is used where the image itself matters; text fixtures are encoded.
+    const binary = fileBinary[relPath];
+    if (binary !== undefined) {
+      return {
+        content: binary,
+        encoding: "base64",
+        hash: null,
+        next_offset: Math.ceil((binary.length * 3) / 4),
+        total_size: Math.ceil((binary.length * 3) / 4),
+        truncated: false,
+      };
+    }
+    const text = contentFor(relPath);
+    if (text === undefined) {
+      return null;
+    }
+    return {
+      content: toBase64(text),
+      encoding: "base64",
+      hash: null,
+      next_offset: text.length,
+      total_size: text.length,
+      truncated: false,
+    };
+  }
+  const full = contentFor(relPath);
   if (full === undefined) {
     return null;
   }
@@ -523,6 +571,7 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
           target.rel_path,
           envelope.params.offset ?? 0,
           envelope.params.max_bytes ?? 1024 * 1024,
+          envelope.params.encoding,
         );
         if (read !== null) {
           return Promise.resolve(result(envelope.id, read));

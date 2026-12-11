@@ -426,6 +426,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       {detailsOpen ? (
         <DetailsPanel
           file={detailFile}
+          rootId={currentRoot.root_id}
           metadata={metadata.metadata}
           selectedCount={selectedIds.length}
           selectedSizeBytes={selectedSizeBytes}

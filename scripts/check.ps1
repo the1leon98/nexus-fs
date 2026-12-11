@@ -211,6 +211,10 @@ try {
             Action = { Invoke-Native -FilePath $npmCommand -Arguments @('--prefix', 'apps/desktop', 'run', 'lint') }
         }
         [pscustomobject]@{
+            Name   = 'preview safety'
+            Action = { Invoke-Native -FilePath $npmCommand -Arguments @('--prefix', 'apps/desktop', 'run', 'check:preview') }
+        }
+        [pscustomobject]@{
             Name   = 'TypeScript typecheck'
             Action = { Invoke-Native -FilePath $npmCommand -Arguments @('--prefix', 'apps/desktop', 'run', 'typecheck') }
         }

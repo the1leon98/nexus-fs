@@ -4,7 +4,7 @@ import type { FileMetadataDto, TagDto } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { formatSelectionBytes } from "../lib/fileList";
 import { describeError } from "../lib/errors";
-import { FileIcon } from "./FileIcon";
+import { Preview } from "./Preview";
 import { TagChip } from "./TagChip";
 
 const kindLabel: Record<FileKind, string> = {
@@ -21,6 +21,8 @@ const kindLabel: Record<FileKind, string> = {
 
 interface DetailsPanelProps {
   readonly file: FileEntry | null;
+  /** Storage area of the selected file; the preview reads through it. */
+  readonly rootId: string | null;
   readonly metadata: FileMetadataDto | null;
   readonly selectedCount: number;
   readonly selectedSizeBytes: number;
@@ -38,6 +40,7 @@ interface DetailsPanelProps {
 /** Details panel with real metadata, tags and agent access notice (UI_SPEC.md 3.7). */
 export function DetailsPanel({
   file,
+  rootId,
   metadata,
   selectedCount,
   selectedSizeBytes,
@@ -75,9 +78,7 @@ export function DetailsPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-4 px-[18px] pb-5">
-          <div className="flex h-[150px] items-center justify-center rounded-xl border border-border-default bg-surface-inset">
-            <FileIcon icon={file.icon} size={64} />
-          </div>
+          <Preview rootId={rootId} file={file} />
 
           <div className="flex flex-col gap-1">
             <span className="break-words text-lg font-semibold text-text-primary">{file.name}</span>

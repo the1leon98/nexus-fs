@@ -21,6 +21,8 @@ const maxScreenshotBytes = 500 * 1000;
  */
 const screenshotSizeBudgets: Readonly<Record<string, number>> = {
   "s02-explorer.png": 1500 * 1000,
+  "s06-explorer-grid.png": 1500 * 1000,
+  "s07-explorer-preview.png": 1500 * 1000,
 };
 
 const outputDir = path.resolve(import.meta.dirname, "../../../docs/screenshots");
@@ -138,4 +140,18 @@ test("capture the activity view", async ({ page }) => {
   await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
 
   await capture(page, "s01-activity.png");
+});
+
+test("capture the details preview", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  await page.getByTitle("color-tokens.json").click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details.locator('[data-preview="text"]')).toContainText('"brand-primary"');
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s07-explorer-preview.png");
 });
