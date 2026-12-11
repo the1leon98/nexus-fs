@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 No unreleased changes yet.
 
-## [0.1.0-dev.4] - 2026-12-11
+## [0.1.0-dev.4] - 2026-12-12
 
 ### Added
 - Migration `0003_tags_ui` adds the tables `tags`, `file_tags`, `entry_appearance`, `pinned_entries` and
@@ -90,6 +90,10 @@ No unreleased changes yet.
   `docs/benchmarks/2026-12-11_S4_8de9a8b.md`).
 
 ### Fixed
+- Recently opened lists every folder that was opened, wherever it was opened (Explorer, sidebar
+  tree, breadcrumb, search or Home); before, only folders opened from Home were recorded.
+- Favorites, Pinned and Recently opened show a folder's new name right after it was renamed or moved
+  outside NEXUS; before, they kept the old name (and no colour or count) until the app restarted.
 - The focused search field no longer draws a second focus ring inside the field; only the outer field
   border shows the focus (S4-09 review, finding 3).
 - `system.status` reports `index.last_finished_at` from `scan_runs`, so the status bar shows the real
