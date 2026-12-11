@@ -49,7 +49,10 @@ const MODES: readonly { readonly id: SearchMode; readonly label: string }[] = [
   { id: "content", label: "Content" },
 ];
 
-const MODIFIED: readonly { readonly id: ModifiedRange; readonly label: string }[] = [
+const MODIFIED: readonly {
+  readonly id: ModifiedRange;
+  readonly label: string;
+}[] = [
   { id: "any", label: "Any time" },
   { id: "today", label: "Today" },
   { id: "week", label: "Past 7 days" },
@@ -68,6 +71,8 @@ const SNIPPET_BYTES = 64 * 1024;
 /** At most this many snippet reads run at the same time (S4-06). */
 const MAX_CONCURRENT_READS = 20;
 
+/** Cached context lines; the oldest entries are dropped beyond this size. */
+const SNIPPET_CACHE_LIMIT = 500;
 const snippetCache = new Map<string, Promise<SnippetParts | null>>();
 let activeReads = 0;
 const readQueue: (() => void)[] = [];
@@ -91,8 +96,12 @@ function withReadSlot<T>(task: () => Promise<T>): Promise<T> {
   });
 }
 
-function loadSnippet(hit: SearchHit, query: string): Promise<SnippetParts | null> {
-  const key = `${hitKey(hit)}\u0000${query}`;
+function loadSnippet(
+  hit: SearchHit,
+  query: string,
+): Promise<SnippetParts | null> {
+  // The change time is part of the key, so an edited file is read again.
+  const key = `${hitKey(hit)}\u0000${hit.modified_at}\u0000${query}`;
   const cached = snippetCache.get(key);
   if (cached !== undefined) {
     return cached;
@@ -117,6 +126,12 @@ function loadSnippet(hit: SearchHit, query: string): Promise<SnippetParts | null
     }
   });
   snippetCache.set(key, promise);
+  if (snippetCache.size > SNIPPET_CACHE_LIMIT) {
+    const oldest = snippetCache.keys().next().value;
+    if (oldest !== undefined) {
+      snippetCache.delete(oldest);
+    }
+  }
   return promise;
 }
 
@@ -158,18 +173,29 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
         .filter((rootId) => !deselectedRoots.includes(rootId)),
     [deselectedRoots, roots],
   );
-  const rootIds = roots.length === 0 ? [] : rootIdsForSelection(selectedRoots, roots.map((root) => root.root_id));
+  const rootIds =
+    roots.length === 0
+      ? []
+      : rootIdsForSelection(
+          selectedRoots,
+          roots.map((root) => root.root_id),
+        );
 
   const query: SearchQuery = useMemo(
     () => ({ text, mode, tagIds, ext: extensions, modified, size, rootIds }),
     [extensions, mode, modified, rootIds, size, tagIds, text],
   );
   const state = useSearch(query);
-  const groups = useMemo(() => typeGroupCounts(state.typeCounts), [state.typeCounts]);
+  const groups = useMemo(
+    () => typeGroupCounts(state.typeCounts),
+    [state.typeCounts],
+  );
   const noRootSelected = roots.length > 0 && selectedRoots.length === 0;
 
   function toggleGroup(group: TypeGroup) {
-    const allSelected = group.extensions.every((extension) => extensions.includes(extension));
+    const allSelected = group.extensions.every((extension) =>
+      extensions.includes(extension),
+    );
     const next = allSelected
       ? extensions.filter((extension) => !group.extensions.includes(extension))
       : [...new Set([...extensions, ...group.extensions])];
@@ -202,7 +228,9 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
               key={group.id}
               label={group.label}
               count={count}
-              checked={group.extensions.every((extension) => extensions.includes(extension))}
+              checked={group.extensions.every((extension) =>
+                extensions.includes(extension),
+              )}
               onChange={() => toggleGroup(group)}
             />
           ))}
@@ -240,17 +268,26 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
             />
           ))}
           {rootsLoading && roots.length === 0 ? (
-            <span className="px-1 text-sm text-text-placeholder">Loading storage…</span>
+            <span className="px-1 text-sm text-text-placeholder">
+              Loading storage…
+            </span>
           ) : null}
           {!rootsLoading && roots.length === 0 ? (
-            <span className="px-1 text-sm text-text-placeholder">No storage areas yet.</span>
+            <span className="px-1 text-sm text-text-placeholder">
+              No storage areas yet.
+            </span>
           ) : null}
         </FilterSection>
       </aside>
 
       <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
         <div className="flex h-12 items-center gap-3 rounded-xl border border-border-strong bg-surface-input pl-4 pr-2 focus-within:border-focus-ring">
-          <SearchIcon size={19} strokeWidth={1.75} aria-hidden="true" className="flex-none text-text-muted" />
+          <SearchIcon
+            size={19}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="flex-none text-text-muted"
+          />
           <input
             ref={inputRef}
             type="search"
@@ -312,23 +349,35 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
                 : "Search all storage areas by name and content."}
           </span>
           {state.typeCountsCapped ? (
-            <span className="text-sm text-text-faint">Counts cover the first 10,000 results.</span>
+            <span className="text-sm text-text-faint">
+              Counts cover the first 10,000 results.
+            </span>
           ) : null}
           <span className="flex-1" />
           {state.searched ? (
-            <span className="text-base text-text-faint">Sorted by relevance</span>
+            <span className="text-base text-text-faint">
+              Sorted by relevance
+            </span>
           ) : null}
         </div>
 
         {rootsError !== null ? <StateNote text={rootsError} /> : null}
-        {noRootSelected ? <StateNote text="Every storage area is deselected." /> : null}
+        {noRootSelected ? (
+          <StateNote text="Every storage area is deselected." />
+        ) : null}
         {!state.searched && roots.length > 0 ? (
           <StateNote text="Type a word to find files by name or content." />
         ) : null}
-        {state.loading && state.items.length === 0 ? <StateNote text="Searching…" /> : null}
+        {state.loading && state.items.length === 0 ? (
+          <StateNote text="Searching…" />
+        ) : null}
         {state.error !== null ? <StateNote text={state.error} /> : null}
 
-        {!state.loading && state.searched && state.error === null && state.items.length === 0 && !noRootSelected ? (
+        {!state.loading &&
+        state.searched &&
+        state.error === null &&
+        state.items.length === 0 &&
+        !noRootSelected ? (
           <StateNote
             text={
               tagIds.length > 0 && text.trim().length === 0
@@ -339,7 +388,11 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
         ) : null}
 
         {state.items.length > 0 ? (
-          <div role="list" aria-label="Search results" className="flex flex-col gap-3 pb-8">
+          <div
+            role="list"
+            aria-label="Search results"
+            className="flex flex-col gap-3 pb-8"
+          >
             {state.items.map((hit) => (
               <SearchResultRow
                 key={hitKey(hit)}
@@ -358,7 +411,10 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
 
 function pathFor(
   hit: SearchHitDto,
-  roots: ReadonlyMap<string, { readonly path: string; readonly display_name: string }>,
+  roots: ReadonlyMap<
+    string,
+    { readonly path: string; readonly display_name: string }
+  >,
 ): string {
   const root = roots.get(hit.root_id);
   const base = root?.path ?? root?.display_name ?? hit.root_id;
@@ -380,7 +436,8 @@ function SearchResultRow({
   onOpen: () => void;
 }) {
   const type = hit.kind === "folder" ? null : fileTypeInfo(hit.name);
-  const sizeLabel = hit.size === null || hit.size === undefined ? "—" : formatBytes(hit.size);
+  const sizeLabel =
+    hit.size === null || hit.size === undefined ? "—" : formatBytes(hit.size);
 
   return (
     <button
@@ -408,7 +465,9 @@ function SearchResultRow({
             {hit.nameMatch ? <Badge label="Name" /> : null}
             {hit.contentMatch ? <Badge label="Content" /> : null}
           </span>
-          <span className="mt-0.5 block truncate text-base text-text-faint">{path}</span>
+          <span className="mt-0.5 block truncate text-base text-text-faint">
+            {path}
+          </span>
         </span>
         <span className="flex flex-none flex-col items-end gap-0.5 text-base text-text-muted">
           <span>{formatModified(hit.modified_at)}</span>
@@ -420,9 +479,17 @@ function SearchResultRow({
   );
 }
 
-function ContentSnippet({ hit, query }: { hit: SearchHit; query: string }) {
+export function ContentSnippet({
+  hit,
+  query,
+}: {
+  hit: SearchHit;
+  query: string;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [snippet, setSnippet] = useState<SnippetParts | null | undefined>(undefined);
+  const [snippet, setSnippet] = useState<SnippetParts | null | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     setSnippet(undefined);
@@ -452,17 +519,24 @@ function ContentSnippet({ hit, query }: { hit: SearchHit; query: string }) {
     };
   }, [hit, query]);
 
+  // Without a match in the first 64 KiB the card shows no context line (S4-06).
+  if (snippet === null) {
+    return null;
+  }
+
   return (
     <span
       ref={ref}
       data-snippet={hit.rel_path}
       className="block min-w-0 truncate rounded-lg border border-border-subtle bg-surface-inset px-3 py-2 text-base text-text-tertiary"
     >
-      {snippet === undefined || snippet === null ? null : (
+      {snippet === undefined ? null : (
         <>
           {snippet.leadingEllipsis ? "…" : ""}
           {snippet.before}
-          <mark className="rounded-2xs bg-accent-tint px-0.5 text-text-primary">{snippet.match}</mark>
+          <mark className="rounded-2xs bg-accent-tint px-0.5 text-text-primary">
+            {snippet.match}
+          </mark>
           {snippet.after}
           {snippet.trailingEllipsis ? "…" : ""}
         </>
@@ -476,7 +550,10 @@ function Highlighted({ text, query }: { text: string; query: string }) {
     <>
       {highlightParts(text, query).map((part, index) =>
         part.match ? (
-          <mark key={index} className="rounded-2xs bg-accent-tint px-0.5 text-text-primary">
+          <mark
+            key={index}
+            className="rounded-2xs bg-accent-tint px-0.5 text-text-primary"
+          >
             {part.text}
           </mark>
         ) : (
@@ -495,10 +572,18 @@ function Badge({ label }: { label: string }) {
   );
 }
 
-function FilterSection({ title, children }: { title: string; children: ReactNode }) {
+function FilterSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h2 className="m-0 px-1 text-base font-medium text-text-placeholder">{title}</h2>
+      <h2 className="m-0 px-1 text-base font-medium text-text-placeholder">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -517,10 +602,17 @@ function FilterCheckbox({
 }) {
   return (
     <label className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-1 text-base text-text-tertiary hover:bg-surface-hover">
-      <input type="checkbox" checked={checked} onChange={onChange} className="sr-only" />
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        className="sr-only"
+      />
       <Box checked={checked} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count === undefined ? null : <span className="text-sm text-text-placeholder">{count}</span>}
+      {count === undefined ? null : (
+        <span className="text-sm text-text-placeholder">{count}</span>
+      )}
     </label>
   );
 }
@@ -536,14 +628,21 @@ function RadioRow({
 }) {
   return (
     <label className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-1 text-base text-text-tertiary hover:bg-surface-hover">
-      <input type="radio" checked={checked} onChange={onChange} className="sr-only" />
+      <input
+        type="radio"
+        checked={checked}
+        onChange={onChange}
+        className="sr-only"
+      />
       <span
         aria-hidden="true"
         className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${
           checked ? "border-text-subtle" : "border-border-strong"
         }`}
       >
-        {checked ? <span className="h-2 w-2 rounded-full bg-text-primary" /> : null}
+        {checked ? (
+          <span className="h-2 w-2 rounded-full bg-text-primary" />
+        ) : null}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </label>
@@ -568,7 +667,12 @@ function Box({ checked }: { checked: boolean }) {
 function StateNote({ text }: { text: string }) {
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-5 text-base text-text-placeholder">
-      <FileQuestion size={18} strokeWidth={1.75} aria-hidden="true" className="flex-none" />
+      <FileQuestion
+        size={18}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className="flex-none"
+      />
       <span>{text}</span>
     </div>
   );
