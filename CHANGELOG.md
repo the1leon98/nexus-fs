@@ -40,8 +40,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   by that tag). Folder colours, pins and tags can be changed from the context menu, the details panel
   or the tag picker; all views update without a reload. Activity shows honest empty states until
   approvals exist in Sprint 6.
+- The details panel (S4-08) previews files without executing them: text, HTML, SVG and Markdown as source
+  (first 64 KiB), raster images and SVG only as `data:` URLs in `<img>` (images up to 8 MiB, SVG up to
+  1 MiB). The preview waits 150 ms and ignores stale answers; `check.ps1` rejects
+  `dangerouslySetInnerHTML`, iframes, `srcdoc` and object URLs in the preview source.
+- The Explorer (S4-09) is fully keyboard operable: arrows in table, grid and tree, Enter/double-click,
+  Ctrl+A, Shift+arrow, Alt+Left/Right, Ctrl+B, Ctrl+K and Esc. The list/grid choice is global and survives
+  a restart. F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5.
 
 ### Changed
+- The Search view matches the reference more closely (S4-09): the toolbar shows the page name outside
+  the Explorer, each result path reads "folder · storage area", the type filters carry the file-type
+  colour dot, and the highlight no longer inserts a visible gap between word parts.
+- The folder card is built only from the `folder.*` tokens: back sheet and tab, two paper sheets with type
+  labels, a translucent front and a soft gloss. Sidebar counter pills are loaded for collapsed folders too.
 - `files.list` sorts, filters and pages an indexed folder in SQL: folders first, then the sort value,
   the natural sort key and the exact name; only the entries of one page are read. `folders` and
   `files` come from `COUNT` queries, and a cursor continues behind a stored position. The file system
