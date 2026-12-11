@@ -82,6 +82,20 @@ test("capture the explorer", async ({ page }) => {
   await capture(page, "s02-explorer.png");
 });
 
+test("capture the search view", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("searchbox", { name: "Search query" }).fill("brand");
+  await expect(page.getByText("4 results across 1 storage area", { exact: false })).toBeVisible();
+  // Wait for the context line from `files.read` so the capture does not show a half-loaded row.
+  await expect(page.locator('[data-snippet="Brand Guidelines v4.docx"]')).toContainText(
+    "Brand colours are listed in the appendix",
+  );
+
+  await capture(page, "s03-search.png");
+});
+
 test("capture the activity view", async ({ page }) => {
   await page.goto("/?mock-events=1");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Activity" }).click();

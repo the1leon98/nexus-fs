@@ -99,13 +99,15 @@ describe("AppShell", () => {
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe("true");
   });
 
-  it("focuses the search field with Ctrl+K", async () => {
+  it("opens the search page and focuses its field with Ctrl+K", async () => {
     await renderShell();
-    const search = screen.getByRole("searchbox", { name: "Search files and content" });
-    expect(document.activeElement).not.toBe(search);
+    const toolbarSearch = screen.getByRole("searchbox", { name: "Search files and content" });
+    expect(document.activeElement).not.toBe(toolbarSearch);
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole("heading", { name: "Search" })).toBeTruthy();
+    const pageSearch = await screen.findByRole("searchbox", { name: "Search query" });
+    expect(document.activeElement).toBe(pageSearch);
   });
 
   it("hides sidebar and details panel on narrow windows", async () => {

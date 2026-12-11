@@ -56,6 +56,8 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     openFolder,
     addRootFromDialog,
     setSelection,
+    reveal,
+    clearReveal,
   } = useWorkspace();
 
   const [view, setView] = useState<ViewMode>("list");
@@ -107,6 +109,21 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
   useEffect(() => {
     setSelection({ count: selectedFiles.length, sizeBytes: selectedSizeBytes });
   }, [selectedFiles.length, selectedSizeBytes, setSelection]);
+
+  // A search result (or a later shortcut) asks the Explorer to select one file after opening its folder.
+  useEffect(() => {
+    if (reveal === null || reveal.rootId !== currentRoot?.root_id) {
+      return;
+    }
+    const match = files.find((file) => file.id === reveal.relPath);
+    if (match === undefined) {
+      return;
+    }
+    setSelectedIds([match.id]);
+    setAnchorId(match.id);
+    setDetailFileId(match.id);
+    clearReveal();
+  }, [clearReveal, currentRoot?.root_id, files, reveal]);
 
   useEffect(() => () => setSelection({ count: 0, sizeBytes: 0 }), [setSelection]);
 

@@ -13,4 +13,5 @@ byte-identical.
 | File | Shows | Added |
 |---|---|---|
 | `s02-explorer.png` | Explorer with an invented storage area: folder cards, file list, sidebar, details panel and status bar | Sprint 2 |
+| `s03-search.png` | Search with filters, name/content hits and a context line from `files.read` | Sprint 4 |
 | `s01-activity.png` | Activity: agent proposals waiting for approval, with diff preview and history | Sprint 1 |

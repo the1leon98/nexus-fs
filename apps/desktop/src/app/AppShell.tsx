@@ -13,7 +13,7 @@ import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
 import { HomePage } from "../pages/Home";
-import { SearchPage } from "../pages/Search";
+import { SearchPage, type SearchSeed } from "../pages/Search";
 import { SettingsPage } from "../pages/Settings";
 
 /** Below this width the sidebar is hidden automatically (UI_SPEC.md 2). */
@@ -82,17 +82,21 @@ function RouteContent({
   detailsOpen,
   onCloseDetails,
   onOpenFolder,
+  searchSeed,
+  onOpenSearchHit,
 }: {
   route: RouteId;
   detailsOpen: boolean;
   onCloseDetails: () => void;
   onOpenFolder: () => void;
+  searchSeed: SearchSeed;
+  onOpenSearchHit: (hit: import("../lib/search").SearchHit) => void;
 }) {
   switch (route) {
     case "home":
       return <HomePage onOpenFolder={onOpenFolder} />;
     case "search":
-      return <SearchPage />;
+      return <SearchPage seed={searchSeed} onOpenHit={onOpenSearchHit} />;
     case "ai":
       return <AiWorkspacePage />;
     case "activity":
@@ -114,6 +118,37 @@ function ShellLayout() {
   const [detailsOpen, setDetailsOpen] = useState(true);
   const width = useWindowWidth();
   const searchRef = useRef<HTMLInputElement>(null);
+  const [searchValue, setSearchValue] = useState("");
+  const [searchSeed, setSearchSeed] = useState<SearchSeed>({
+    query: "",
+    tagIds: [],
+    nonce: 0,
+  });
+
+  const openSearch = useCallback(
+    (query: string, tagIds: readonly string[] = [], tagLabel?: string) => {
+      setSearchSeed((current) => ({
+        query,
+        tagIds,
+        tagLabel,
+        nonce: current.nonce + 1,
+      }));
+      navigate("search");
+    },
+    [navigate],
+  );
+
+  const openSearchHit = useCallback(
+    (hit: import("../lib/search").SearchHit) => {
+      if (hit.kind === "folder") {
+        workspace.openFolder(hit.root_id, hit.rel_path);
+      } else {
+        workspace.revealFile(hit.root_id, hit.rel_path);
+      }
+      navigate("explorer");
+    },
+    [navigate, workspace],
+  );
 
   const toggleSidebar = useCallback(() => {
     setSidebarOpen((open) => {
@@ -149,8 +184,7 @@ function ShellLayout() {
 
       if (ctrl && !event.altKey && key === "k") {
         event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        openSearch(searchValue);
         return;
       }
       if (ctrl && !event.altKey && key === "b") {
@@ -171,7 +205,7 @@ function ShellLayout() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goBack, goForward, toggleSidebar]);
+  }, [goBack, goForward, openSearch, searchValue, toggleSidebar]);
 
   const sidebarVisible = sidebarOpen && width >= SIDEBAR_MIN_WIDTH;
   const detailsVisible = detailsOpen && width >= DETAILS_MIN_WIDTH;
@@ -198,7 +232,9 @@ function ShellLayout() {
                   navigate("explorer");
                 }}
                 searchRef={searchRef}
-                onSearchSubmit={() => navigate("search")}
+                searchValue={searchValue}
+                onSearchValueChange={setSearchValue}
+                onSearchSubmit={() => openSearch(searchValue)}
                 detailsOpen={detailsOpen}
                 onToggleDetails={() => setDetailsOpen((open) => !open)}
               />
@@ -209,6 +245,8 @@ function ShellLayout() {
                     detailsOpen={detailsVisible}
                     onCloseDetails={() => setDetailsOpen(false)}
                     onOpenFolder={() => navigate("explorer")}
+                    searchSeed={searchSeed}
+                    onOpenSearchHit={openSearchHit}
                   />
                 </main>
               </div>

@@ -12,6 +12,8 @@ interface ToolbarProps {
   readonly breadcrumb: readonly BreadcrumbItem[];
   readonly onBreadcrumb: (index: number) => void;
   readonly searchRef: RefObject<HTMLInputElement | null>;
+  readonly searchValue: string;
+  readonly onSearchValueChange: (value: string) => void;
   readonly onSearchSubmit: () => void;
   readonly detailsOpen: boolean;
   readonly onToggleDetails: () => void;
@@ -34,6 +36,8 @@ export function Toolbar({
   breadcrumb,
   onBreadcrumb,
   searchRef,
+  searchValue,
+  onSearchValueChange,
   onSearchSubmit,
   detailsOpen,
   onToggleDetails,
@@ -108,6 +112,8 @@ export function Toolbar({
           type="search"
           aria-label="Search files and content"
           placeholder="Search files and content…"
+          value={searchValue}
+          onChange={(event) => onSearchValueChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();

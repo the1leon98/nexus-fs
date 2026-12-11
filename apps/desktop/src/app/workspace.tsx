@@ -22,6 +22,12 @@ export interface SelectionSummary {
   readonly sizeBytes: number;
 }
 
+/** A file that the Explorer should select after opening its folder (search, later shortcuts). */
+export interface RevealTarget {
+  readonly rootId: string;
+  readonly relPath: string;
+}
+
 export interface WorkspaceValue {
   readonly roots: readonly RootDto[];
   readonly rootsLoading: boolean;
@@ -45,6 +51,9 @@ export interface WorkspaceValue {
   readonly canGoForward: boolean;
   readonly selection: SelectionSummary;
   readonly setSelection: (selection: SelectionSummary) => void;
+  readonly reveal: RevealTarget | null;
+  readonly revealFile: (rootId: string, relPath: string) => void;
+  readonly clearReveal: () => void;
   readonly actionError: string | null;
   readonly clearActionError: () => void;
 }
@@ -75,6 +84,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
   const [sort, setSortState] = useState<FileSort>("name");
   const [order, setOrderState] = useState<SortOrder>("asc");
   const [selection, setSelection] = useState<SelectionSummary>(EMPTY_SELECTION);
+  const [reveal, setReveal] = useState<RevealTarget | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const location = history.entries[history.index] ?? null;
@@ -119,6 +129,22 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
     },
     [openFolder],
   );
+
+  /**
+   * Opens the folder that contains a file and remembers the file to select once the listing is
+   * there; the Explorer applies and clears the target.
+   */
+  const revealFile = useCallback(
+    (rootId: string, relPath: string) => {
+      const cut = relPath.lastIndexOf("\\");
+      const parent = cut < 0 ? "" : relPath.slice(0, cut);
+      setReveal({ rootId, relPath });
+      openFolder(rootId, parent);
+    },
+    [openFolder],
+  );
+
+  const clearReveal = useCallback(() => setReveal(null), []);
 
   const goBack = useCallback(() => {
     setHistory((current) =>
@@ -216,6 +242,9 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       canGoForward: history.index >= 0 && history.index < history.entries.length - 1,
       selection,
       setSelection,
+      reveal,
+      revealFile,
+      clearReveal,
       actionError,
       clearActionError: () => setActionError(null),
     }),
@@ -223,6 +252,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       actionError,
       addRootFromDialog,
       breadcrumb,
+      clearReveal,
       currentFolderName,
       currentRoot,
       goBack,
@@ -236,6 +266,8 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       order,
       relPath,
       reloadRoots,
+      reveal,
+      revealFile,
       roots,
       rootsError,
       rootsLoading,

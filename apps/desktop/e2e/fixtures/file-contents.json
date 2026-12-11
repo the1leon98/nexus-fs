@@ -1,0 +1,22 @@
+{
+  "Brand Guidelines v4.docx": "The mark keeps clear space equal to its cap height. Brand colours are listed in the appendix.\n\nVoice: calm, precise, never loud.",
+  "Copy Deck Website.docx": "## Hero\n\nBrands that speak quietly, but carry far. We help companies find their voice.\n\n## About\n\nA brand is a promise kept in every detail.",
+  "Campaign Brief Q1.pdf": "Objective: reposition the brand for a younger coastal audience.\n\nDeliverables: launch film, out-of-home, social cutdowns.\n\nTone: warm, direct, human.",
+  "Budget Overview.xlsx": "Media budget, production budget, contingency.",
+  "color-tokens.json": "{\n  \"brand-primary\": \"#1F3A5F\",\n  \"brand-tide\": \"#3E7C8A\",\n  \"surface\": \"#0E0E0E\"\n}",
+  "Logo_Mark_Black.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h24v24H0z\"/></svg>",
+  "Logo_Mark_White.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h24v24H0z\" fill=\"#fff\"/></svg>",
+  "logo-1024.png": "not-a-real-png",
+  "photo-01.jpg": "not-a-real-jpeg",
+  "photo-02.jpg": "not-a-real-jpeg",
+  "photo-03.JPG": "not-a-real-jpeg",
+  "hero.png": "not-a-real-png",
+  "poster.pdf": "Poster artwork for the spring campaign.",
+  "flyer.pdf": "Flyer artwork with the brand lockup.",
+  "business-card.pdf": "Business card layout.",
+  "artwork.ai": "Vector artwork.",
+  "index.html": "<!doctype html><title>NEXUS</title>",
+  "about.html": "<!doctype html><title>About</title>",
+  "app.js": "console.log('nexus');",
+  "styles.css": "body { color: #ededed; }"
+}

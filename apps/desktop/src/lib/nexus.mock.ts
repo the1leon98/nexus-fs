@@ -1,7 +1,16 @@
-import type { Event, FileEntryDto, RpcRequest, RootDto } from "../generated/protocol";
+import type {
+  Event,
+  FileEntryDto,
+  RpcRequest,
+  RootDto,
+  SearchFilter,
+  SearchHitDto,
+  SearchResult,
+} from "../generated/protocol";
 import systemStatus from "../../e2e/fixtures/system-status.json";
 import rootsFixture from "../../e2e/fixtures/roots-list.json";
 import filesFixture from "../../e2e/fixtures/files-list.json";
+import fileContentsFixture from "../../e2e/fixtures/file-contents.json";
 import eventSchedule from "../../e2e/fixtures/events.json";
 
 /**
@@ -27,6 +36,8 @@ const fixtures: Readonly<Record<string, unknown>> = {
 
 const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
 const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
+const fileContents = fileContentsFixture as Readonly<Record<string, string>>;
+const demoRootId = baseRoots[0]?.root_id ?? "root-demo-projects";
 
 /**
  * The timed event script only runs when the Playwright page asks for it with `?mock-events=1`
@@ -141,6 +152,179 @@ function listFolder(relPath: string): unknown {
   };
 }
 
+/** Tag assignments of the fixture: relative path → tag identifiers. Filled by `tags.assign`. */
+const tagAssignments = new Map<string, string[]>();
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+function hasAllTags(entry: FileEntryDto, tagIds: readonly string[]): boolean {
+  const assigned = tagAssignments.get(entry.rel_path) ?? [];
+  return tagIds.every((tagId) => assigned.includes(tagId));
+}
+
+function passesFilter(entry: FileEntryDto, filter: SearchFilter | undefined): boolean {
+  if (filter === undefined) {
+    return true;
+  }
+  if (filter.kind !== undefined && filter.kind !== null && entry.kind !== filter.kind) {
+    return false;
+  }
+  if (filter.ext !== undefined && filter.ext.length > 0 && entry.kind === "file") {
+    if (!filter.ext.map((value) => value.toLowerCase()).includes(extensionOf(entry.name))) {
+      return false;
+    }
+  }
+  if (filter.tag_ids !== undefined && filter.tag_ids.length > 0 && !hasAllTags(entry, filter.tag_ids)) {
+    return false;
+  }
+  if (filter.modified_after !== undefined && filter.modified_after !== null) {
+    if (entry.modified_at < filter.modified_after) {
+      return false;
+    }
+  }
+  if (filter.modified_before !== undefined && filter.modified_before !== null) {
+    if (entry.modified_at > filter.modified_before) {
+      return false;
+    }
+  }
+  if (filter.min_size !== undefined && filter.min_size !== null) {
+    if ((entry.size ?? 0) < filter.min_size) {
+      return false;
+    }
+  }
+  if (filter.max_size !== undefined && filter.max_size !== null) {
+    if (entry.size === null || entry.size === undefined || entry.size > filter.max_size) {
+      return false;
+    }
+  }
+  return true;
+}
+
+interface MockSearchParams {
+  readonly query?: string;
+  readonly filter?: SearchFilter;
+  readonly root_ids?: readonly string[];
+  readonly limit?: number | null;
+  readonly sort?: "relevance" | "name" | "modified" | "size";
+  readonly order?: "asc" | "desc";
+}
+
+function allEntries(): FileEntryDto[] {
+  const seen = new Set<string>();
+  const entries: FileEntryDto[] = [];
+  for (const group of Object.values(listings)) {
+    for (const entry of group) {
+      if (!seen.has(entry.rel_path)) {
+        seen.add(entry.rel_path);
+        entries.push(entry);
+      }
+    }
+  }
+  return entries;
+}
+
+function searchResult(match: SearchHitDto["match"], params: MockSearchParams): SearchResult {
+  const query = (params.query ?? "").trim().toLowerCase();
+  const roles = params.root_ids;
+  const searchesDemoRoot = roles === undefined || roles.length === 0 || roles.includes(demoRootId);
+  if (!searchesDemoRoot) {
+    return {
+      items: [],
+      next_cursor: null,
+      type_counts: {},
+      type_counts_capped: false,
+      took_ms: 40,
+      index_fresh_at: 1796544000000,
+    };
+  }
+
+  const taggedOnly = query.length === 0 && (params.filter?.tag_ids?.length ?? 0) > 0;
+  const hits: SearchHitDto[] = [];
+  for (const entry of allEntries()) {
+    if (!passesFilter(entry, params.filter)) {
+      continue;
+    }
+    const content = fileContents[entry.rel_path]?.toLocaleLowerCase("en") ?? "";
+    const matched = taggedOnly
+      ? true
+      : match === "name"
+        ? entry.name.toLocaleLowerCase("en").includes(query)
+        : entry.kind === "file" && content.includes(query);
+    if (!matched) {
+      continue;
+    }
+    hits.push({
+      root_id: demoRootId,
+      rel_path: entry.rel_path,
+      name: entry.name,
+      kind: entry.kind,
+      size: entry.size ?? null,
+      modified_at: entry.modified_at,
+      match,
+    });
+  }
+
+  const direction = params.order === "asc" ? 1 : -1;
+  const sort = params.sort ?? "relevance";
+  hits.sort((a, b) => {
+    if (sort === "name") {
+      return direction * a.name.localeCompare(b.name, "en", { sensitivity: "base" });
+    }
+    if (sort === "size") {
+      return direction * ((a.size ?? 0) - (b.size ?? 0));
+    }
+    if (sort === "modified") {
+      return direction * (a.modified_at - b.modified_at);
+    }
+    return b.modified_at - a.modified_at || a.name.localeCompare(b.name, "en");
+  });
+
+  const typeCounts: Record<string, number> = {};
+  for (const hit of hits) {
+    if (hit.kind !== "file") {
+      continue;
+    }
+    const extension = extensionOf(hit.name);
+    if (extension.length > 0) {
+      typeCounts[extension] = (typeCounts[extension] ?? 0) + 1;
+    }
+  }
+
+  const limit = Math.min(Math.max(params.limit ?? 200, 1), 1000);
+  return {
+    items: hits.slice(0, limit),
+    next_cursor: hits.length > limit ? "fixture-cursor" : null,
+    type_counts: typeCounts,
+    type_counts_capped: false,
+    took_ms: 40,
+    index_fresh_at: 1796544000000,
+  };
+}
+
+function readFile(
+  relPath: string,
+  offset: number,
+  maxBytes: number,
+): unknown {
+  const full = fileContents[relPath];
+  if (full === undefined) {
+    return null;
+  }
+  const end = Math.min(full.length, offset + maxBytes);
+  const content = full.slice(offset, end);
+  return {
+    content,
+    encoding: "utf8",
+    hash: null,
+    next_offset: end,
+    total_size: full.length,
+    truncated: end < full.length,
+  };
+}
+
 function getMetadata(rootId: string, relPath: string): unknown | null {
   const root = roots.find((entry) => entry.root_id === rootId);
   const entry = findEntry(relPath);
@@ -194,6 +378,24 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
     }
     case "files.list":
       return Promise.resolve(result(envelope.id, listFolder(envelope.params.rel_path ?? "")));
+    case "files.read": {
+      const target = envelope.params.target;
+      if ("rel_path" in target) {
+        const read = readFile(
+          target.rel_path,
+          envelope.params.offset ?? 0,
+          envelope.params.max_bytes ?? 1024 * 1024,
+        );
+        if (read !== null) {
+          return Promise.resolve(result(envelope.id, read));
+        }
+      }
+      return Promise.resolve(error(envelope.id, "The fixture has no content for this target."));
+    }
+    case "search.files":
+      return Promise.resolve(result(envelope.id, searchResult("name", envelope.params)));
+    case "search.content":
+      return Promise.resolve(result(envelope.id, searchResult("content", envelope.params)));
     case "files.get_metadata": {
       const target = envelope.params.target;
       if ("root_id" in target) {
