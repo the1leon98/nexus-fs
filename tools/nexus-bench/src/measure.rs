@@ -148,6 +148,9 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     // 4. Target values from TESTING.md 6.1.
     let first_page = list_page(&core, &context, root.root_id, "", None).await?;
     let root_files = first_page.files;
+    // Counted before the file operations below add their own text files, so the content index
+    // wait below only expects the files that carry the generator's benchmark word.
+    let text_files = count_text_files(&absolute)?;
     let list_first = measure_list(&core, &context, root.root_id, "", None, runs).await?;
 
     let (last_cursor, last_page) = find_last_page(&core, &context, root.root_id).await?;
@@ -186,7 +189,6 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     core.shutdown().await;
     core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
     wait_until_indexed(&core, &context).await?;
-    let text_files = count_text_files(&absolute)?;
     wait_until_content_indexed(&core, &context, root.root_id, text_files).await?;
     let content_search = measure_content_search(&core, &context, root.root_id, runs).await?;
     // The load test below creates 10,000 empty files; switching content extraction off keeps
