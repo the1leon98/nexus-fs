@@ -45,15 +45,17 @@ describe("ExplorerPage", () => {
     expect(screen.getAllByRole("row")).toHaveLength(6);
     expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: /^Logos\s*Folder$/ }),
+      screen.getByRole("button", { name: /^Logos/ }),
     ).toBeTruthy();
+    const logos = screen.getByRole("button", { name: /^Logos/ });
+    expect(await within(logos).findByText("3 entries")).toBeTruthy();
   });
 
   it("labels each folder card with the file types from that subfolder", async () => {
     await renderExplorer();
-    const logos = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
+    const logos = screen.getByRole("button", { name: /^Logos/ });
     const photography = screen.getByRole("button", {
-      name: /^Photography\s*Folder$/,
+      name: /^Photography/,
     });
 
     expect(await within(logos).findByText("SVG")).toBeTruthy();
@@ -135,14 +137,14 @@ describe("ExplorerPage", () => {
   it("opens a folder card and shows its contents", async () => {
     await renderExplorer();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Logos\s*Folder$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Logos/ }));
     expect(await screen.findByTitle("Logo_Mark_Black.svg")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Logos" })).toBeTruthy();
   });
 
   it("opens the folder context menu and stores the color", async () => {
     await renderExplorer();
-    const folder = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
+    const folder = screen.getByRole("button", { name: /^Logos/ });
     expect(folder.getAttribute("data-folder-color")).toBe("blue");
 
     fireEvent.contextMenu(folder, { clientX: 80, clientY: 120 });
@@ -152,7 +154,7 @@ describe("ExplorerPage", () => {
     await waitFor(() =>
       expect(
         screen
-          .getByRole("button", { name: /^Logos\s*Folder$/ })
+          .getByRole("button", { name: /^Logos/ })
           .getAttribute("data-folder-color"),
       ).toBe("red"),
     );

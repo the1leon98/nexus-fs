@@ -309,7 +309,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
             placeholder="Search files and content…"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-text-primary placeholder:text-text-placeholder focus-visible:outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-text-primary outline-none placeholder:text-text-placeholder focus-visible:outline-none"
           />
           <div
             role="group"

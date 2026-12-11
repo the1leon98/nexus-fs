@@ -10,7 +10,7 @@ import { readViewPreference, writeViewPreference, type ExplorerView } from "../a
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
-import { useFolderLabels } from "../data/useFolderLabels";
+import { summaryKey, useFolderSummaries } from "../data/useFolderSummaries";
 import { FileTable, type FileTableSortKey } from "../components/FileTable";
 import { FileGrid } from "../components/FileGrid";
 import { DetailsPanel } from "../components/DetailsPanel";
@@ -83,18 +83,33 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     () => listing.items.filter((entry) => entry.kind === "folder"),
     [listing.items],
   );
-  const folderPaths = useMemo(() => folders.map((folder) => folder.rel_path), [folders]);
-  const folderLabels = useFolderLabels(currentRoot?.root_id ?? null, folderPaths);
+  const folderTargets = useMemo(
+    () =>
+      currentRoot === null
+        ? []
+        : folders.map((folder) => ({
+            rootId: currentRoot.root_id,
+            relPath: folder.rel_path,
+          })),
+    [currentRoot, folders],
+  );
+  const folderSummaries = useFolderSummaries(folderTargets, ui.revision);
   const folderCards = useMemo<FolderCardData[]>(
     () =>
-      folders.map((folder) => ({
-        id: folder.rel_path,
-        name: folder.name,
-        meta: "Folder",
-        color: (folder.color ?? "grey") as FolderColor,
-        labels: folderLabels[folder.rel_path] ?? NO_LABELS,
-      })),
-    [folderLabels, folders],
+      folders.map((folder) => {
+        const summary = currentRoot
+          ? folderSummaries[summaryKey(currentRoot.root_id, folder.rel_path)]
+          : undefined;
+        const total = summary?.total ?? 0;
+        return {
+          id: folder.rel_path,
+          name: folder.name,
+          meta: `${total} ${total === 1 ? "entry" : "entries"}`,
+          color: (summary?.color ?? folder.color ?? "grey") as FolderColor,
+          labels: summary?.labels ?? NO_LABELS,
+        };
+      }),
+    [currentRoot, folderSummaries, folders],
   );
 
   const detailFile = files.find((file) => file.id === detailFileId) ?? null;

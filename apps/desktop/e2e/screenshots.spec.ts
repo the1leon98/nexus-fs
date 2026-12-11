@@ -140,7 +140,7 @@ test("capture the folder context menu", async ({ page }) => {
   await page.goto("/?mock-events=1");
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Photography\s*Folder$/ }).click({ button: "right" });
+  await page.getByRole("main").getByRole("button", { name: /^Photography/ }).click({ button: "right" });
   await expect(page.getByRole("menu", { name: "Folder actions" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
     timeout: 10_000,

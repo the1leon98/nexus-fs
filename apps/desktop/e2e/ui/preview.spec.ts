@@ -22,7 +22,7 @@ test.describe("details preview", () => {
   });
 
   test("shows HTML source as text, not as markup", async ({ page }) => {
-    await page.getByRole("button", { name: /^Web\s*Folder$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Web/ }).click();
     await page.getByTitle("index.html").click();
 
     const details = page.getByRole("complementary", { name: "Details" });
@@ -33,8 +33,8 @@ test.describe("details preview", () => {
   });
 
   test("shows a PNG image through a data URL in img", async ({ page }) => {
-    await page.getByRole("button", { name: /^Logos\s*Folder$/ }).click();
-    await page.getByRole("button", { name: /^Exports\s*Folder$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Logos/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Exports/ }).click();
     await page.getByTitle("logo-1024.png").click();
 
     const details = page.getByRole("complementary", { name: "Details" });
@@ -44,7 +44,7 @@ test.describe("details preview", () => {
   });
 
   test("explains that a PDF has no preview", async ({ page }) => {
-    await page.getByRole("button", { name: /^Print\s*Folder$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Print/ }).click();
     await page.getByTitle("poster.pdf").click();
 
     const details = page.getByRole("complementary", { name: "Details" });

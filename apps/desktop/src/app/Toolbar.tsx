@@ -105,7 +105,7 @@ export function Toolbar({
         ))}
       </nav>
 
-      <div className="flex h-[34px] w-64 flex-none items-center gap-2 rounded-lg border border-border-strong bg-surface-input pl-3 pr-1.5 text-text-placeholder lg:w-[300px]">
+      <div className="flex h-[34px] w-64 flex-none items-center gap-2 rounded-lg border border-border-strong bg-surface-input pl-3 pr-1.5 text-text-placeholder focus-within:border-focus-ring lg:w-[300px]">
         <Search size={15} strokeWidth={1.75} aria-hidden="true" className="flex-none" />
         <input
           ref={searchRef}
@@ -120,7 +120,7 @@ export function Toolbar({
               onSearchSubmit();
             }
           }}
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 text-md text-text-primary placeholder:text-text-placeholder"
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 text-md text-text-primary outline-none placeholder:text-text-placeholder"
         />
         <span aria-hidden="true" className="flex flex-none gap-[3px]">
           <kbd className="flex h-5 items-center rounded-xs border border-border-strong bg-surface-hover-strong px-1.5 text-xs leading-5 text-text-muted">

@@ -47,8 +47,8 @@ test.describe("application shell", () => {
     await page.goto("/");
     const main = page.getByRole("main");
 
-    const logos = main.getByRole("button", { name: /^Logos\s*Folder$/ });
-    const photography = main.getByRole("button", { name: /^Photography\s*Folder$/ });
+    const logos = main.getByRole("button", { name: /^Logos/ });
+    const photography = main.getByRole("button", { name: /^Photography/ });
     await expect(logos.getByText("SVG", { exact: true })).toBeVisible();
     await expect(photography.getByText("JPG", { exact: true })).toBeVisible();
     await expect(photography.getByText("SVG", { exact: true })).toHaveCount(0);
@@ -65,11 +65,11 @@ test.describe("application shell", () => {
     page,
   }) => {
     const main = page.getByRole("main");
-    await main.getByRole("button", { name: /^Logos\s*Folder$/ }).click();
+    await main.getByRole("button", { name: /^Logos/ }).click();
     await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
     await expect(main).toContainText("Logo_Mark_Black.svg");
 
-    await main.getByRole("button", { name: /^Exports\s*Folder$/ }).click();
+    await main.getByRole("button", { name: /^Exports/ }).click();
     await expect(page.getByRole("heading", { name: "Exports", level: 1 })).toBeVisible();
     await expect(main).toContainText("logo-1024.png");
 

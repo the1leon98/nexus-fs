@@ -121,7 +121,7 @@ test.describe("explorer keyboard", () => {
   test("goes back and forward with Alt+Left and Alt+Right and toggles the sidebar", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: /^Logos\s*Folder$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Logos/ }).click();
     await expect(
       page.getByRole("heading", { name: "Logos", level: 1 }),
     ).toBeVisible();

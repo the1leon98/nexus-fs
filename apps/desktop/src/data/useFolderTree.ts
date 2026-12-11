@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FileEntryDto } from "../generated/protocol";
+import type { FileEntryDto, FilesListResult } from "../generated/protocol";
 import { nexusCall } from "../lib/nexus";
 
 /** Sidebar folder tree state for the current storage area (S4-07). */
@@ -21,6 +21,16 @@ interface LoadedTree {
   readonly counts: Readonly<Record<string, number>>;
 }
 
+/** One queued counter-pill request; resolved or rejected when its `files.list` returns. */
+interface CountJob {
+  readonly slot: string;
+  readonly loadKey: string;
+  readonly rootId: string;
+  readonly relPath: string;
+  readonly resolve: (result: FilesListResult) => void;
+  readonly reject: (reason: unknown) => void;
+}
+
 /**
  * Loads the subfolders of the current storage area on first use and each expanded folder later.
  *
@@ -39,8 +49,43 @@ export function useFolderTree(
   const [loading, setLoading] = useState(false);
   const inFlight = useRef(new Set<string>());
   const countInFlight = useRef(new Set<string>());
+  const countQueue = useRef<CountJob[]>([]);
+  const countActive = useRef(0);
   const keyRef = useRef(key);
   keyRef.current = key;
+
+  // Counter pills share one queue, so even a folder with thousands of subfolders never starts
+  // more than MAX_CONCURRENT_FOLDERS `files.list` calls at once (S4-09 review, finding 2).
+  function pumpCounts(): void {
+    while (countActive.current < MAX_CONCURRENT_FOLDERS && countQueue.current.length > 0) {
+      const job = countQueue.current.shift()!;
+      countActive.current += 1;
+      countInFlight.current.add(job.slot);
+      void nexusCall({
+        method: "files.list",
+        params: { root_id: job.rootId, rel_path: job.relPath, limit: 1 },
+      })
+        .then(job.resolve, job.reject)
+        .finally(() => {
+          countActive.current -= 1;
+          countInFlight.current.delete(job.slot);
+          pumpCounts();
+        });
+    }
+  }
+
+  function requestCount(
+    loadKey: string,
+    rootId: string,
+    relPath: string,
+  ): Promise<FilesListResult> {
+    const slot = `${loadKey}\u0000count\u0000${relPath}`;
+    countInFlight.current.add(slot);
+    return new Promise<FilesListResult>((resolve, reject) => {
+      countQueue.current.push({ slot, loadKey, rootId, relPath, resolve, reject });
+      pumpCounts();
+    });
+  }
 
   const children = loaded.key === key ? loaded.children : EMPTY_CHILDREN;
   const counts = loaded.key === key ? loaded.counts : EMPTY_COUNTS;
@@ -116,10 +161,7 @@ export function useFolderTree(
               limit: 1000,
             },
           }),
-          nexusCall({
-            method: "files.list",
-            params: { root_id: rootId as string, rel_path: relPath, limit: 1 },
-          }),
+          requestCount(loadKey, rootId as string, relPath),
         ]);
         inFlight.current.delete(slot);
         if (keyRef.current !== loadKey) {
@@ -153,11 +195,7 @@ export function useFolderTree(
           if (countInFlight.current.has(childSlot)) {
             continue;
           }
-          countInFlight.current.add(childSlot);
-          void nexusCall({
-            method: "files.list",
-            params: { root_id: rootId as string, rel_path: child.rel_path, limit: 1 },
-          })
+          void requestCount(loadKey, rootId as string, child.rel_path)
             .then((result) => {
               if (keyRef.current !== loadKey) {
                 return;

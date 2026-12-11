@@ -13,10 +13,10 @@ test.describe("library data", () => {
   });
 
   test("pins a folder: it appears on Home and in Favorites", async ({ page }) => {
-    await page.getByRole("button", { name: /^Logos\s*Folder$/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Logos/ }).click();
     await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
 
-    const exports = page.getByRole("button", { name: /^Exports\s*Folder$/ });
+    const exports = page.getByRole("main").getByRole("button", { name: /^Exports/ });
     await exports.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Pin to Home" }).click();
     await expect(page.getByRole("status")).toContainText("Pinned to Home and Favorites");
@@ -30,13 +30,13 @@ test.describe("library data", () => {
   });
 
   test("changes a folder colour and keeps it on the card", async ({ page }) => {
-    const web = page.getByRole("button", { name: /^Web\s*Folder$/ });
+    const web = page.getByRole("main").getByRole("button", { name: /^Web/ });
     await expect(web).toHaveAttribute("data-folder-color", "green");
 
     await web.click({ button: "right" });
     await page.getByRole("button", { name: "Folder color Red" }).click();
     await expect(page.getByRole("status")).toContainText("Folder color updated");
-    await expect(page.getByRole("button", { name: /^Web\s*Folder$/ })).toHaveAttribute(
+    await expect(page.getByRole("main").getByRole("button", { name: /^Web/ })).toHaveAttribute(
       "data-folder-color",
       "red",
     );

@@ -89,4 +89,38 @@ describe("useFolderTree", () => {
     expect(result.current.childrenOf("")).toBeUndefined();
     await waitFor(() => expect(result.current.childrenOf("")).toHaveLength(2));
   });
+
+  it("limits concurrent counter pills to eight calls", async () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      folder(`Folder ${index}`, `Folder ${index}`),
+    );
+    let active = 0;
+    let peak = 0;
+    nexusCall.mockImplementation(
+      (request: { params: { rel_path?: string; filter?: { kind?: string }; limit?: number } }) => {
+        if (request.params.filter?.kind === "folder") {
+          return Promise.resolve(
+            request.params.rel_path === ""
+              ? listing(many, many.length, 0)
+              : listing([], 0, 0),
+          );
+        }
+        active += 1;
+        peak = Math.max(peak, active);
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            active -= 1;
+            resolve(listing([], 0, 1));
+          }, 5);
+        });
+      },
+    );
+
+    const { result } = renderHook(() => useFolderTree("root-1", "", 0));
+
+    await waitFor(() => expect(result.current.childrenOf("")).toHaveLength(30));
+    await waitFor(() => expect(result.current.countOf("Folder 29")).toBe(1));
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
 });
