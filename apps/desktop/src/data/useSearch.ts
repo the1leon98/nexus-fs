@@ -53,15 +53,23 @@ const EMPTY: SearchState = {
   error: null,
 };
 
-function modifiedAfter(range: ModifiedRange): number | null {
-  const now = Date.now();
+/** Lower bound of the Modified filter; "Today" starts at local midnight. */
+export function modifiedAfter(
+  range: ModifiedRange,
+  now: Date = new Date(),
+): number | null {
+  const nowMs = now.getTime();
   switch (range) {
     case "today":
-      return now - DAY_MS;
+      return new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+      ).getTime();
     case "week":
-      return now - 7 * DAY_MS;
+      return nowMs - 7 * DAY_MS;
     case "month":
-      return now - 30 * DAY_MS;
+      return nowMs - 30 * DAY_MS;
     case "any":
     default:
       return null;
@@ -99,7 +107,7 @@ function mergeResult(
   const typeCounts =
     name !== null && content !== null
       ? mergeTypeCounts(name.type_counts, content.type_counts)
-      : primary?.type_counts ?? {};
+      : (primary?.type_counts ?? {});
   return {
     items: mergeSearchHits(name?.items ?? [], content?.items ?? []),
     typeCounts,
@@ -172,40 +180,46 @@ export function useSearch(query: SearchQuery): SearchState {
     const timer = setTimeout(() => {
       const wantNames = query.mode !== "content";
       const wantContent = query.mode !== "name";
-      const namePromise = wantNames ? searchNames(query, filter) : Promise.resolve(null);
+      const namePromise = wantNames
+        ? searchNames(query, filter)
+        : Promise.resolve(null);
       const contentPromise = wantContent
         ? searchContents(query, filter)
         : Promise.resolve(null);
 
-      void Promise.allSettled([namePromise, contentPromise]).then(([nameResult, contentResult]) => {
-        if (request.current !== requestId) {
-          return;
-        }
-        const name = nameResult.status === "fulfilled" ? nameResult.value : null;
-        const content = contentResult.status === "fulfilled" ? contentResult.value : null;
+      void Promise.allSettled([namePromise, contentPromise]).then(
+        ([nameResult, contentResult]) => {
+          if (request.current !== requestId) {
+            return;
+          }
+          const name =
+            nameResult.status === "fulfilled" ? nameResult.value : null;
+          const content =
+            contentResult.status === "fulfilled" ? contentResult.value : null;
 
-        if (name === null && content === null) {
-          const reason =
-            nameResult.status === "rejected"
-              ? nameResult.reason
-              : contentResult.status === "rejected"
-                ? contentResult.reason
-                : null;
+          if (name === null && content === null) {
+            const reason =
+              nameResult.status === "rejected"
+                ? nameResult.reason
+                : contentResult.status === "rejected"
+                  ? contentResult.reason
+                  : null;
+            setState({
+              ...EMPTY,
+              searched: true,
+              error: describeError(reason ?? new Error("The search failed.")),
+            });
+            return;
+          }
+
           setState({
-            ...EMPTY,
+            ...mergeResult(name, content),
+            loading: false,
             searched: true,
-            error: describeError(reason ?? new Error("The search failed.")),
+            error: null,
           });
-          return;
-        }
-
-        setState({
-          ...mergeResult(name, content),
-          loading: false,
-          searched: true,
-          error: null,
-        });
-      });
+        },
+      );
     }, SEARCH_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
