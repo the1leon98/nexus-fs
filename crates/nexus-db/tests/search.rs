@@ -153,6 +153,48 @@ async fn name_search_ranks_exact_before_prefix_before_substring() {
 }
 
 #[tokio::test]
+async fn an_empty_root_list_finds_nothing() {
+    // A caller without any permitted root must not get the hits of every root.
+    let seed = seeded().await;
+    let entry_id = add_with(&seed, "Alpha.txt", 10, 100).await;
+    index_content(&seed, entry_id, "alpha secret").await;
+    let no_roots: [String; 0] = [];
+    let mut conn = seed.db.read().await.unwrap();
+
+    let request = name_request("\"alpha\"", &no_roots, &EMPTY, SearchSort::Relevance, 10);
+    assert!(
+        search::by_name(&mut conn, &request)
+            .await
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    let (counts, _) = search::type_counts(&mut conn, &request).await.unwrap();
+    assert!(counts.is_empty());
+
+    let content = ContentRequest {
+        match_expression: Some("\"alpha\""),
+        roots: &no_roots,
+        filter: &EMPTY,
+        after: None,
+        limit: 10,
+    };
+    assert!(
+        search::by_content(&mut conn, &content)
+            .await
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    let (counts, _) = search::content_type_counts(&mut conn, &content)
+        .await
+        .unwrap();
+    assert!(counts.is_empty());
+    drop(conn);
+    common::close(seed.dir, seed.db).await;
+}
+
+#[tokio::test]
 async fn one_and_two_letter_queries_use_the_prefix_key() {
     let seed = seeded().await;
     add_with(&seed, "Alpha.txt", 10, 100).await;

@@ -74,6 +74,7 @@ pub struct SearchRequest<'a> {
     /// Case-folded whole query, used for the relevance rank of a full-text search.
     pub query_key: Option<&'a str>,
     /// Root identifiers that the caller may search.
+    /// An empty list gives no hits (it never means "all roots").
     pub roots: &'a [String],
     /// Restrictions from the caller.
     pub filter: &'a SearchFilter,
@@ -115,6 +116,7 @@ pub struct ContentRequest<'a> {
     /// Safe FTS5 `MATCH` expression, or `None` to list everything with indexed content.
     pub match_expression: Option<&'a str>,
     /// Root identifiers that the caller may search and read.
+    /// An empty list gives no hits (it never means "all roots").
     pub roots: &'a [String],
     /// Restrictions from the caller.
     pub filter: &'a SearchFilter,
@@ -166,6 +168,13 @@ pub async fn by_name(
     conn: &mut SqliteConnection,
     request: &SearchRequest<'_>,
 ) -> Result<SearchPage> {
+    if request.roots.is_empty() {
+        // No permitted root means no hits, never "every root".
+        return Ok(SearchPage {
+            entries: Vec::new(),
+            has_more: false,
+        });
+    }
     let (sql, binds) = build(request, request.after, "*", request.limit.saturating_add(1));
     let mut rows = fetch(conn, sql, binds).await?;
     let has_more = usize::try_from(request.limit).is_ok_and(|limit| rows.len() > limit);
@@ -188,6 +197,9 @@ pub async fn type_counts(
     conn: &mut SqliteConnection,
     request: &SearchRequest<'_>,
 ) -> Result<(BTreeMap<String, u64>, bool)> {
+    if request.roots.is_empty() {
+        return Ok((BTreeMap::new(), false));
+    }
     let (sql, binds) = build(
         request,
         None,
@@ -250,9 +262,8 @@ fn build<'a>(
         }
     }
 
-    if !request.roots.is_empty() {
-        push_root_filter(&mut sql, &mut binds, request.roots);
-    }
+    // The callers above return early for an empty list, so the filter is always present.
+    push_root_filter(&mut sql, &mut binds, request.roots);
     push_filters(&mut sql, &mut binds, request.filter);
     sql.push_str(") AS hits");
 
@@ -320,6 +331,13 @@ pub async fn by_content(
     conn: &mut SqliteConnection,
     request: &ContentRequest<'_>,
 ) -> Result<ContentPage> {
+    if request.roots.is_empty() {
+        // No permitted root means no hits, never "every root".
+        return Ok(ContentPage {
+            entries: Vec::new(),
+            has_more: false,
+        });
+    }
     let (sql, binds) = build_content(request, request.after, "*", request.limit.saturating_add(1));
     let mut rows = fetch_hits(conn, sql, binds).await?;
     let has_more = usize::try_from(request.limit).is_ok_and(|limit| rows.len() > limit);
@@ -340,6 +358,9 @@ pub async fn content_type_counts(
     conn: &mut SqliteConnection,
     request: &ContentRequest<'_>,
 ) -> Result<(BTreeMap<String, u64>, bool)> {
+    if request.roots.is_empty() {
+        return Ok((BTreeMap::new(), false));
+    }
     let (sql, binds) = build_content(
         request,
         None,
@@ -389,9 +410,8 @@ fn build_content<'a>(
              (SELECT entry_id FROM content_index)",
         );
     }
-    if !request.roots.is_empty() {
-        push_root_filter(&mut sql, &mut binds, request.roots);
-    }
+    // The callers above return early for an empty list, so the filter is always present.
+    push_root_filter(&mut sql, &mut binds, request.roots);
     push_filters(&mut sql, &mut binds, request.filter);
     sql.push_str(") AS hits");
 
