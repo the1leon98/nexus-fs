@@ -386,7 +386,7 @@ async fn measure_metadata(
     Ok(stats(&samples))
 }
 
-/// Measures a name search with a fixed query that matches about a hundred dataset files.
+/// Measures a name search with a common word that matches every generated file.
 async fn measure_search(
     core: &Core,
     context: &RequestContext,
@@ -400,7 +400,7 @@ async fn measure_search(
             .handle(
                 context,
                 Request::SearchFiles(SearchFilesParams {
-                    query: "file-0500".to_owned(),
+                    query: "file".to_owned(),
                     root_ids: vec![root_id],
                     filter: SearchFilter::default(),
                     sort: SearchSort::Relevance,
