@@ -29,6 +29,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   placement and order, and the 200 most recently opened entries. All of them are reserved for the
   user and require the target to be in the index (`NOT_FOUND` with `reason = not_indexed`).
   `files.list` and `files.get_metadata` return `tags` and `color` for indexed entries.
+- The Search page (S4-06) searches names and contents after a 200 ms pause, discards older answers
+  and merges both hit lists without duplicates. It offers the Name + content / Name / Content modes,
+  the Type, Modified, Size and Storage filters, highlights the term and reads at most 64 KiB per
+  visible content hit for one context line (at most 20 reads at once). Opening a hit returns to the
+  Explorer with the file selected.
+- The sidebar and Home (S4-07) read real data: Favorites and Pinned come from `ui.pins.list`,
+  Recently opened from `ui.recent.list`, the folder tree from `files.list` with
+  `filter.kind = folder`, and the tag list from `tags.list` (a click opens the Search page filtered
+  by that tag). Folder colours, pins and tags can be changed from the context menu, the details panel
+  or the tag picker; all views update without a reload. Activity shows honest empty states until
+  approvals exist in Sprint 6.
 
 ### Changed
 - `files.list` sorts, filters and pages an indexed folder in SQL: folders first, then the sort value,
