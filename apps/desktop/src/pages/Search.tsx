@@ -49,6 +49,19 @@ const MODES: readonly { readonly id: SearchMode; readonly label: string }[] = [
   { id: "content", label: "Content" },
 ];
 
+/** Token colour of the dot in front of each type group (`color.filetype.*`). */
+const TYPE_GROUP_TONE: Readonly<Record<string, string>> = {
+  documents: "bg-filetype-document",
+  pdf: "bg-filetype-pdf",
+  images: "bg-filetype-image",
+  code: "bg-filetype-code",
+  spreadsheets: "bg-filetype-spreadsheet",
+  archives: "bg-filetype-archive",
+  audio: "bg-filetype-audio",
+  video: "bg-filetype-video",
+  other: "bg-text-subtle",
+};
+
 const MODIFIED: readonly {
   readonly id: ModifiedRange;
   readonly label: string;
@@ -228,6 +241,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
               key={group.id}
               label={group.label}
               count={count}
+              tone={TYPE_GROUP_TONE[group.id]}
               checked={group.extensions.every((extension) =>
                 extensions.includes(extension),
               )}
@@ -295,7 +309,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
             placeholder="Search files and content…"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-text-primary placeholder:text-text-placeholder"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-text-primary placeholder:text-text-placeholder focus-visible:outline-none"
           />
           <div
             role="group"
@@ -418,10 +432,11 @@ function pathFor(
 ): string {
   const root = roots.get(hit.root_id);
   const base = root?.path ?? root?.display_name ?? hit.root_id;
-  if (hit.rel_path.length === 0) {
-    return base;
-  }
-  return `${base}\\${hit.rel_path}`;
+  const cut = hit.rel_path.lastIndexOf("\\");
+  const folder = cut < 0 ? base : `${base}\\${hit.rel_path.slice(0, cut)}`;
+  const storage = root?.display_name ?? hit.root_id;
+  // The reference shows the folder followed by the storage area ("… · Projects (D:)").
+  return `${folder} · ${storage}`;
 }
 
 function SearchResultRow({
@@ -534,7 +549,7 @@ export function ContentSnippet({
         <>
           {snippet.leadingEllipsis ? "…" : ""}
           {snippet.before}
-          <mark className="rounded-2xs bg-accent-tint px-0.5 text-text-primary">
+          <mark className="rounded-2xs bg-accent-tint text-text-primary">
             {snippet.match}
           </mark>
           {snippet.after}
@@ -552,7 +567,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
         part.match ? (
           <mark
             key={index}
-            className="rounded-2xs bg-accent-tint px-0.5 text-text-primary"
+            className="rounded-2xs bg-accent-tint text-text-primary"
           >
             {part.text}
           </mark>
@@ -592,11 +607,13 @@ function FilterSection({
 function FilterCheckbox({
   label,
   count,
+  tone,
   checked,
   onChange,
 }: {
   label: string;
   count?: number;
+  tone?: string;
   checked: boolean;
   onChange: () => void;
 }) {
@@ -609,6 +626,9 @@ function FilterCheckbox({
         className="sr-only"
       />
       <Box checked={checked} />
+      {tone === undefined ? null : (
+        <span aria-hidden="true" className={`h-2 w-2 flex-none rounded-2xs ${tone}`} />
+      )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count === undefined ? null : (
         <span className="text-sm text-text-placeholder">{count}</span>

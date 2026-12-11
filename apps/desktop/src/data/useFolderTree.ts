@@ -38,6 +38,7 @@ export function useFolderTree(
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([""]));
   const [loading, setLoading] = useState(false);
   const inFlight = useRef(new Set<string>());
+  const countInFlight = useRef(new Set<string>());
   const keyRef = useRef(key);
   keyRef.current = key;
 
@@ -124,6 +125,7 @@ export function useFolderTree(
         if (keyRef.current !== loadKey) {
           return;
         }
+        const childFolders = folders.status === "fulfilled" ? folders.value.items : [];
         setLoaded((current) => {
           const base: LoadedTree =
             current.key === loadKey ? current : { key: loadKey, children: {}, counts: {} };
@@ -131,7 +133,7 @@ export function useFolderTree(
             key: loadKey,
             children: {
               ...base.children,
-              [relPath]: folders.status === "fulfilled" ? folders.value.items : [],
+              [relPath]: childFolders,
             },
             counts: {
               ...base.counts,
@@ -140,6 +142,45 @@ export function useFolderTree(
             },
           };
         });
+
+        // Load the counter pill of every subfolder right away, so a collapsed folder already
+        // shows its count like the reference (S4-07 review, finding 3).
+        for (const child of childFolders) {
+          if (counts[child.rel_path] !== undefined) {
+            continue;
+          }
+          const childSlot = `${loadKey}\u0000count\u0000${child.rel_path}`;
+          if (countInFlight.current.has(childSlot)) {
+            continue;
+          }
+          countInFlight.current.add(childSlot);
+          void nexusCall({
+            method: "files.list",
+            params: { root_id: rootId as string, rel_path: child.rel_path, limit: 1 },
+          })
+            .then((result) => {
+              if (keyRef.current !== loadKey) {
+                return;
+              }
+              setLoaded((current) =>
+                current.key === loadKey
+                  ? {
+                      ...current,
+                      counts: {
+                        ...current.counts,
+                        [child.rel_path]: result.folders + result.files,
+                      },
+                    }
+                  : current,
+              );
+            })
+            .catch(() => {
+              // A folder that cannot be counted keeps the pill empty.
+            })
+            .finally(() => {
+              countInFlight.current.delete(childSlot);
+            });
+        }
       }
     }
 

@@ -5,6 +5,8 @@ import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
 import { useFileMetadata } from "../data/useFolder";
 import { useWorkspace } from "../app/workspace";
 import { useUiData } from "../app/uiData";
+import { getPreferenceStorage } from "../app/sidebarState";
+import { readViewPreference, writeViewPreference, type ExplorerView } from "../app/viewState";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
@@ -16,7 +18,7 @@ import { FolderCard } from "../components/FolderCard";
 import { ContextMenu } from "../components/ContextMenu";
 import { Toast } from "../components/Toast";
 
-type ViewMode = "list" | "grid";
+type ViewMode = ExplorerView;
 
 interface ToastState {
   readonly message: string;
@@ -63,7 +65,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   } = useWorkspace();
   const ui = useUiData();
 
-  const [view, setView] = useState<ViewMode>("list");
+  const [view, setViewState] = useState<ViewMode>(() =>
+    readViewPreference(getPreferenceStorage()),
+  );
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [detailFileId, setDetailFileId] = useState<string | null>(null);
@@ -148,6 +152,32 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     setAnchorId(anchor);
     setDetailFileId(ids[ids.length - 1] ?? null);
   }
+
+  function changeView(next: ViewMode) {
+    setViewState(next);
+    writeViewPreference(getPreferenceStorage(), next);
+  }
+
+  // Esc clears the selection unless a menu, the tag picker or a text field owns the key.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || menu !== null || tagPickerOpen) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      setSelectedIds([]);
+      setAnchorId(null);
+      setDetailFileId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menu, tagPickerOpen]);
 
   function showUnavailable() {
     setToast({ message: "Available in a later version", tone: "info" });
@@ -336,13 +366,13 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
                 label="List"
                 icon={<List size={15} strokeWidth={1.75} aria-hidden="true" />}
                 active={view === "list"}
-                onClick={() => setView("list")}
+                onClick={() => changeView("list")}
               />
               <ViewButton
                 label="Grid"
                 icon={<LayoutGrid size={15} strokeWidth={1.75} aria-hidden="true" />}
                 active={view === "grid"}
-                onClick={() => setView("grid")}
+                onClick={() => changeView("grid")}
               />
             </div>
             <button

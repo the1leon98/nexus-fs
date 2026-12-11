@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useRef } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, Folder, HardDrive, Plus } from "lucide-react";
 import type { FileEntryDto, TagDto, UiColor } from "../generated/protocol";
 import type { FolderColor } from "../demo/demoData";
@@ -266,10 +267,66 @@ function TreeRow({
   const count = tree.countOf(entry.rel_path);
   const color = (entry.color ?? "grey") as UiColor;
   const textTone = depth === 0 ? "text-text-secondary" : "text-text-muted";
+  const rowRef = useRef<HTMLDivElement | null>(null);
+
+  /** Arrow keys walk the visible rows; Right/Left expand, collapse or move one level. */
+  function onTreeKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const row = rowRef.current;
+    if (row === null) {
+      return;
+    }
+    const rows = Array.from(
+      row.closest('section[aria-label="Folders"]')?.querySelectorAll<HTMLElement>("[data-tree-row]") ?? [],
+    );
+    const index = rows.indexOf(row);
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      rows[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      if (!expanded && hasChildren) {
+        tree.toggle(entry.rel_path);
+        return;
+      }
+      const prefix = `${entry.rel_path}\\`;
+      rows
+        .slice(index + 1)
+        .find((candidate) => {
+          const path = candidate.dataset.treeRow ?? "";
+          return path.startsWith(prefix) && !path.slice(prefix.length).includes("\\");
+        })
+        ?.focus();
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      if (expanded) {
+        tree.toggle(entry.rel_path);
+        return;
+      }
+      const cut = entry.rel_path.lastIndexOf("\\");
+      if (cut > 0) {
+        const parent = entry.rel_path.slice(0, cut);
+        rows.find((candidate) => candidate.dataset.treeRow === parent)?.focus();
+      }
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      onOpen(entry);
+    }
+  }
 
   return (
     <>
       <div
+        ref={rowRef}
+        data-tree-row={entry.rel_path}
+        tabIndex={0}
+        onKeyDown={onTreeKeyDown}
         className={`relative flex h-8 items-center gap-2 rounded-md pr-1.5 ${
           current ? "bg-surface-selected text-text-strong" : textTone
         } hover:bg-surface-menu-hover`}

@@ -84,6 +84,24 @@ test("capture the explorer", async ({ page }) => {
   await capture(page, "s02-explorer.png");
 });
 
+test("capture the explorer grid", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Grid" }).click();
+  await expect(page.getByRole("list", { name: "Files" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("SVG", { exact: true })).toBeVisible();
+
+  await page.getByTitle("Brand Guidelines v4.docx").click();
+  await page.getByTitle("Copy Deck Website.docx").click({ modifiers: ["Control"] });
+  await expect(page.getByRole("contentinfo")).toContainText("2 selected");
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s06-explorer-grid.png");
+});
+
 test("capture the search view", async ({ page }) => {
   await page.goto("/?mock-events=1");
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();

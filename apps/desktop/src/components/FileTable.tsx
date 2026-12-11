@@ -55,6 +55,7 @@ export function FileTable({
 }: FileTableProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const virtualized = files.length >= VIRTUALIZE_FROM;
 
   const virtualizer = useVirtualizer({
@@ -75,6 +76,7 @@ export function FileTable({
   const someSelected = !allSelected && files.some((file) => selectedIds.includes(file.id));
 
   function selectFile(file: FileEntry, event: MouseEvent<HTMLElement>) {
+    gridRef.current?.focus();
     const index = files.findIndex((entry) => entry.id === file.id);
     if (index >= 0) {
       setActiveIndex(index);
@@ -87,6 +89,7 @@ export function FileTable({
   }
 
   function toggleFile(file: FileEntry) {
+    gridRef.current?.focus();
     onSelectionChange(computeSelection(files, selectedIds, anchorId, file.id, "toggle"), file.id);
   }
 
@@ -107,9 +110,17 @@ export function FileTable({
     }
     const ctrl = event.ctrlKey || event.metaKey;
 
-    if (ctrl && !event.altKey && event.key.toLowerCase() === "a") {
+    // F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5. They are not
+    // handled here so no silent action can start.
+    if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
       event.preventDefault();
       toggleAll();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setActiveIndex(0);
+      onSelectionChange([], null);
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -124,9 +135,18 @@ export function FileTable({
             ? 0
             : files.length - 1
           : Math.min(Math.max(activeIndex + delta, 0), files.length - 1);
-      setActiveIndex(next);
       const file = files[next];
-      if (file) {
+      if (!file) {
+        return;
+      }
+      setActiveIndex(next);
+      if (virtualized) {
+        virtualizer.scrollToIndex(next);
+      }
+      if (event.shiftKey) {
+        const anchor = anchorId ?? files[activeIndex]?.id ?? file.id;
+        onSelectionChange(computeSelection(files, selectedIds, anchor, file.id, "range"), anchor);
+      } else {
         onSelectionChange([file.id], file.id);
       }
       return;
@@ -230,6 +250,7 @@ export function FileTable({
 
   return (
     <div
+      ref={gridRef}
       role="grid"
       aria-label="Files"
       aria-rowcount={files.length + 1}

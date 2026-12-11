@@ -35,29 +35,31 @@ export function FolderCard({ folder, onOpen, onContextMenu }: FolderCardProps) {
       }}
       className="flex w-full flex-col items-center gap-3 rounded-xl border border-border-default bg-surface-card px-4 pb-4 pt-5 text-center hover:border-border-strong hover:bg-surface-hover"
     >
-      <span aria-hidden="true" className="relative block h-[92px] w-[150px]">
+      <span aria-hidden="true" className="relative block h-[112px] w-[176px]">
+        {/* Back sheet: tab and body in the folder colour. */}
+        <span className="absolute left-[26px] top-[4px] h-[22px] w-[70px] rounded-t-md bg-[var(--folder-tab)]" />
         <span
-          className="absolute left-[14px] top-[6px] h-[20px] w-[64px] rounded-t-md bg-[var(--folder-tab)]"
-        />
-        <span
-          className="absolute inset-x-[12px] bottom-[4px] top-[18px] rounded-t-lg"
+          className="absolute inset-x-[16px] bottom-[8px] top-[20px] rounded-[10px] shadow-md"
           style={{ backgroundImage: "var(--folder-back)" }}
         />
+        {/* Two paper sheets with the folder's most common file types. */}
         {folder.labels[0].length > 0 ? (
-          <span className="absolute left-[45px] top-[8px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
+          <span className="absolute left-[46px] top-[12px] flex h-[46px] w-[40px] -rotate-3 flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
             {folder.labels[0]}
           </span>
         ) : null}
         {folder.labels[1].length > 0 ? (
-          <span className="absolute left-[75px] top-[14px] flex h-[44px] w-[38px] flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
+          <span className="absolute left-[82px] top-[18px] flex h-[46px] w-[40px] rotate-2 flex-col gap-1 rounded-[3px] bg-text-primary px-1 pt-1 text-left text-[7px] font-semibold leading-none text-bg-window shadow-sm">
             {folder.labels[1]}
           </span>
         ) : null}
+        {/* Translucent glass front with a soft, token-based gloss. */}
         <span
-          className="absolute inset-x-[6px] bottom-0 h-[58px] rounded-lg border-t border-text-primary/20"
+          className="absolute inset-x-[8px] bottom-[4px] h-[64px] rounded-[10px] border-t border-text-primary/25"
           style={{ backgroundImage: "var(--folder-front)" }}
         />
-        <span className="absolute inset-x-[14px] bottom-[38px] h-[18px] rounded-full bg-text-primary/10 blur-md" />
+        <span className="pointer-events-none absolute inset-x-[16px] bottom-[46px] h-[10px] rounded-full bg-text-primary/15 blur-[2px]" />
+        <span className="pointer-events-none absolute inset-x-[22px] bottom-[22px] h-[22px] rounded-full bg-text-primary/10 blur-md" />
       </span>
       <span className="flex flex-col gap-1">
         <span className="text-base font-semibold text-text-primary">{folder.name}</span>

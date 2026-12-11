@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { CheckCircle2, Info } from "lucide-react";
 
 interface ToastProps {
@@ -10,24 +9,12 @@ interface ToastProps {
 }
 
 /**
- * Bottom-centered toast (UI_SPEC.md 3.8). `Ctrl+Z` triggers the optional action, matching the
- * shortcut hint in the design.
+ * Bottom-centered toast (UI_SPEC.md 3.8).
+ *
+ * The visible action runs only when the user clicks it. The `Ctrl+Z` shortcut stays without effect
+ * until Sprint 5, so it is neither bound nor advertised here (S4-09).
  */
 export function Toast({ message, actionLabel, onAction, tone = "success" }: ToastProps) {
-  useEffect(() => {
-    if (!onAction) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        onAction();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onAction]);
-
   const Icon = tone === "success" ? CheckCircle2 : Info;
 
   return (
@@ -47,12 +34,9 @@ export function Toast({ message, actionLabel, onAction, tone = "success" }: Toas
         <button
           type="button"
           onClick={onAction}
-          className="ml-1 flex h-7 items-center gap-1.5 rounded-md border border-border-strong bg-surface-hover-strong px-2 text-base font-medium text-text-primary hover:bg-surface-hover"
+          className="ml-1 flex h-7 items-center rounded-md border border-border-strong bg-surface-hover-strong px-2 text-base font-medium text-text-primary hover:bg-surface-hover"
         >
           {actionLabel}
-          <kbd className="rounded-xs border border-border-strong bg-surface-panel px-1 text-xs leading-4 text-text-muted">
-            Ctrl Z
-          </kbd>
         </button>
       ) : null}
     </div>

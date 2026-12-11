@@ -14,15 +14,16 @@ function rowFor(name: string): HTMLElement {
 
 async function renderExplorer() {
   const onCloseDetails = vi.fn();
-  renderWithNexusWorkspace(
+  const view = renderWithNexusWorkspace(
     <ExplorerPage detailsOpen onCloseDetails={onCloseDetails} onOpenDetails={vi.fn()} />,
   );
   await screen.findByTitle("Brand Guidelines v4.docx");
-  return { onCloseDetails };
+  return { onCloseDetails, view };
 }
 
 beforeEach(() => {
   vi.stubEnv("VITE_NEXUS_MOCK", "1");
+  window.localStorage.clear();
 });
 
 afterEach(() => {
@@ -140,5 +141,83 @@ describe("ExplorerPage", () => {
       ).toBe("red"),
     );
     expect(screen.getByRole("status").textContent).toContain("Folder color updated");
+  });
+
+  it("keeps the selection when switching between list and grid", async () => {
+    await renderExplorer();
+    fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    const gridItem = document.querySelector('[data-file-id="Campaign Brief Q1.pdf"]');
+    expect(gridItem?.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "Campaign Brief Q1.pdf",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("extends the selection with Shift+Arrow and clears it with Escape", async () => {
+    await renderExplorer();
+    fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
+    const grid = screen.getByRole("grid", { name: "Files" });
+
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "2 files selected",
+    );
+
+    fireEvent.keyDown(grid, { key: "Escape" });
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "Select a file to see its details.",
+    );
+  });
+
+  it("navigates the grid with the arrow keys", async () => {
+    await renderExplorer();
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    const grid = screen.getByRole("list", { name: "Files" });
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(document.querySelector('[aria-selected="true"]')?.getAttribute("data-file-id")).toBe(
+      "Copy Deck Website.docx",
+    );
+
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "2 files selected",
+    );
+  });
+
+  it("leaves F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z without effect", async () => {
+    await renderExplorer();
+    fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
+    const grid = screen.getByRole("grid", { name: "Files" });
+
+    for (const press of [
+      { key: "F2" },
+      { key: "Delete" },
+      { key: "c", ctrlKey: true },
+      { key: "M", ctrlKey: true, shiftKey: true },
+      { key: "z", ctrlKey: true },
+    ]) {
+      fireEvent.keyDown(grid, press);
+    }
+
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "Campaign Brief Q1.pdf",
+    );
+  });
+
+  it("remembers the chosen view after a remount", async () => {
+    const first = await renderExplorer();
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    first.view.unmount();
+
+    await renderExplorer();
+    expect(screen.getByRole("list", { name: "Files" })).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
 import { SIDEBAR_STORAGE_KEY } from "./sidebarState";
@@ -58,9 +58,14 @@ describe("AppShell", () => {
   it("navigates between all six areas and walks the route history", async () => {
     await renderShell();
 
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const rail = screen.getByRole("navigation", { name: "Primary" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Search" }));
     expect(screen.getByRole("heading", { name: "Search" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Search" }).getAttribute("aria-current")).toBe("page");
+    expect(
+      within(screen.getByRole("navigation", { name: "Primary" }))
+        .getByRole("button", { name: "Search" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
 
     fireEvent.click(screen.getByRole("button", { name: "Home" }));
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
@@ -108,6 +113,20 @@ describe("AppShell", () => {
     expect(screen.getByRole("heading", { name: "Search" })).toBeTruthy();
     const pageSearch = await screen.findByRole("searchbox", { name: "Search query" });
     expect(document.activeElement).toBe(pageSearch);
+  });
+
+  it("shows the page name in the toolbar outside the explorer", async () => {
+    await renderShell();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb.textContent).toContain("Projects (D:)");
+
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(breadcrumb.textContent).toContain("Search");
+    expect(breadcrumb.textContent).not.toContain("Projects (D:)");
+
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(breadcrumb.textContent).toContain("Home");
+    expect(breadcrumb.textContent).not.toContain("Search");
   });
 
   it("hides sidebar and details panel on narrow windows", async () => {

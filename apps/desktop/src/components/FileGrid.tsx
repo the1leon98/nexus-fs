@@ -1,4 +1,5 @@
-import type { CSSProperties, MouseEvent } from "react";
+import { useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { Check } from "lucide-react";
 import type { FileEntry } from "../demo/demoData";
 import { computeSelection, fileTypeTextClass, splitFileName } from "../lib/fileList";
@@ -26,7 +27,30 @@ export function FileGrid({
   onOpen,
   onContextMenu,
 }: FileGridProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  /** Used columns of the CSS grid, so Up/Down move one visual row. */
+  function columnCount(): number {
+    const element = containerRef.current;
+    if (element === null) {
+      return 1;
+    }
+    const columns = getComputedStyle(element).gridTemplateColumns;
+    // A real browser resolves the tracks to pixels; jsdom keeps the authored value.
+    if (columns === "" || columns === "none" || columns.includes("repeat(")) {
+      return 1;
+    }
+    const count = columns.split(/\s+/).filter((part) => part.length > 0).length;
+    return Math.max(1, count);
+  }
+
   function selectFile(file: FileEntry, event: MouseEvent<HTMLElement>) {
+    containerRef.current?.focus();
+    const index = files.findIndex((entry) => entry.id === file.id);
+    if (index >= 0) {
+      setActiveIndex(index);
+    }
     const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "single";
     onSelectionChange(
       computeSelection(files, selectedIds, anchorId, file.id, mode),
@@ -34,8 +58,89 @@ export function FileGrid({
     );
   }
 
+  function toggleFile(file: FileEntry) {
+    containerRef.current?.focus();
+    const index = files.findIndex((entry) => entry.id === file.id);
+    if (index >= 0) {
+      setActiveIndex(index);
+    }
+    onSelectionChange(computeSelection(files, selectedIds, anchorId, file.id, "toggle"), file.id);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+
+    // F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5.
+    if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      onSelectionChange(
+        files.map((file) => file.id),
+        files[0]?.id ?? null,
+      );
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setActiveIndex(0);
+      onSelectionChange([], null);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const file = files[activeIndex];
+      if (file) {
+        onOpen(file);
+      }
+      return;
+    }
+
+    const step =
+      event.key === "ArrowLeft"
+        ? -1
+        : event.key === "ArrowRight"
+          ? 1
+          : event.key === "ArrowUp"
+            ? -columnCount()
+            : event.key === "ArrowDown"
+              ? columnCount()
+              : 0;
+    if (step === 0 || files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = Math.min(Math.max(activeIndex + step, 0), files.length - 1);
+    const file = files[next];
+    if (!file) {
+      return;
+    }
+    setActiveIndex(next);
+    const items = containerRef.current?.querySelectorAll<HTMLElement>("[data-file-id]");
+    for (const item of items ?? []) {
+      if (item.dataset.fileId === file.id && typeof item.scrollIntoView === "function") {
+        item.scrollIntoView({ block: "nearest" });
+      }
+    }
+    if (event.shiftKey) {
+      const anchor = anchorId ?? files[activeIndex]?.id ?? file.id;
+      onSelectionChange(computeSelection(files, selectedIds, anchor, file.id, "range"), anchor);
+    } else {
+      onSelectionChange([file.id], file.id);
+    }
+  }
+
   return (
-    <div role="list" aria-label="Files" style={GRID_STYLE} className="grid gap-3">
+    <div
+      ref={containerRef}
+      role="list"
+      aria-label="Files"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      style={GRID_STYLE}
+      className="grid gap-3"
+    >
       {files.map((file) => {
         const selected = selectedIds.includes(file.id);
         const { base, extension } = splitFileName(file.name);
@@ -67,12 +172,7 @@ export function FileGrid({
                   className="sr-only"
                   checked={selected}
                   aria-label={`Select ${file.name}`}
-                  onChange={() =>
-                    onSelectionChange(
-                      computeSelection(files, selectedIds, anchorId, file.id, "toggle"),
-                      file.id,
-                    )
-                  }
+                  onChange={() => toggleFile(file)}
                 />
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${

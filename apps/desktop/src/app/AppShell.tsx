@@ -4,7 +4,7 @@ import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
-import { useRouteHistory, type RouteId } from "./routes";
+import { useRouteHistory, routes, type RouteId } from "./routes";
 import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
@@ -169,6 +169,10 @@ function ShellLayout() {
 
   const folderBack = route === "explorer" && workspace.canGoBack;
   const folderForward = route === "explorer" && workspace.canGoForward;
+  const pageLabel = routes.find((entry) => entry.id === route)?.label ?? "Explorer";
+  // The toolbar shows the page name outside the Explorer, like the reference screens (S4-06 review).
+  const toolbarBreadcrumb =
+    route === "explorer" ? workspace.breadcrumb : [{ label: pageLabel, current: true }];
 
   const goBack = useCallback(() => {
     if (folderBack) {
@@ -240,10 +244,12 @@ function ShellLayout() {
                 canGoBack={folderBack || canGoBack}
                 onForward={goForward}
                 canGoForward={folderForward || canGoForward}
-                breadcrumb={workspace.breadcrumb}
+                breadcrumb={toolbarBreadcrumb}
                 onBreadcrumb={(index) => {
-                  workspace.openBreadcrumb(index);
-                  navigate("explorer");
+                  if (route === "explorer") {
+                    workspace.openBreadcrumb(index);
+                    navigate("explorer");
+                  }
                 }}
                 searchRef={searchRef}
                 searchValue={searchValue}
