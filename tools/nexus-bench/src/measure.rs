@@ -9,8 +9,8 @@ use anyhow::{Context, Result, bail};
 use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext};
 use nexus_protocol::{
     Event, FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, PathRef, Request,
-    Response, RootDto, RootId, RootsAddParams, SearchFilesParams, SearchFilter, SearchSort,
-    SessionId, SortOrder, SystemStatusParams,
+    Response, RootDto, RootId, RootsAddParams, SearchContentParams, SearchFilesParams,
+    SearchFilter, SearchSort, SessionId, SortOrder, SystemStatusParams,
 };
 use tokio::sync::broadcast;
 
@@ -22,6 +22,8 @@ const INDEX_TIMEOUT: Duration = Duration::from_secs(600);
 const WATCH_TIMEOUT: Duration = Duration::from_secs(300);
 /// Page size used by `files.list` (the UI uses 500).
 const PAGE_SIZE: u32 = 500;
+/// Word that the generator writes into every text file (see `generate::content_for`).
+const CONTENT_QUERY: &str = "benchmark";
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Stats {
@@ -58,6 +60,8 @@ pub struct BenchResult {
     pub metadata: Stats,
     /// Name search in the root, the target value from TESTING.md 6.1 (S4-03).
     pub search: Stats,
+    /// Content search in the root, an additional measurement (S4-10).
+    pub content_search: Stats,
     pub incremental: Stats,
     /// One changed file in the root folder, which is the large folder of DS-FLAT (S4-02).
     pub incremental_large: Stats,
@@ -169,6 +173,33 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     let incremental = measure_incremental(&core, &absolute, root.root_id, runs).await?;
     let incremental_large = measure_incremental_large(&core, &absolute, root.root_id, runs).await?;
 
+    // 4b. Content search needs an extracted index. Content extraction stays off for the values
+    // above, then one full run builds it; the run is setup, not part of any measured value.
+    core.handle(
+        &context,
+        Request::SettingsSet(nexus_protocol::SettingsSetParams {
+            key: "index.content.enabled".to_owned(),
+            value: nexus_protocol::SettingValue::Bool(true),
+        }),
+    )
+    .await?;
+    core.shutdown().await;
+    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    wait_until_indexed(&core, &context).await?;
+    let text_files = count_text_files(&absolute)?;
+    wait_until_content_indexed(&core, &context, root.root_id, text_files).await?;
+    let content_search = measure_content_search(&core, &context, root.root_id, runs).await?;
+    // The load test below creates 10,000 empty files; switching content extraction off keeps
+    // their extraction out of the watcher measurement and clears the text again.
+    core.handle(
+        &context,
+        Request::SettingsSet(nexus_protocol::SettingsSetParams {
+            key: "index.content.enabled".to_owned(),
+            value: nexus_protocol::SettingValue::Bool(false),
+        }),
+    )
+    .await?;
+
     // 5. Watcher under load: 10,000 new files, then wait until the index is complete.
     let load = measure_load(&core, &context, &absolute, root.root_id).await?;
 
@@ -193,6 +224,7 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
         list_last,
         metadata,
         search,
+        content_search,
         incremental,
         incremental_large,
         load,
@@ -386,6 +418,126 @@ async fn measure_search(
         samples.push(started.elapsed());
     }
     Ok(stats(&samples))
+}
+
+/// Measures a content search for a word that the generator writes into every text file.
+async fn measure_content_search(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    runs: usize,
+) -> Result<Stats> {
+    let mut samples = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let started = Instant::now();
+        let response = core
+            .handle(
+                context,
+                Request::SearchContent(SearchContentParams {
+                    query: CONTENT_QUERY.to_owned(),
+                    root_ids: vec![root_id],
+                    filter: SearchFilter::default(),
+                    limit: Some(200),
+                    cursor: None,
+                }),
+            )
+            .await?;
+        match response {
+            Response::SearchContent(result) if !result.items.is_empty() => {}
+            Response::SearchContent(_) => bail!("the content search found nothing"),
+            other => bail!("unexpected response to search.content: {other:?}"),
+        }
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// Waits until the content run has stored the text of every generated text file.
+async fn wait_until_content_indexed(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    expected: usize,
+) -> Result<()> {
+    if expected == 0 {
+        bail!("the dataset has no text files for the content search");
+    }
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        let found = count_content_hits(core, context, root_id).await?;
+        if found >= expected {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            bail!(
+                "the content index held {found} of {expected} text files after {INDEX_TIMEOUT:?}"
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// Pages once through all content hits of the fixed benchmark word.
+async fn count_content_hits(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+) -> Result<usize> {
+    let mut cursor: Option<String> = None;
+    let mut count = 0_usize;
+    for _ in 0..2_000 {
+        let response = core
+            .handle(
+                context,
+                Request::SearchContent(SearchContentParams {
+                    query: CONTENT_QUERY.to_owned(),
+                    root_ids: vec![root_id],
+                    filter: SearchFilter::default(),
+                    limit: Some(1000),
+                    cursor: cursor.clone(),
+                }),
+            )
+            .await?;
+        let Response::SearchContent(result) = response else {
+            bail!("unexpected response to search.content");
+        };
+        count += result.items.len();
+        match result.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => return Ok(count),
+        }
+    }
+    bail!("the content search returned more than 2,000 pages");
+}
+
+/// Counts the files that the generator filled with the benchmark word.
+fn count_text_files(dataset: &Path) -> Result<usize> {
+    let mut count = 0_usize;
+    let mut stack = vec![dataset.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
+            let entry = entry?;
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                stack.push(entry.path());
+            } else if file_type.is_file() {
+                let text = entry
+                    .path()
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| {
+                        matches!(
+                            extension.to_ascii_lowercase().as_str(),
+                            "txt" | "md" | "json" | "csv"
+                        )
+                    });
+                if text {
+                    count += 1;
+                }
+            }
+        }
+    }
+    Ok(count)
 }
 
 /// Waits until a new folder is in the index, so its changes are compared as single entries.
