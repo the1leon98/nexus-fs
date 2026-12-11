@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [0.1.0-dev.4] - 2026-12-11
+
 ### Added
 - Migration `0003_tags_ui` adds the tables `tags`, `file_tags`, `entry_appearance`, `pinned_entries` and
   `recent_entries` (CHECK, UNIQUE, foreign-key cascade) and the column `file_entries.sort_key` with the
@@ -47,6 +51,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Explorer (S4-09) is fully keyboard operable: arrows in table, grid and tree, Enter/double-click,
   Ctrl+A, Shift+arrow, Alt+Left/Right, Ctrl+B, Ctrl+K and Esc. The list/grid choice is global and survives
   a restart. F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5.
+- `nexus-bench` measures the content search too (S4-10). After the other values, one content run builds
+  the text index; `search.content` is then measured against the target value of Sprint 4. Reports:
+  `docs/benchmarks/2026-12-11_S4_8de9a8b.md` with the raw runs for DS-10K, DS-100K and DS-FLAT
+  (100,000 files).
+- The manual test plan for this version is `docs/test-plans/sprint-4-manual.md` (S4-10): search in
+  name and content, filters, jump to the Explorer, tags, colours, pins, recent folders, preview with
+  HTML and SVG scripts, keyboard, 50,000 rows and a folder with 100,000 entries.
 
 ### Changed
 - The Search view matches the reference more closely (S4-09): the toolbar shows the page name outside
@@ -54,6 +65,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   colour dot, and the highlight no longer inserts a visible gap between word parts.
 - The folder card is built only from the `folder.*` tokens: back sheet and tab, two paper sheets with type
   labels, a translucent front and a soft gloss. Sidebar counter pills are loaded for collapsed folders too.
+- Sidebar counter pills share one queue and never start more than eight `files.list` calls at once, so a
+  folder with thousands of subfolders cannot flood the core (S4-09 review, finding 2). Folder cards in
+  the Explorer show the number of entries instead of the word "Folder" (finding 4).
 - `files.list` sorts, filters and pages an indexed folder in SQL: folders first, then the sort value,
   the natural sort key and the exact name; only the entries of one page are read. `folders` and
   `files` come from `COUNT` queries, and a cursor continues behind a stored position. The file system
@@ -71,10 +85,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   with low priority. Watcher changes index only the affected files; a compared folder triggers a full
   content run. `index.content.enabled = false` removes the stored text at once, and
   `index.content.max_bytes` limits the file size.
-- `nexus-bench` measures the name search on the dataset and reports it against the 100 ms target.
-  DS-100K: p95 17.5 ms for `search.files` (report `docs/benchmarks/2026-12-10_S4_0269a0c.md`).
+- `nexus-bench` measures the name search against the 100 ms target on every dataset. DS-100K p95
+  11.17 ms, DS-FLAT (100,000 files) 3.99 ms and DS-10K 5.62 ms (report
+  `docs/benchmarks/2026-12-11_S4_8de9a8b.md`).
 
 ### Fixed
+- The focused search field no longer draws a second focus ring inside the field; only the outer field
+  border shows the focus (S4-09 review, finding 3).
 - `system.status` reports `index.last_finished_at` from `scan_runs`, so the status bar shows the real
   end of the last index run after a restart instead of the moment the app was opened. A watcher that
   ends counts as a failed attempt for the growing retry wait; one that ran for ten minutes restarts

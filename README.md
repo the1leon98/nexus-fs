@@ -51,6 +51,10 @@ More views: [`docs/screenshots/`](docs/screenshots/).
 
 *Explorer – a storage area read through the core: folder cards, sortable file list, details panel and status bar.*
 
+![NEXUS FS – Search with name and content hits](docs/screenshots/s03-search.png)
+
+*Search – name and content hits from the real index, with type, date, size and storage filters.*
+
 ![NEXUS FS – Activity with agent proposals](docs/screenshots/s01-activity.png)
 
 *Activity – every agent change waits for your approval, with a diff, and stays undoable.*
@@ -166,7 +170,7 @@ nexus-fs/
 NEXUS FS is under active development. [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites,
 the setup steps and the build commands; `./scripts/check.ps1` runs every quality gate in one go.
 The manual test plan for the current version is in
-[`docs/test-plans/sprint-3-manual.md`](docs/test-plans/sprint-3-manual.md).
+[`docs/test-plans/sprint-4-manual.md`](docs/test-plans/sprint-4-manual.md).
 
 ## License
 
