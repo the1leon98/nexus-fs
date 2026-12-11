@@ -26,7 +26,10 @@ export function fileIconSrc(icon: string): string {
 }
 
 /** Splits "Name.ext" into the base name and the extension including the dot. */
-export function splitFileName(name: string): { base: string; extension: string } {
+export function splitFileName(name: string): {
+  base: string;
+  extension: string;
+} {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) {
     return { base: name, extension: "" };
@@ -69,10 +72,15 @@ function compareFiles(a: FileEntry, b: FileEntry, key: SortKey): number {
     case "size":
       return a.sizeBytes - b.sizeBytes;
     case "tags":
-      return tagSortValue(a).localeCompare(tagSortValue(b), "en", { sensitivity: "base" });
+      return tagSortValue(a).localeCompare(tagSortValue(b), "en", {
+        sensitivity: "base",
+      });
     case "name":
     default:
-      return a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true });
+      return a.name.localeCompare(b.name, "en", {
+        sensitivity: "base",
+        numeric: true,
+      });
   }
 }
 
@@ -139,4 +147,39 @@ export function computeSelection(
   }
 
   return [targetId];
+}
+
+/**
+ * Index the keyboard works from: the focused entry if it is selected, otherwise the anchor,
+ * otherwise the last selected entry. Returns -1 without a selection, so Enter opens nothing.
+ *
+ * The focused index alone is not enough: it starts at 0 when the view switches between list and
+ * grid while the selection is kept.
+ */
+export function keyboardIndex(
+  files: readonly { readonly id: string }[],
+  selectedIds: readonly string[],
+  anchorId: string | null,
+  activeIndex: number,
+): number {
+  if (selectedIds.length === 0) {
+    return -1;
+  }
+  const active = files[activeIndex];
+  if (active !== undefined && selectedIds.includes(active.id)) {
+    return activeIndex;
+  }
+  if (anchorId !== null && selectedIds.includes(anchorId)) {
+    const anchorIndex = files.findIndex((file) => file.id === anchorId);
+    if (anchorIndex >= 0) {
+      return anchorIndex;
+    }
+  }
+  for (let index = files.length - 1; index >= 0; index -= 1) {
+    const file = files[index];
+    if (file !== undefined && selectedIds.includes(file.id)) {
+      return index;
+    }
+  }
+  return -1;
 }

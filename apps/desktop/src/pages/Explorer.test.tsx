@@ -15,7 +15,11 @@ function rowFor(name: string): HTMLElement {
 async function renderExplorer() {
   const onCloseDetails = vi.fn();
   const view = renderWithNexusWorkspace(
-    <ExplorerPage detailsOpen onCloseDetails={onCloseDetails} onOpenDetails={vi.fn()} />,
+    <ExplorerPage
+      detailsOpen
+      onCloseDetails={onCloseDetails}
+      onOpenDetails={vi.fn()}
+    />,
   );
   await screen.findByTitle("Brand Guidelines v4.docx");
   return { onCloseDetails, view };
@@ -40,13 +44,17 @@ describe("ExplorerPage", () => {
     expect(screen.getByRole("grid", { name: "Files" })).toBeTruthy();
     expect(screen.getAllByRole("row")).toHaveLength(6);
     expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Logos\s*Folder$/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^Logos\s*Folder$/ }),
+    ).toBeTruthy();
   });
 
   it("labels each folder card with the file types from that subfolder", async () => {
     await renderExplorer();
     const logos = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
-    const photography = screen.getByRole("button", { name: /^Photography\s*Folder$/ });
+    const photography = screen.getByRole("button", {
+      name: /^Photography\s*Folder$/,
+    });
 
     expect(await within(logos).findByText("SVG")).toBeTruthy();
     expect(await within(photography).findByText("JPG")).toBeTruthy();
@@ -61,7 +69,9 @@ describe("ExplorerPage", () => {
     fireEvent.click(rowFor("Brand Guidelines v4.docx"));
     expect(within(details).getByText("Brand Guidelines v4.docx")).toBeTruthy();
     expect(
-      await within(details).findByText("D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx"),
+      await within(details).findByText(
+        "D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx",
+      ),
     ).toBeTruthy();
   });
 
@@ -78,15 +88,17 @@ describe("ExplorerPage", () => {
 
   it("sorts through the column headers", async () => {
     await renderExplorer();
-    const header = screen.getByRole("button", { name: "Modified" }).closest<HTMLElement>(
-      '[role="columnheader"]',
-    );
+    const header = screen
+      .getByRole("button", { name: "Modified" })
+      .closest<HTMLElement>('[role="columnheader"]');
     if (!header) {
       throw new Error("Modified header missing");
     }
 
     fireEvent.click(screen.getByRole("button", { name: "Modified" }));
-    await waitFor(() => expect(header.getAttribute("aria-sort")).toBe("descending"));
+    await waitFor(() =>
+      expect(header.getAttribute("aria-sort")).toBe("descending"),
+    );
   });
 
   it("selects rows with click, Ctrl and Shift and shows the last one in the details panel", async () => {
@@ -94,7 +106,9 @@ describe("ExplorerPage", () => {
     const details = screen.getByRole("complementary", { name: "Details" });
 
     fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
-    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe("true");
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
+      "true",
+    );
     expect(within(details).getByText("Campaign Brief Q1.pdf")).toBeTruthy();
 
     fireEvent.click(rowFor("color-tokens.json"), { ctrlKey: true });
@@ -110,9 +124,9 @@ describe("ExplorerPage", () => {
     const grid = screen.getByRole("grid", { name: "Files" });
 
     fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "5 files selected",
-    );
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("5 files selected");
 
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     expect(onCloseDetails).toHaveBeenCalledTimes(1);
@@ -137,10 +151,14 @@ describe("ExplorerPage", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /^Logos\s*Folder$/ }).getAttribute("data-folder-color"),
+        screen
+          .getByRole("button", { name: /^Logos\s*Folder$/ })
+          .getAttribute("data-folder-color"),
       ).toBe("red"),
     );
-    expect(screen.getByRole("status").textContent).toContain("Folder color updated");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Folder color updated",
+    );
   });
 
   it("keeps the selection when switching between list and grid", async () => {
@@ -148,14 +166,18 @@ describe("ExplorerPage", () => {
     fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
 
     fireEvent.click(screen.getByRole("button", { name: "Grid" }));
-    const gridItem = document.querySelector('[data-file-id="Campaign Brief Q1.pdf"]');
-    expect(gridItem?.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "Campaign Brief Q1.pdf",
+    const gridItem = document.querySelector(
+      '[data-file-id="Campaign Brief Q1.pdf"]',
     );
+    expect(gridItem?.getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("Campaign Brief Q1.pdf");
 
     fireEvent.click(screen.getByRole("button", { name: "List" }));
-    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe("true");
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
+      "true",
+    );
   });
 
   it("extends the selection with Shift+Arrow and clears it with Escape", async () => {
@@ -164,30 +186,43 @@ describe("ExplorerPage", () => {
     const grid = screen.getByRole("grid", { name: "Files" });
 
     fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "2 files selected",
-    );
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("2 files selected");
 
     fireEvent.keyDown(grid, { key: "Escape" });
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "Select a file to see its details.",
-    );
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("Select a file to see its details.");
   });
 
   it("navigates the grid with the arrow keys", async () => {
     await renderExplorer();
     fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     const grid = screen.getByRole("list", { name: "Files" });
+    const firstId = grid
+      .querySelector("[data-file-id]")
+      ?.getAttribute("data-file-id");
+
+    // Without a selection the first arrow press selects the first file, like the list view.
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(
+      document
+        .querySelector('[aria-selected="true"]')
+        ?.getAttribute("data-file-id"),
+    ).toBe(firstId);
 
     fireEvent.keyDown(grid, { key: "ArrowRight" });
-    expect(document.querySelector('[aria-selected="true"]')?.getAttribute("data-file-id")).toBe(
-      "Copy Deck Website.docx",
-    );
+    expect(
+      document
+        .querySelector('[aria-selected="true"]')
+        ?.getAttribute("data-file-id"),
+    ).toBe("Copy Deck Website.docx");
 
     fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "2 files selected",
-    );
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("2 files selected");
   });
 
   it("leaves F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z without effect", async () => {
@@ -205,11 +240,13 @@ describe("ExplorerPage", () => {
       fireEvent.keyDown(grid, press);
     }
 
-    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe("true");
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
-      "Campaign Brief Q1.pdf",
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
+      "true",
     );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.getByRole("complementary", { name: "Details" }).textContent,
+    ).toContain("Campaign Brief Q1.pdf");
   });
 
   it("remembers the chosen view after a remount", async () => {

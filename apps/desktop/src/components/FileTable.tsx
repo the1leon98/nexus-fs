@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Minus, MoreHorizontal } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronsUpDown,
+  Minus,
+  MoreHorizontal,
+} from "lucide-react";
 import type { FileEntry } from "../demo/demoData";
 import {
   computeSelection,
   fileTypeTextClass,
+  keyboardIndex,
   splitFileName,
   type SortDirection,
 } from "../lib/fileList";
@@ -30,9 +38,15 @@ interface FileTableProps {
   readonly sortKey: FileTableSortKey;
   readonly sortDirection: SortDirection;
   readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
-  readonly onSortChange: (key: FileTableSortKey, direction: SortDirection) => void;
+  readonly onSortChange: (
+    key: FileTableSortKey,
+    direction: SortDirection,
+  ) => void;
   readonly onOpen: (file: FileEntry) => void;
-  readonly onContextMenu: (file: FileEntry, position: { x: number; y: number }) => void;
+  readonly onContextMenu: (
+    file: FileEntry,
+    position: { x: number; y: number },
+  ) => void;
   readonly onLoadMore?: () => void;
   readonly loadingMore?: boolean;
   readonly emptyMessage?: string;
@@ -72,8 +86,10 @@ export function FileTable({
     }
   }, [activeIndex, files.length]);
 
-  const allSelected = files.length > 0 && files.every((file) => selectedIds.includes(file.id));
-  const someSelected = !allSelected && files.some((file) => selectedIds.includes(file.id));
+  const allSelected =
+    files.length > 0 && files.every((file) => selectedIds.includes(file.id));
+  const someSelected =
+    !allSelected && files.some((file) => selectedIds.includes(file.id));
 
   function selectFile(file: FileEntry, event: MouseEvent<HTMLElement>) {
     gridRef.current?.focus();
@@ -81,7 +97,11 @@ export function FileTable({
     if (index >= 0) {
       setActiveIndex(index);
     }
-    const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "single";
+    const mode = event.shiftKey
+      ? "range"
+      : event.ctrlKey || event.metaKey
+        ? "toggle"
+        : "single";
     onSelectionChange(
       computeSelection(files, selectedIds, anchorId, file.id, mode),
       mode === "toggle" ? anchorId : file.id,
@@ -90,7 +110,10 @@ export function FileTable({
 
   function toggleFile(file: FileEntry) {
     gridRef.current?.focus();
-    onSelectionChange(computeSelection(files, selectedIds, anchorId, file.id, "toggle"), file.id);
+    onSelectionChange(
+      computeSelection(files, selectedIds, anchorId, file.id, "toggle"),
+      file.id,
+    );
   }
 
   function toggleAll() {
@@ -109,10 +132,16 @@ export function FileTable({
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
+    const current = keyboardIndex(files, selectedIds, anchorId, activeIndex);
 
     // F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5. They are not
     // handled here so no silent action can start.
-    if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+    if (
+      ctrl &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "a"
+    ) {
       event.preventDefault();
       toggleAll();
       return;
@@ -130,11 +159,11 @@ export function FileTable({
       }
       const delta = event.key === "ArrowDown" ? 1 : -1;
       const next =
-        selectedIds.length === 0
+        current < 0
           ? event.key === "ArrowDown"
             ? 0
             : files.length - 1
-          : Math.min(Math.max(activeIndex + delta, 0), files.length - 1);
+          : Math.min(Math.max(current + delta, 0), files.length - 1);
       const file = files[next];
       if (!file) {
         return;
@@ -144,8 +173,14 @@ export function FileTable({
         virtualizer.scrollToIndex(next);
       }
       if (event.shiftKey) {
-        const anchor = anchorId ?? files[activeIndex]?.id ?? file.id;
-        onSelectionChange(computeSelection(files, selectedIds, anchor, file.id, "range"), anchor);
+        const anchor =
+          anchorId ??
+          (current >= 0 ? files[current]?.id : undefined) ??
+          file.id;
+        onSelectionChange(
+          computeSelection(files, selectedIds, anchor, file.id, "range"),
+          anchor,
+        );
       } else {
         onSelectionChange([file.id], file.id);
       }
@@ -153,7 +188,7 @@ export function FileTable({
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const file = files[activeIndex];
+      const file = current >= 0 ? files[current] : undefined;
       if (file) {
         onOpen(file);
       }
@@ -200,20 +235,28 @@ export function FileTable({
                   : "border-border-strong bg-transparent"
               }`}
             >
-              {selected ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : null}
+              {selected ? (
+                <Check size={11} strokeWidth={3} aria-hidden="true" />
+              ) : null}
             </span>
           </label>
         </div>
 
         <div role="gridcell" className="flex min-w-0 items-center gap-2">
           <FileIcon icon={file.icon} />
-          <span className="min-w-0 truncate text-text-primary" title={file.name}>
+          <span
+            className="min-w-0 truncate text-text-primary"
+            title={file.name}
+          >
             {base}
             <span className={fileTypeTextClass[file.kind]}>{extension}</span>
           </span>
           {file.approvalAgent ? (
             <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-default" />
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-accent-default"
+              />
               {`${file.approvalAgent} · needs approval`}
             </span>
           ) : null}
@@ -225,9 +268,17 @@ export function FileTable({
         <div role="gridcell" className="truncate text-text-secondary">
           {file.sizeLabel}
         </div>
-        <div role="gridcell" className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        <div
+          role="gridcell"
+          className="flex min-w-0 items-center gap-1.5 overflow-hidden"
+        >
           {file.tags.map((tag) => (
-            <TagChip key={tag.id ?? tag.name} name={tag.name} color={tag.color} hex={tag.hex} />
+            <TagChip
+              key={tag.id ?? tag.name}
+              name={tag.name}
+              color={tag.color}
+              hex={tag.hex}
+            />
           ))}
         </div>
         <div role="gridcell" className="flex justify-end">
@@ -268,7 +319,9 @@ export function FileTable({
             type="button"
             role="checkbox"
             aria-label="Select all files"
-            aria-checked={allSelected ? "true" : someSelected ? "mixed" : "false"}
+            aria-checked={
+              allSelected ? "true" : someSelected ? "mixed" : "false"
+            }
             onClick={toggleAll}
             className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
               allSelected || someSelected
@@ -311,7 +364,9 @@ export function FileTable({
       </div>
 
       {files.length === 0 && emptyMessage ? (
-        <div className="px-4 py-8 text-center text-base text-text-placeholder">{emptyMessage}</div>
+        <div className="px-4 py-8 text-center text-base text-text-placeholder">
+          {emptyMessage}
+        </div>
       ) : virtualized ? (
         <div
           ref={scrollRef}
@@ -320,13 +375,16 @@ export function FileTable({
             const element = event.currentTarget;
             if (
               onLoadMore &&
-              element.scrollHeight - element.scrollTop - element.clientHeight < 240
+              element.scrollHeight - element.scrollTop - element.clientHeight <
+                240
             ) {
               onLoadMore();
             }
           }}
         >
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <div
+            style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+          >
             {virtualizer.getVirtualItems().map((item) => {
               const file = files[item.index];
               if (!file) {
@@ -347,7 +405,9 @@ export function FileTable({
         files.map((file) => renderRow(file))
       )}
       {loadingMore ? (
-        <div className="px-4 py-2 text-center text-sm text-text-placeholder">Loading more…</div>
+        <div className="px-4 py-2 text-center text-sm text-text-placeholder">
+          Loading more…
+        </div>
       ) : null}
     </div>
   );
@@ -368,11 +428,19 @@ function SortHeader({
 }) {
   const active = sortKey === column;
   const nextDirection: SortDirection =
-    sortKey === column ? (sortDirection === "asc" ? "desc" : "asc") : column === "name" ? "asc" : "desc";
+    sortKey === column
+      ? sortDirection === "asc"
+        ? "desc"
+        : "asc"
+      : column === "name"
+        ? "asc"
+        : "desc";
   return (
     <div
       role="columnheader"
-      aria-sort={active ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
+      aria-sort={
+        active ? (sortDirection === "asc" ? "ascending" : "descending") : "none"
+      }
     >
       <button
         type="button"
@@ -387,7 +455,12 @@ function SortHeader({
             <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />
           )
         ) : (
-          <ChevronsUpDown size={12} strokeWidth={2} aria-hidden="true" className="opacity-60" />
+          <ChevronsUpDown
+            size={12}
+            strokeWidth={2}
+            aria-hidden="true"
+            className="opacity-60"
+          />
         )}
       </button>
     </div>

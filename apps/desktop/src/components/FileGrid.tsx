@@ -2,7 +2,12 @@ import { useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { Check } from "lucide-react";
 import type { FileEntry } from "../demo/demoData";
-import { computeSelection, fileTypeTextClass, splitFileName } from "../lib/fileList";
+import {
+  computeSelection,
+  fileTypeTextClass,
+  keyboardIndex,
+  splitFileName,
+} from "../lib/fileList";
 import { FileIcon } from "./FileIcon";
 
 const GRID_STYLE: CSSProperties = {
@@ -15,7 +20,10 @@ interface FileGridProps {
   readonly anchorId: string | null;
   readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
   readonly onOpen: (file: FileEntry) => void;
-  readonly onContextMenu: (file: FileEntry, position: { x: number; y: number }) => void;
+  readonly onContextMenu: (
+    file: FileEntry,
+    position: { x: number; y: number },
+  ) => void;
 }
 
 /** Grid view of the file list (UI_SPEC.md 4.2, `explorer-grid.png`). */
@@ -51,7 +59,11 @@ export function FileGrid({
     if (index >= 0) {
       setActiveIndex(index);
     }
-    const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "single";
+    const mode = event.shiftKey
+      ? "range"
+      : event.ctrlKey || event.metaKey
+        ? "toggle"
+        : "single";
     onSelectionChange(
       computeSelection(files, selectedIds, anchorId, file.id, mode),
       mode === "toggle" ? anchorId : file.id,
@@ -64,7 +76,10 @@ export function FileGrid({
     if (index >= 0) {
       setActiveIndex(index);
     }
-    onSelectionChange(computeSelection(files, selectedIds, anchorId, file.id, "toggle"), file.id);
+    onSelectionChange(
+      computeSelection(files, selectedIds, anchorId, file.id, "toggle"),
+      file.id,
+    );
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -72,9 +87,15 @@ export function FileGrid({
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
+    const current = keyboardIndex(files, selectedIds, anchorId, activeIndex);
 
     // F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z stay without effect until Sprint 5.
-    if (ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+    if (
+      ctrl &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "a"
+    ) {
       event.preventDefault();
       onSelectionChange(
         files.map((file) => file.id),
@@ -90,7 +111,7 @@ export function FileGrid({
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const file = files[activeIndex];
+      const file = current >= 0 ? files[current] : undefined;
       if (file) {
         onOpen(file);
       }
@@ -111,21 +132,34 @@ export function FileGrid({
       return;
     }
     event.preventDefault();
-    const next = Math.min(Math.max(activeIndex + step, 0), files.length - 1);
+    const next =
+      current < 0
+        ? step > 0
+          ? 0
+          : files.length - 1
+        : Math.min(Math.max(current + step, 0), files.length - 1);
     const file = files[next];
     if (!file) {
       return;
     }
     setActiveIndex(next);
-    const items = containerRef.current?.querySelectorAll<HTMLElement>("[data-file-id]");
+    const items =
+      containerRef.current?.querySelectorAll<HTMLElement>("[data-file-id]");
     for (const item of items ?? []) {
-      if (item.dataset.fileId === file.id && typeof item.scrollIntoView === "function") {
+      if (
+        item.dataset.fileId === file.id &&
+        typeof item.scrollIntoView === "function"
+      ) {
         item.scrollIntoView({ block: "nearest" });
       }
     }
     if (event.shiftKey) {
-      const anchor = anchorId ?? files[activeIndex]?.id ?? file.id;
-      onSelectionChange(computeSelection(files, selectedIds, anchor, file.id, "range"), anchor);
+      const anchor =
+        anchorId ?? (current >= 0 ? files[current]?.id : undefined) ?? file.id;
+      onSelectionChange(
+        computeSelection(files, selectedIds, anchor, file.id, "range"),
+        anchor,
+      );
     } else {
       onSelectionChange([file.id], file.id);
     }
@@ -181,12 +215,17 @@ export function FileGrid({
                       : "border-border-strong bg-transparent"
                   }`}
                 >
-                  {selected ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : null}
+                  {selected ? (
+                    <Check size={11} strokeWidth={3} aria-hidden="true" />
+                  ) : null}
                 </span>
               </label>
               {file.approvalAgent ? (
                 <span className="flex h-5 items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-default" />
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-accent-default"
+                  />
                   Pending
                 </span>
               ) : null}
@@ -197,9 +236,14 @@ export function FileGrid({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="truncate text-base text-text-primary" title={file.name}>
+              <span
+                className="truncate text-base text-text-primary"
+                title={file.name}
+              >
                 {base}
-                <span className={fileTypeTextClass[file.kind]}>{extension}</span>
+                <span className={fileTypeTextClass[file.kind]}>
+                  {extension}
+                </span>
               </span>
               <span className="truncate text-sm text-text-faint">
                 {`${file.sizeLabel} · ${file.modifiedLabel}`}
