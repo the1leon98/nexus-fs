@@ -121,7 +121,7 @@ pub fn render(result: &BenchResult, environment: &Environment) -> String {
             "**Ziel für den großen Ordner nicht erreicht:** p95 über 100 ms beim Öffnen oder über 1 s bei einer Änderung."
         }
     } else {
-        "Der Datensatz hat keinen Ordner mit 100.000 Einträgen; die Messung mit DS-FLAT (100.000) steht noch aus."
+        "Der Datensatz hat keinen Ordner mit 100.000 Einträgen; die Messung mit DS-FLAT steht im eigenen Bericht."
     };
     let build = if cfg!(debug_assertions) {
         "debug"
