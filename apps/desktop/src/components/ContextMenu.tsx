@@ -25,6 +25,12 @@ interface ContextMenuProps {
   /** Called for actions that have no backend yet; the caller shows a toast. */
   readonly onAction: (label: string) => void;
   readonly onFolderColor?: (color: FolderColor) => void;
+  /** Opens the tag picker for the file (S4-07). */
+  readonly onAddTag?: () => void;
+  /** Opens the folder (S4-07). */
+  readonly onOpen?: () => void;
+  /** Pins the folder to Home and the sidebar (S4-07). */
+  readonly onPin?: () => void;
 }
 
 interface MenuItem {
@@ -70,6 +76,9 @@ export function ContextMenu({
   onClose,
   onAction,
   onFolderColor,
+  onAddTag,
+  onPin,
+  onOpen,
 }: ContextMenuProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -105,7 +114,15 @@ export function ContextMenu({
               <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
             ))}
             <div className="my-1 h-px bg-border-subtle" />
-            {fileItems.slice(4, 10).map((item) => (
+            {fileItems.slice(4, 7).map((item) => (
+              <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
+            ))}
+            <MenuItemButton
+              item={fileItems[7]!}
+              onSelect={onAddTag ?? onAction}
+              onClose={onClose}
+            />
+            {fileItems.slice(8, 10).map((item) => (
               <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
             ))}
             <div className="my-1 h-px bg-border-subtle" />
@@ -117,7 +134,11 @@ export function ContextMenu({
               type="button"
               role="menuitem"
               onClick={() => {
-                onAction("Open");
+                if (onOpen) {
+                  onOpen();
+                } else {
+                  onAction("Open");
+                }
                 onClose();
               }}
               className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-base text-text-secondary hover:bg-surface-menu-hover hover:text-text-primary"
@@ -130,7 +151,11 @@ export function ContextMenu({
               type="button"
               role="menuitem"
               onClick={() => {
-                onAction("Pin to Home");
+                if (onPin) {
+                  onPin();
+                } else {
+                  onAction("Pin to Home");
+                }
                 onClose();
               }}
               className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-base text-text-secondary hover:bg-surface-menu-hover hover:text-text-primary"

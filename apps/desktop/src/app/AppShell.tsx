@@ -8,7 +8,9 @@ import { useRouteHistory, type RouteId } from "./routes";
 import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
 import { DemoWorkspaceProvider } from "./demoWorkspace";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
+import { UiDataProvider } from "./uiData";
 import { readStartupError } from "../lib/startup";
+import type { SearchHit } from "../lib/search";
 import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
@@ -81,6 +83,7 @@ function RouteContent({
   route,
   detailsOpen,
   onCloseDetails,
+  onOpenDetails,
   onOpenFolder,
   searchSeed,
   onOpenSearchHit,
@@ -88,9 +91,10 @@ function RouteContent({
   route: RouteId;
   detailsOpen: boolean;
   onCloseDetails: () => void;
+  onOpenDetails: () => void;
   onOpenFolder: () => void;
   searchSeed: SearchSeed;
-  onOpenSearchHit: (hit: import("../lib/search").SearchHit) => void;
+  onOpenSearchHit: (hit: SearchHit) => void;
 }) {
   switch (route) {
     case "home":
@@ -105,7 +109,13 @@ function RouteContent({
       return <SettingsPage />;
     case "explorer":
     default:
-      return <ExplorerPage detailsOpen={detailsOpen} onCloseDetails={onCloseDetails} />;
+      return (
+        <ExplorerPage
+          detailsOpen={detailsOpen}
+          onCloseDetails={onCloseDetails}
+          onOpenDetails={onOpenDetails}
+        />
+      );
   }
 }
 
@@ -139,7 +149,7 @@ function ShellLayout() {
   );
 
   const openSearchHit = useCallback(
-    (hit: import("../lib/search").SearchHit) => {
+    (hit: SearchHit) => {
       if (hit.kind === "folder") {
         workspace.openFolder(hit.root_id, hit.rel_path);
       } else {
@@ -217,7 +227,12 @@ function ShellLayout() {
         <IconRail active={route} onNavigate={navigate} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1">
-            {sidebarVisible ? <Sidebar onOpenExplorer={() => navigate("explorer")} /> : null}
+            {sidebarVisible ? (
+              <Sidebar
+                onOpenExplorer={() => navigate("explorer")}
+                onOpenTag={(tag) => openSearch("", [tag.tag_id], tag.name)}
+              />
+            ) : null}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <Toolbar
                 sidebarOpen={sidebarOpen}
@@ -244,6 +259,7 @@ function ShellLayout() {
                     route={route}
                     detailsOpen={detailsVisible}
                     onCloseDetails={() => setDetailsOpen(false)}
+                    onOpenDetails={() => setDetailsOpen(true)}
                     onOpenFolder={() => navigate("explorer")}
                     searchSeed={searchSeed}
                     onOpenSearchHit={openSearchHit}
@@ -281,7 +297,9 @@ export function AppShell() {
   return (
     <DemoWorkspaceProvider>
       <WorkspaceProvider>
-        <ShellLayout />
+        <UiDataProvider>
+          <ShellLayout />
+        </UiDataProvider>
       </WorkspaceProvider>
     </DemoWorkspaceProvider>
   );

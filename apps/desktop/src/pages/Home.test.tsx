@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithWorkspace } from "../test/workspace";
-import { HomePage, formatHomeDate, greetingForHour } from "./Home";
+import { HomePage, formatHomeDate, formatOpenedAgo, greetingForHour } from "./Home";
 
 describe("greetingForHour", () => {
   it("picks the greeting by local hour", () => {
@@ -21,26 +21,54 @@ describe("formatHomeDate", () => {
   });
 });
 
+describe("formatOpenedAgo", () => {
+  const now = new Date(2026, 11, 11, 12, 0, 0).getTime();
+
+  it("formats minutes, hours and days", () => {
+    expect(formatOpenedAgo(now - 25 * 60_000, now)).toBe("25 min ago");
+    expect(formatOpenedAgo(now - 3 * 60 * 60_000, now)).toBe("3 h ago");
+    expect(formatOpenedAgo(now - 24 * 60 * 60_000, now)).toBe("yesterday");
+    expect(formatOpenedAgo(now - 3 * 24 * 60 * 60_000, now)).toBe("3 days ago");
+  });
+});
+
 describe("HomePage", () => {
-  it("renders empty pinned and recent sections and the activity overview", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_NEXUS_MOCK", "1");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("shows pinned and recent folders from the core and keeps Activity honest", async () => {
     renderWithWorkspace(<HomePage onOpenFolder={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Pinned" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Recently opened" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
-    expect(screen.getByText(/Good (morning|afternoon|evening), Leon/)).toBeTruthy();
-    expect(screen.getByText("No pinned folders yet")).toBeTruthy();
-    expect(screen.getByText("Nothing opened yet")).toBeTruthy();
-    expect(screen.getByText("Waiting for approval")).toBeTruthy();
-    expect(screen.getByText("From Scribe, Ledger, Curator")).toBeTruthy();
+    expect(screen.getByText(/Good (morning|afternoon|evening)$/)).toBeTruthy();
+    expect(screen.queryByText(/Leon/)).toBeNull();
+
+    // Logos is pinned on Home and appears in Recently opened as well.
+    expect((await screen.findAllByText("Logos")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/Opened /).length).toBeGreaterThan(0);
+
+    expect(screen.getByText("Nothing pending")).toBeTruthy();
+    expect(screen.getByText(/No activity yet/)).toBeTruthy();
   });
 
-  it("opens the Explorer from the empty state", () => {
+  it("opens a pinned folder and asks the shell to show the Explorer", async () => {
     const onOpenFolder = vi.fn();
     renderWithWorkspace(<HomePage onOpenFolder={onOpenFolder} />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Open Explorer" })[0]!);
+    const logos = await screen.findAllByText("Logos");
+    const card = logos[0]?.closest("button");
+    if (!card) {
+      throw new Error("Pinned folder card missing");
+    }
+    fireEvent.click(card);
     expect(onOpenFolder).toHaveBeenCalledTimes(1);
   });
 });

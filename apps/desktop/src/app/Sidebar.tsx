@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
 import { ChevronDown, Folder, HardDrive, Plus } from "lucide-react";
-import {
-  demoFavorites,
-  demoFolderTree,
-  demoTags,
-  demoWorkspaceName,
-  type FolderColor,
-  type FolderTreeNode,
-  type TagColor,
-} from "../demo/demoData";
+import type { FileEntryDto, TagDto, UiColor } from "../generated/protocol";
+import type { FolderColor } from "../demo/demoData";
 import { formatBytes } from "../lib/fileList";
+import { useFolderTree } from "../data/useFolderTree";
+import { useUiData } from "./uiData";
 import { useWorkspace } from "./workspace";
 
 const folderTone: Record<FolderColor, string> = {
@@ -20,39 +15,46 @@ const folderTone: Record<FolderColor, string> = {
   yellow: "text-folder-yellow-tab brightness-200",
 };
 
-const tagDot: Record<TagColor, string> = {
-  blue: "bg-tag-blue",
-  green: "bg-tag-green",
-  yellow: "bg-tag-yellow",
-  purple: "bg-tag-purple",
-  gray: "bg-tag-gray",
-  red: "bg-tag-red",
-};
-
 interface SidebarProps {
   readonly onOpenExplorer: () => void;
+  readonly onOpenTag: (tag: TagDto) => void;
 }
 
 /**
  * Sidebar with real storage areas, favorites, folder tree and tags (UI_SPEC.md 3.2).
  *
- * The Storage section comes from `roots.list`; favorites, the folder tree and tags stay demo data
- * until their features arrive. Clicking a storage area opens it in the Explorer.
+ * Favorites are pinned entries with placement `sidebar` or `both`; the tree loads a folder's
+ * subfolders when it is expanded; tags open the Search page filtered by the tag.
  */
-export function Sidebar({ onOpenExplorer }: SidebarProps) {
+export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
   const {
     roots,
     rootsLoading,
     rootsError,
     currentRoot,
+    relPath,
     openRoot,
+    openFolder,
     addRootFromDialog,
     actionError,
     clearActionError,
   } = useWorkspace();
+  const ui = useUiData();
+  const tree = useFolderTree(currentRoot?.root_id ?? null, relPath, ui.revision);
+
+  const favorites = ui.pins.filter((pin) => pin.kind === "folder" && pin.placement !== "home");
+  const rootChildren = tree.childrenOf("");
 
   function openStorage(rootId: string) {
     openRoot(rootId);
+    onOpenExplorer();
+  }
+
+  function openTreeFolder(entry: FileEntryDto) {
+    if (currentRoot === null) {
+      return;
+    }
+    openFolder(currentRoot.root_id, entry.rel_path);
     onOpenExplorer();
   }
 
@@ -62,7 +64,7 @@ export function Sidebar({ onOpenExplorer }: SidebarProps) {
       className="flex w-sidebar flex-none flex-col border-r border-border-subtle bg-bg-sidebar"
     >
       <div className="flex h-sidebar-header flex-none items-center gap-2 border-b border-border-subtle pl-4 pr-3">
-        <span className="flex-1 truncate text-lg font-semibold">{demoWorkspaceName}</span>
+        <span className="flex-1 truncate text-lg font-semibold">Workspace</span>
         <button
           type="button"
           aria-label="Add storage area"
@@ -80,9 +82,7 @@ export function Sidebar({ onOpenExplorer }: SidebarProps) {
             <p className="px-2 py-1 text-sm text-text-placeholder">Loading storage…</p>
           ) : roots.length === 0 ? (
             <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border-strong px-2.5 py-3">
-              <p className="m-0 text-sm text-text-placeholder">
-                Add a folder to get started.
-              </p>
+              <p className="m-0 text-sm text-text-placeholder">Add a folder to get started.</p>
               <button
                 type="button"
                 onClick={() => void addRootFromDialog()}
@@ -133,43 +133,81 @@ export function Sidebar({ onOpenExplorer }: SidebarProps) {
         </Section>
 
         <Section label="Favorites">
-          {demoFavorites.map((name) => (
-            <Row key={name} onClick={onOpenExplorer}>
-              <Folder
-                size={16}
-                strokeWidth={1.6}
-                fill="currentColor"
-                fillOpacity={0.35}
-                className="flex-none text-text-subtle"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-            </Row>
-          ))}
+          {favorites.length === 0 ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              Pin a folder to see it here.
+            </p>
+          ) : (
+            favorites.map((pin) => (
+              <Row
+                key={`${pin.root_id}\u0000${pin.rel_path}`}
+                onClick={() => {
+                  openFolder(pin.root_id, pin.rel_path);
+                  onOpenExplorer();
+                }}
+              >
+                <Folder
+                  size={16}
+                  strokeWidth={1.6}
+                  fill="currentColor"
+                  fillOpacity={0.35}
+                  className="flex-none text-text-subtle"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate">{pin.name}</span>
+              </Row>
+            ))
+          )}
         </Section>
 
         <Section label="Folders">
-          {demoFolderTree.map((node) => (
-            <FolderRow key={node.id} node={node} onClick={onOpenExplorer} />
-          ))}
+          {currentRoot === null ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">Select a storage area.</p>
+          ) : rootChildren === undefined ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              {tree.loading ? "Loading folders…" : "No subfolders."}
+            </p>
+          ) : rootChildren.length === 0 ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">No subfolders.</p>
+          ) : (
+            rootChildren.map((entry) => (
+              <TreeRow
+                key={entry.rel_path}
+                entry={entry}
+                depth={0}
+                tree={tree}
+                currentRelPath={relPath}
+                onOpen={openTreeFolder}
+              />
+            ))
+          )}
         </Section>
 
         <Section label="Tags">
-          {demoTags.map((tag) => (
-            <button
-              key={tag.id}
-              type="button"
-              onClick={onOpenExplorer}
-              className="flex h-[30px] items-center gap-2.5 rounded-md px-2 text-left text-text-tertiary hover:bg-surface-hover"
-            >
-              <span
-                aria-hidden="true"
-                className={`mx-1 block h-2 w-2 rounded-2xs ${tagDot[tag.color]}`}
-              />
-              <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-              <span className="text-sm text-text-placeholder">{tag.count}</span>
-            </button>
-          ))}
+          {ui.tags.length === 0 ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">No tags yet.</p>
+          ) : (
+            ui.tags.map((tag) => (
+              <button
+                key={tag.tag_id}
+                type="button"
+                onClick={() => onOpenTag(tag)}
+                className="flex h-[30px] items-center gap-2.5 rounded-md px-2 text-left text-text-tertiary hover:bg-surface-hover"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`mx-1 block h-2 w-2 rounded-2xs ${tag.color ? "" : "bg-tag-gray"}`}
+                  style={tag.color ? { backgroundColor: tag.color } : undefined}
+                />
+                <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+              </button>
+            ))
+          )}
+          {ui.error === null ? null : (
+            <p role="alert" className="m-0 px-2 py-1 text-sm text-text-danger">
+              {ui.error}
+            </p>
+          )}
         </Section>
       </div>
     </aside>
@@ -178,10 +216,10 @@ export function Sidebar({ onOpenExplorer }: SidebarProps) {
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <section aria-label={label} className="flex flex-col gap-0.5">
       <div className="select-none px-2 pb-1.5 text-md font-medium text-text-placeholder">{label}</div>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -207,56 +245,101 @@ function Row({
   );
 }
 
-function FolderRow({ node, onClick }: { node: FolderTreeNode; onClick: () => void }) {
-  const lineX = 8 + (node.depth - 1) * 16 + 5;
-  const textTone =
-    node.depth === 0 ? "text-text-secondary" : "text-text-muted";
+function TreeRow({
+  entry,
+  depth,
+  tree,
+  currentRelPath,
+  onOpen,
+}: {
+  entry: FileEntryDto;
+  depth: number;
+  tree: ReturnType<typeof useFolderTree>;
+  currentRelPath: string;
+  onOpen: (entry: FileEntryDto) => void;
+}) {
+  const lineX = 8 + depth * 16 + 5;
+  const current = entry.rel_path === currentRelPath;
+  const expanded = tree.isExpanded(entry.rel_path);
+  const children = tree.childrenOf(entry.rel_path);
+  const hasChildren = children === undefined || children.length > 0;
+  const count = tree.countOf(entry.rel_path);
+  const color = (entry.color ?? "grey") as UiColor;
+  const textTone = depth === 0 ? "text-text-secondary" : "text-text-muted";
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative flex h-8 items-center gap-2 rounded-md pr-1.5 text-left ${
-        node.current ? "bg-surface-selected text-text-strong" : textTone
-      } hover:bg-surface-menu-hover`}
-      style={{ paddingLeft: 8 + node.depth * 16 }}
-    >
-      {node.depth > 0 ? (
-        <span
-          aria-hidden="true"
-          className="absolute bottom-0 top-0 w-px bg-border-strong opacity-60"
-          style={{ left: lineX }}
-        />
-      ) : null}
-      {node.current ? (
-        <span
-          aria-hidden="true"
-          className="absolute -left-2.5 top-2 h-4 w-[3px] rounded-r-2xs bg-accent-default shadow-[0_0_10px_1px_var(--nx-color-accent-glow)]"
-        />
-      ) : null}
-      <ChevronDown
-        size={12}
-        strokeWidth={2}
-        aria-hidden="true"
-        className={`flex-none text-text-placeholder ${node.branch ? "" : "invisible"}`}
-        style={{ transform: node.expanded ? "rotate(0deg)" : "rotate(-90deg)" }}
-      />
-      <Folder
-        size={16}
-        strokeWidth={1.6}
-        fill="currentColor"
-        fillOpacity={0.35}
-        aria-hidden="true"
-        className={`flex-none ${folderTone[node.color]}`}
-      />
-      <span className="min-w-0 flex-1 truncate">{node.name}</span>
-      <span
-        className={`flex h-5 min-w-6 items-center justify-center rounded-sm px-1.5 text-xs font-medium ${
-          node.current ? "bg-border-strong text-text-primary" : "bg-surface-hover text-text-faint"
-        }`}
+    <>
+      <div
+        className={`relative flex h-8 items-center gap-2 rounded-md pr-1.5 ${
+          current ? "bg-surface-selected text-text-strong" : textTone
+        } hover:bg-surface-menu-hover`}
+        style={{ paddingLeft: 8 + depth * 16 }}
       >
-        {node.count}
-      </span>
-    </button>
+        {depth > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 top-0 w-px bg-border-strong opacity-60"
+            style={{ left: lineX }}
+          />
+        ) : null}
+        {current ? (
+          <span
+            aria-hidden="true"
+            className="absolute -left-2.5 top-2 h-4 w-[3px] rounded-r-2xs bg-accent-default shadow-[0_0_10px_1px_var(--nx-color-accent-glow)]"
+          />
+        ) : null}
+        <button
+          type="button"
+          aria-label={`${expanded ? "Collapse" : "Expand"} ${entry.name}`}
+          aria-expanded={expanded}
+          disabled={!hasChildren}
+          onClick={() => tree.toggle(entry.rel_path)}
+          className="flex h-5 w-4 flex-none items-center justify-center text-text-placeholder disabled:opacity-40"
+        >
+          <ChevronDown
+            size={12}
+            strokeWidth={2}
+            aria-hidden="true"
+            style={{ transform: expanded ? "rotate(0deg)" : "rotate(-90deg)" }}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpen(entry)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <Folder
+            size={16}
+            strokeWidth={1.6}
+            fill="currentColor"
+            fillOpacity={0.35}
+            aria-hidden="true"
+            className={`flex-none ${folderTone[color as FolderColor]}`}
+          />
+          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+          {count === undefined ? null : (
+            <span
+              className={`flex h-5 min-w-6 items-center justify-center rounded-sm px-1.5 text-xs font-medium ${
+                current ? "bg-border-strong text-text-primary" : "bg-surface-hover text-text-faint"
+              }`}
+            >
+              {count}
+            </span>
+          )}
+        </button>
+      </div>
+      {expanded && children !== undefined
+        ? children.map((child) => (
+            <TreeRow
+              key={child.rel_path}
+              entry={child}
+              depth={depth + 1}
+              tree={tree}
+              currentRelPath={currentRelPath}
+              onOpen={onOpen}
+            />
+          ))
+        : null}
+    </>
   );
 }

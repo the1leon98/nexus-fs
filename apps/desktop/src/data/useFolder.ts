@@ -254,6 +254,7 @@ export interface MetadataState {
 export function useFileMetadata(
   rootId: string | null,
   relPath: string | null,
+  revision = 0,
 ): MetadataState {
   const [state, setState] = useState<MetadataState>({
     metadata: null,
@@ -293,7 +294,7 @@ export function useFileMetadata(
           });
         }
       });
-  }, [relPath, rootId]);
+  }, [relPath, revision, rootId]);
 
   return state;
 }

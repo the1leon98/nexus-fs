@@ -4,6 +4,7 @@ import { describeError } from "../lib/errors";
 import { nexusCall } from "../lib/nexus";
 import {
   mergeSearchHits,
+  mergeTypeCounts,
   type ModifiedRange,
   type SearchHit,
   type SearchMode,
@@ -95,7 +96,10 @@ function mergeResult(
   content: Awaited<ReturnType<typeof searchContents>> | null,
 ): Omit<SearchState, "loading" | "searched" | "error"> {
   const primary = name ?? content;
-  const typeCounts = primary?.type_counts ?? {};
+  const typeCounts =
+    name !== null && content !== null
+      ? mergeTypeCounts(name.type_counts, content.type_counts)
+      : primary?.type_counts ?? {};
   return {
     items: mergeSearchHits(name?.items ?? [], content?.items ?? []),
     typeCounts,

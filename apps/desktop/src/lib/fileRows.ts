@@ -1,6 +1,7 @@
 import type { FileEntryDto, FileKind as ProtocolFileKind } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { formatBytes } from "./fileList";
+import { tagsToFileTags } from "./tags";
 
 /** A row of the real Explorer: the demo display shape plus the protocol kind. */
 export interface ExplorerFile extends FileEntry {
@@ -121,7 +122,7 @@ export function toExplorerFile(entry: FileEntryDto, now = new Date()): ExplorerF
     modifiedLabel: formatModified(entry.modified_at, now),
     sizeBytes: size ?? 0,
     sizeLabel: size === null ? "—" : formatBytes(size),
-    tags: [],
+    tags: tagsToFileTags(entry.tags),
     protocolKind: entry.kind,
   };
 }

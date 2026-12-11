@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Plus, ShieldCheck, Sparkles, X } from "lucide-react";
-import type { FileMetadataDto } from "../generated/protocol";
+import type { FileMetadataDto, TagDto } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { formatSelectionBytes } from "../lib/fileList";
+import { describeError } from "../lib/errors";
 import { FileIcon } from "./FileIcon";
 import { TagChip } from "./TagChip";
 
@@ -22,20 +24,32 @@ interface DetailsPanelProps {
   readonly metadata: FileMetadataDto | null;
   readonly selectedCount: number;
   readonly selectedSizeBytes: number;
+  readonly tags: readonly TagDto[];
+  readonly tagPickerOpen: boolean;
+  readonly onTagPickerOpenChange: (open: boolean) => void;
   readonly onClose: () => void;
   readonly onOpen: () => void;
   readonly onAction: (label: string) => void;
+  readonly onAssignTag: (tagId: string) => Promise<void>;
+  readonly onCreateTag: (name: string) => Promise<void>;
+  readonly onUnassignTag: (tagId: string) => Promise<void>;
 }
 
-/** Details panel with real metadata; tags and agent access follow in later sprints (UI_SPEC.md 3.7). */
+/** Details panel with real metadata, tags and agent access notice (UI_SPEC.md 3.7). */
 export function DetailsPanel({
   file,
   metadata,
   selectedCount,
   selectedSizeBytes,
+  tags,
+  tagPickerOpen,
+  onTagPickerOpenChange,
   onClose,
   onOpen,
   onAction,
+  onAssignTag,
+  onCreateTag,
+  onUnassignTag,
 }: DetailsPanelProps) {
   return (
     <aside
@@ -102,13 +116,30 @@ export function DetailsPanel({
             <div className="flex items-start gap-3">
               <dt className="w-20 flex-none pt-1 text-text-placeholder">Tags</dt>
               <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {file.tags.length === 0 ? <span className="text-text-faint">—</span> : null}
+                {file.tags.length === 0 && !tagPickerOpen ? (
+                  <span className="text-text-faint">—</span>
+                ) : null}
                 {file.tags.map((tag) => (
-                  <TagChip key={tag.name} name={tag.name} color={tag.color} />
+                  <TagChip
+                    key={tag.id ?? tag.name}
+                    name={tag.name}
+                    color={tag.color}
+                    hex={tag.hex}
+                    onRemove={
+                      tag.id === undefined
+                        ? undefined
+                        : () => {
+                            void onUnassignTag(tag.id!).catch(() => {
+                              // The shared UI data reports the error; the chip stays as it was.
+                            });
+                          }
+                    }
+                  />
                 ))}
                 <button
                   type="button"
-                  onClick={() => onAction("Add tag")}
+                  aria-expanded={tagPickerOpen}
+                  onClick={() => onTagPickerOpenChange(!tagPickerOpen)}
                   className="flex h-6 items-center gap-1 rounded-md border border-border-strong border-dashed px-1.5 text-sm text-text-faint hover:text-text-secondary"
                 >
                   <Plus size={12} strokeWidth={2} aria-hidden="true" />
@@ -117,6 +148,16 @@ export function DetailsPanel({
               </dd>
             </div>
           </dl>
+
+          {tagPickerOpen ? (
+            <TagPicker
+              tags={tags}
+              assigned={file.tags.flatMap((tag) => (tag.id === undefined ? [] : [tag.id]))}
+              onAssign={onAssignTag}
+              onCreate={onCreateTag}
+              onClose={() => onTagPickerOpenChange(false)}
+            />
+          ) : null}
 
           <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
             <div className="flex items-center">
@@ -141,6 +182,102 @@ export function DetailsPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+function TagPicker({
+  tags,
+  assigned,
+  onAssign,
+  onCreate,
+  onClose,
+}: {
+  tags: readonly TagDto[];
+  assigned: readonly string[];
+  onAssign: (tagId: string) => Promise<void>;
+  onCreate: (name: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const available = tags.filter((tag) => !assigned.includes(tag.tag_id));
+
+  async function run(task: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await task();
+      onClose();
+    } catch (reason) {
+      setError(describeError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border-default bg-surface-card p-3">
+      <div className="flex items-center">
+        <span className="flex-1 text-base font-medium text-text-secondary">Add a tag</span>
+        <button
+          type="button"
+          aria-label="Close tag picker"
+          onClick={onClose}
+          className="text-sm text-text-faint hover:text-text-primary"
+        >
+          Close
+        </button>
+      </div>
+      {available.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {available.map((tag) => (
+            <button
+              key={tag.tag_id}
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => onAssign(tag.tag_id))}
+              className="disabled:opacity-50"
+            >
+              <TagChip name={tag.name} color="gray" hex={tag.color} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="text-sm text-text-faint">Every tag is already on this file.</span>
+      )}
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const trimmed = name.trim();
+          if (trimmed.length > 0) {
+            void run(() => onCreate(trimmed));
+          }
+        }}
+      >
+        <input
+          aria-label="New tag name"
+          placeholder="New tag…"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={40}
+          className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-surface-input px-2 text-base text-text-primary placeholder:text-text-placeholder"
+        />
+        <button
+          type="submit"
+          disabled={busy || name.trim().length === 0}
+          className="flex h-8 items-center rounded-md border border-border-strong bg-surface-input px-2.5 text-sm text-text-secondary hover:bg-surface-hover-strong disabled:opacity-50"
+        >
+          Add
+        </button>
+      </form>
+      {error === null ? null : (
+        <p role="alert" className="m-0 text-sm text-text-danger">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

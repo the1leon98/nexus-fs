@@ -1,0 +1,84 @@
+{
+  "tags": [
+    { "tag_id": "tag-client", "name": "Client", "color": "#5B9BF0" },
+    { "tag_id": "tag-review", "name": "Review", "color": "#F0B43C" },
+    { "tag_id": "tag-final", "name": "Final", "color": "#5CC46E" }
+  ],
+  "assignments": {
+    "Brand Guidelines v4.docx": ["tag-client", "tag-final"],
+    "Copy Deck Website.docx": ["tag-review"],
+    "Campaign Brief Q1.pdf": ["tag-client"],
+    "Budget Overview.xlsx": ["tag-final"],
+    "color-tokens.json": ["tag-review"]
+  },
+  "colors": {
+    "Logos": "blue",
+    "Photography": "red",
+    "Print": "yellow",
+    "Web": "green"
+  },
+  "pins": [
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Logos",
+      "name": "Logos",
+      "kind": "folder",
+      "placement": "both"
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Photography",
+      "name": "Photography",
+      "kind": "folder",
+      "placement": "home"
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Print",
+      "name": "Print",
+      "kind": "folder",
+      "placement": "home"
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Web",
+      "name": "Web",
+      "kind": "folder",
+      "placement": "both"
+    }
+  ],
+  "recent": [
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Logos",
+      "name": "Logos",
+      "kind": "folder",
+      "minutes_ago": 25,
+      "open_count": 3
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Photography",
+      "name": "Photography",
+      "kind": "folder",
+      "minutes_ago": 60,
+      "open_count": 2
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Print",
+      "name": "Print",
+      "kind": "folder",
+      "minutes_ago": 180,
+      "open_count": 1
+    },
+    {
+      "root_id": "root-demo-projects",
+      "rel_path": "Web",
+      "name": "Web",
+      "kind": "folder",
+      "minutes_ago": 1440,
+      "open_count": 4
+    }
+  ]
+}

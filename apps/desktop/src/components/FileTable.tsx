@@ -207,7 +207,7 @@ export function FileTable({
         </div>
         <div role="gridcell" className="flex min-w-0 items-center gap-1.5 overflow-hidden">
           {file.tags.map((tag) => (
-            <TagChip key={tag.name} name={tag.name} color={tag.color} />
+            <TagChip key={tag.id ?? tag.name} name={tag.name} color={tag.color} hex={tag.hex} />
           ))}
         </div>
         <div role="gridcell" className="flex justify-end">

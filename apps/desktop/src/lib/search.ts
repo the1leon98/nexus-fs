@@ -93,6 +93,18 @@ export function mergeSearchHits(
     .filter((hit): hit is SearchHit => hit !== undefined);
 }
 
+/** Merges the `type_counts` of both searches without counting a shared extension twice. */
+export function mergeTypeCounts(
+  a: Readonly<Record<string, number>>,
+  b: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const merged: Record<string, number> = { ...a };
+  for (const [extension, count] of Object.entries(b)) {
+    merged[extension] = Math.max(merged[extension] ?? 0, count);
+  }
+  return merged;
+}
+
 /** Counts the type groups from `type_counts`; "Other" collects extensions outside the groups. */
 export function typeGroupCounts(counts: Readonly<Record<string, number>>): readonly {
   readonly group: TypeGroup;

@@ -1,16 +1,21 @@
 import type {
   Event,
   FileEntryDto,
+  PinnedEntryDto,
+  RecentEntryDto,
   RpcRequest,
   RootDto,
   SearchFilter,
   SearchHitDto,
   SearchResult,
+  TagDto,
+  UiColor,
 } from "../generated/protocol";
 import systemStatus from "../../e2e/fixtures/system-status.json";
 import rootsFixture from "../../e2e/fixtures/roots-list.json";
 import filesFixture from "../../e2e/fixtures/files-list.json";
 import fileContentsFixture from "../../e2e/fixtures/file-contents.json";
+import uiDataFixture from "../../e2e/fixtures/ui-data.json";
 import eventSchedule from "../../e2e/fixtures/events.json";
 
 /**
@@ -38,6 +43,31 @@ const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
 const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
 const fileContents = fileContentsFixture as Readonly<Record<string, string>>;
 const demoRootId = baseRoots[0]?.root_id ?? "root-demo-projects";
+
+interface UiFixture {
+  readonly tags: TagDto[];
+  readonly assignments: Readonly<Record<string, readonly string[]>>;
+  readonly colors: Readonly<Record<string, UiColor>>;
+  readonly pins: readonly PinnedEntryDto[];
+  readonly recent: readonly (Omit<RecentEntryDto, "opened_at"> & { readonly minutes_ago: number })[];
+}
+
+const uiFixture = uiDataFixture as UiFixture;
+let tags: TagDto[] = [...uiFixture.tags];
+const tagAssignments = new Map<string, string[]>(
+  Object.entries(uiFixture.assignments).map(([relPath, ids]) => [relPath, [...ids]]),
+);
+const folderColors = new Map<string, UiColor>(Object.entries(uiFixture.colors));
+let pins: PinnedEntryDto[] = [...uiFixture.pins];
+let recent: RecentEntryDto[] = uiFixture.recent.map((entry) => ({
+  root_id: entry.root_id,
+  rel_path: entry.rel_path,
+  name: entry.name,
+  kind: entry.kind,
+  open_count: entry.open_count,
+  opened_at: Date.now() - entry.minutes_ago * 60_000,
+}));
+let nextTagNumber = 1;
 
 /**
  * The timed event script only runs when the Playwright page asks for it with `?mock-events=1`
@@ -138,12 +168,39 @@ function findEntry(relPath: string): FileEntryDto | undefined {
   return undefined;
 }
 
-function listFolder(relPath: string): unknown {
-  const items = listings[relPath] ?? [];
+function tagsFor(relPath: string): TagDto[] {
+  const ids = tagAssignments.get(relPath) ?? [];
+  return ids
+    .map((tagId) => tags.find((tag) => tag.tag_id === tagId))
+    .filter((tag): tag is TagDto => tag !== undefined);
+}
+
+function enrich(entry: FileEntryDto): FileEntryDto {
+  return {
+    ...entry,
+    color: folderColors.get(entry.rel_path) ?? null,
+    tags: tagsFor(entry.rel_path),
+  };
+}
+
+function listFolder(
+  relPath: string,
+  filter?: { readonly kind?: "folder" | "file" | "link" | null; readonly ext?: string[] },
+): unknown {
+  let items = listings[relPath] ?? [];
+  if (filter?.kind !== undefined && filter.kind !== null) {
+    items = items.filter((entry) => entry.kind === filter.kind);
+  }
+  if (filter?.ext !== undefined && filter.ext.length > 0) {
+    const extensions = filter.ext.map((value) => value.toLowerCase());
+    items = items.filter(
+      (entry) => entry.kind === "folder" || extensions.includes(extensionOf(entry.name)),
+    );
+  }
   const folders = items.filter((entry) => entry.kind === "folder").length;
   const files = items.filter((entry) => entry.kind !== "folder").length;
   return {
-    items,
+    items: items.map(enrich),
     folders,
     files,
     next_cursor: null,
@@ -151,9 +208,6 @@ function listFolder(relPath: string): unknown {
     skipped: 0,
   };
 }
-
-/** Tag assignments of the fixture: relative path → tag identifiers. Filled by `tags.assign`. */
-const tagAssignments = new Map<string, string[]>();
 
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -325,6 +379,85 @@ function readFile(
   };
 }
 
+type MockTarget =
+  | { readonly root_id: string; readonly rel_path: string }
+  | { readonly path: string }
+  | { readonly file_id: string };
+
+function targetRelPath(target: MockTarget): string | null {
+  return "rel_path" in target ? target.rel_path : null;
+}
+
+function targetPin(target: MockTarget, placement: "home" | "sidebar" | "both"): PinnedEntryDto | null {
+  const relPath = targetRelPath(target);
+  const entry = relPath === null ? undefined : findEntry(relPath);
+  if (relPath === null || entry === undefined) {
+    return null;
+  }
+  return {
+    root_id: demoRootId,
+    rel_path: relPath,
+    name: entry.name,
+    kind: entry.kind,
+    placement,
+  };
+}
+
+function touchRecentEntry(target: MockTarget): number | null {
+  const relPath = targetRelPath(target);
+  const entry = relPath === null ? undefined : findEntry(relPath);
+  if (relPath === null || entry === undefined) {
+    return null;
+  }
+  const openedAt = Date.now();
+  const existing = recent.find((item) => item.rel_path === relPath);
+  if (existing === undefined) {
+    recent = [
+      {
+        root_id: demoRootId,
+        rel_path: relPath,
+        name: entry.name,
+        kind: entry.kind,
+        open_count: 1,
+        opened_at: openedAt,
+      },
+      ...recent,
+    ];
+  } else {
+    recent = [
+      { ...existing, open_count: existing.open_count + 1, opened_at: openedAt },
+      ...recent.filter((item) => item.rel_path !== relPath),
+    ];
+  }
+  return openedAt;
+}
+
+function validTagColor(color: string | null | undefined): boolean {
+  return color === undefined || color === null || color === "" || /^#[0-9a-fA-F]{6}$/.test(color);
+}
+
+function changeTags(tagId: string, targets: readonly MockTarget[], assign: boolean): number {
+  let changed = 0;
+  for (const target of targets) {
+    const relPath = targetRelPath(target);
+    if (relPath === null || findEntry(relPath) === undefined) {
+      continue;
+    }
+    const current = tagAssignments.get(relPath) ?? [];
+    if (assign && !current.includes(tagId)) {
+      tagAssignments.set(relPath, [...current, tagId]);
+      changed += 1;
+    } else if (!assign && current.includes(tagId)) {
+      tagAssignments.set(
+        relPath,
+        current.filter((id) => id !== tagId),
+      );
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
 function getMetadata(rootId: string, relPath: string): unknown | null {
   const root = roots.find((entry) => entry.root_id === rootId);
   const entry = findEntry(relPath);
@@ -332,7 +465,7 @@ function getMetadata(rootId: string, relPath: string): unknown | null {
     return null;
   }
   return {
-    entry,
+    entry: enrich(entry),
     path: relPath.length === 0 ? root.path : `${root.path}\\${relPath}`,
     root_id: root.root_id,
     link_count: 1,
@@ -377,7 +510,12 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       return Promise.resolve(result(envelope.id, root));
     }
     case "files.list":
-      return Promise.resolve(result(envelope.id, listFolder(envelope.params.rel_path ?? "")));
+      return Promise.resolve(
+        result(
+          envelope.id,
+          listFolder(envelope.params.rel_path ?? "", envelope.params.filter),
+        ),
+      );
     case "files.read": {
       const target = envelope.params.target;
       if ("rel_path" in target) {
@@ -409,6 +547,132 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
     }
     case "files.open_external":
       return Promise.resolve(result(envelope.id, {}));
+    case "tags.list":
+      return Promise.resolve(result(envelope.id, { tags }));
+    case "tags.create": {
+      const name = envelope.params.name.trim();
+      if (name.length === 0 || tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
+        return Promise.resolve(error(envelope.id, "The tag name is empty or already in use."));
+      }
+      if (!validTagColor(envelope.params.color)) {
+        return Promise.resolve(error(envelope.id, "The tag colour is invalid."));
+      }
+      const tag: TagDto = {
+        tag_id: `tag-created-${nextTagNumber}`,
+        name,
+        color: envelope.params.color ?? null,
+      };
+      nextTagNumber += 1;
+      tags = [...tags, tag];
+      return Promise.resolve(result(envelope.id, { tag }));
+    }
+    case "tags.update": {
+      const tag = tags.find((entry) => entry.tag_id === envelope.params.tag_id);
+      if (tag === undefined) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such tag."));
+      }
+      const name = envelope.params.name?.trim() ?? tag.name;
+      if (
+        name.length === 0 ||
+        tags.some(
+          (entry) => entry.tag_id !== tag.tag_id && entry.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        return Promise.resolve(error(envelope.id, "The tag name is empty or already in use."));
+      }
+      if (!validTagColor(envelope.params.color)) {
+        return Promise.resolve(error(envelope.id, "The tag colour is invalid."));
+      }
+      const color =
+        envelope.params.color === ""
+          ? null
+          : envelope.params.color === undefined || envelope.params.color === null
+            ? tag.color ?? null
+            : envelope.params.color;
+      const updated: TagDto = { ...tag, name, color };
+      tags = tags.map((entry) => (entry.tag_id === tag.tag_id ? updated : entry));
+      return Promise.resolve(result(envelope.id, { tag: updated }));
+    }
+    case "tags.delete": {
+      const exists = tags.some((tag) => tag.tag_id === envelope.params.tag_id);
+      if (!exists) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such tag."));
+      }
+      tags = tags.filter((tag) => tag.tag_id !== envelope.params.tag_id);
+      for (const [relPath, ids] of tagAssignments) {
+        tagAssignments.set(
+          relPath,
+          ids.filter((id) => id !== envelope.params.tag_id),
+        );
+      }
+      return Promise.resolve(result(envelope.id, { tag_id: envelope.params.tag_id }));
+    }
+    case "tags.assign": {
+      if (!tags.some((tag) => tag.tag_id === envelope.params.tag_id)) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such tag."));
+      }
+      return Promise.resolve(
+        result(envelope.id, {
+          tag_id: envelope.params.tag_id,
+          assigned: changeTags(envelope.params.tag_id, envelope.params.targets, true),
+        }),
+      );
+    }
+    case "tags.unassign": {
+      if (!tags.some((tag) => tag.tag_id === envelope.params.tag_id)) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such tag."));
+      }
+      return Promise.resolve(
+        result(envelope.id, {
+          tag_id: envelope.params.tag_id,
+          removed: changeTags(envelope.params.tag_id, envelope.params.targets, false),
+        }),
+      );
+    }
+    case "ui.appearance.set": {
+      const relPath = targetRelPath(envelope.params.target);
+      if (relPath === null || findEntry(relPath) === undefined) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
+      }
+      if (envelope.params.color === "grey") {
+        folderColors.delete(relPath);
+      } else {
+        folderColors.set(relPath, envelope.params.color);
+      }
+      return Promise.resolve(result(envelope.id, { color: envelope.params.color }));
+    }
+    case "ui.pins.list":
+      return Promise.resolve(result(envelope.id, { pins }));
+    case "ui.pins.add": {
+      const pin = targetPin(envelope.params.target, envelope.params.placement ?? "both");
+      if (pin === null) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
+      }
+      pins = [...pins.filter((entry) => entry.rel_path !== pin.rel_path), pin];
+      return Promise.resolve(result(envelope.id, { pin }));
+    }
+    case "ui.pins.remove": {
+      const relPath = targetRelPath(envelope.params.target);
+      const before = pins.length;
+      pins = pins.filter((entry) => entry.rel_path !== relPath);
+      return Promise.resolve(result(envelope.id, { removed: pins.length !== before }));
+    }
+    case "ui.pins.reorder":
+      return Promise.resolve(result(envelope.id, { pins }));
+    case "ui.recent.list": {
+      const limit = Math.min(Math.max(envelope.params.limit ?? 20, 1), 200);
+      const entries = [...recent]
+        .sort((a, b) => b.opened_at - a.opened_at)
+        .slice(0, limit);
+      return Promise.resolve(result(envelope.id, { entries }));
+    }
+    case "ui.recent.touch": {
+      const openedAt = touchRecentEntry(envelope.params.target);
+      if (openedAt === null) {
+        return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
+      }
+      return Promise.resolve(result(envelope.id, { opened_at: openedAt }));
+    }
     default:
       return Promise.resolve(error(envelope.id, `No mock fixture for ${envelope.method}`));
   }

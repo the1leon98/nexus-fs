@@ -14,7 +14,9 @@ function rowFor(name: string): HTMLElement {
 
 async function renderExplorer() {
   const onCloseDetails = vi.fn();
-  renderWithNexusWorkspace(<ExplorerPage detailsOpen onCloseDetails={onCloseDetails} />);
+  renderWithNexusWorkspace(
+    <ExplorerPage detailsOpen onCloseDetails={onCloseDetails} onOpenDetails={vi.fn()} />,
+  );
   await screen.findByTitle("Brand Guidelines v4.docx");
   return { onCloseDetails };
 }
@@ -123,17 +125,19 @@ describe("ExplorerPage", () => {
     expect(screen.getByRole("heading", { name: "Logos" })).toBeTruthy();
   });
 
-  it("opens the folder context menu and changes the color locally", async () => {
+  it("opens the folder context menu and stores the color", async () => {
     await renderExplorer();
     const folder = screen.getByRole("button", { name: /^Logos\s*Folder$/ });
-    expect(folder.getAttribute("data-folder-color")).toBe("grey");
+    expect(folder.getAttribute("data-folder-color")).toBe("blue");
 
     fireEvent.contextMenu(folder, { clientX: 80, clientY: 120 });
     expect(screen.getByRole("menu", { name: "Folder actions" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Folder color Blue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Folder color Red" }));
 
-    expect(screen.getByRole("button", { name: /^Logos\s*Folder$/ }).getAttribute("data-folder-color")).toBe(
-      "blue",
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Logos\s*Folder$/ }).getAttribute("data-folder-color"),
+      ).toBe("red"),
     );
     expect(screen.getByRole("status").textContent).toContain("Folder color updated");
   });

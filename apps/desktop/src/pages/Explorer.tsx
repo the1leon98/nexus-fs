@@ -4,6 +4,7 @@ import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
 import { useFileMetadata } from "../data/useFolder";
 import { useWorkspace } from "../app/workspace";
+import { useUiData } from "../app/uiData";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
@@ -35,12 +36,13 @@ interface MenuState {
 interface ExplorerPageProps {
   readonly detailsOpen: boolean;
   readonly onCloseDetails: () => void;
+  readonly onOpenDetails: () => void;
 }
 
 const NO_LABELS: readonly [string, string] = ["", ""];
 
 /** Explorer with real folders and files from the core (UI_SPEC.md 4.2). */
-export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps) {
+export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: ExplorerPageProps) {
   const {
     roots,
     rootsLoading,
@@ -59,6 +61,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     reveal,
     clearReveal,
   } = useWorkspace();
+  const ui = useUiData();
 
   const [view, setView] = useState<ViewMode>("list");
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
@@ -66,7 +69,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
   const [detailFileId, setDetailFileId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [folderColors, setFolderColors] = useState<Record<string, FolderColor>>({});
+  const [tagPickerOpen, setTagPickerOpen] = useState(false);
 
   const files = useMemo<ExplorerFile[]>(
     () => listing.items.filter((entry) => entry.kind !== "folder").map((entry) => toExplorerFile(entry)),
@@ -84,27 +87,40 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
         id: folder.rel_path,
         name: folder.name,
         meta: "Folder",
-        color: folderColors[folder.rel_path] ?? "grey",
+        color: (folder.color ?? "grey") as FolderColor,
         labels: folderLabels[folder.rel_path] ?? NO_LABELS,
       })),
-    [folderColors, folderLabels, folders],
+    [folderLabels, folders],
   );
 
   const detailFile = files.find((file) => file.id === detailFileId) ?? null;
-  const metadata = useFileMetadata(currentRoot?.root_id ?? null, detailFile?.id ?? null);
+  const metadata = useFileMetadata(
+    currentRoot?.root_id ?? null,
+    detailFile?.id ?? null,
+    ui.revision,
+  );
   const selectedFiles = useMemo(
     () => files.filter((file) => selectedIds.includes(file.id)),
     [files, selectedIds],
   );
   const selectedSizeBytes = selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+  const reloadListing = listing.reload;
 
   // A new folder or sort starts with a clean selection and status line.
   useEffect(() => {
     setSelectedIds([]);
     setAnchorId(null);
     setDetailFileId(null);
+    setTagPickerOpen(false);
     setSelection({ count: 0, sizeBytes: 0 });
   }, [currentRoot?.root_id, relPath, sort, order, setSelection]);
+
+  // A colour or tag change is written to the NEXUS database; the listing then shows the new state.
+  useEffect(() => {
+    if (ui.revision > 0) {
+      reloadListing();
+    }
+  }, [reloadListing, ui.revision]);
 
   useEffect(() => {
     setSelection({ count: selectedFiles.length, sizeBytes: selectedSizeBytes });
@@ -141,18 +157,90 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
     setSort(key, direction);
   }
 
-  function handleFolderColor(folderId: string, color: FolderColor) {
-    const previous = folderColors[folderId] ?? "grey";
-    setFolderColors((current) => ({ ...current, [folderId]: color }));
-    setToast({
-      message: "Folder color updated",
-      tone: "success",
-      actionLabel: "Undo",
-      onAction: () => {
-        setFolderColors((current) => ({ ...current, [folderId]: previous }));
-        setToast(null);
-      },
-    });
+  async function handleFolderColor(folderId: string, color: FolderColor) {
+    if (currentRoot === null) {
+      return;
+    }
+    const previous = (folders.find((folder) => folder.rel_path === folderId)?.color ?? "grey") as FolderColor;
+    const target = { root_id: currentRoot.root_id, rel_path: folderId };
+    try {
+      await ui.setAppearance(target, color);
+      setToast({
+        message: "Folder color updated",
+        tone: "success",
+        actionLabel: "Undo",
+        onAction: () => {
+          void ui.setAppearance(target, previous);
+          setToast(null);
+        },
+      });
+    } catch (reason) {
+      setToast({ message: describeError(reason), tone: "info" });
+    }
+  }
+
+  async function handlePin(folderId: string) {
+    if (currentRoot === null) {
+      return;
+    }
+    const target = { root_id: currentRoot.root_id, rel_path: folderId };
+    try {
+      await ui.addPin(target, "both");
+      setToast({
+        message: "Pinned to Home and Favorites",
+        tone: "success",
+        actionLabel: "Undo",
+        onAction: () => {
+          void ui.removePin(target);
+          setToast(null);
+        },
+      });
+    } catch (reason) {
+      setToast({ message: describeError(reason), tone: "info" });
+    }
+  }
+
+  function handleAddTag(file: ExplorerFile) {
+    setSelectedIds([file.id]);
+    setAnchorId(file.id);
+    setDetailFileId(file.id);
+    setTagPickerOpen(true);
+    onOpenDetails();
+  }
+
+  function tagTarget() {
+    if (currentRoot === null || detailFile === null) {
+      throw new Error("Select a file in an indexed storage area first.");
+    }
+    return { root_id: currentRoot.root_id, rel_path: detailFile.id };
+  }
+
+  async function assignTag(tagId: string) {
+    try {
+      await ui.assignTag(tagId, [tagTarget()]);
+    } catch (reason) {
+      setToast({ message: describeError(reason), tone: "info" });
+      throw reason;
+    }
+  }
+
+  async function createAndAssignTag(name: string) {
+    try {
+      const tag = await ui.createTag(name);
+      await ui.assignTag(tag.tag_id, [tagTarget()]);
+    } catch (reason) {
+      setToast({ message: describeError(reason), tone: "info" });
+      throw reason;
+    }
+  }
+
+  async function removeTag(tagId: string) {
+    try {
+      await ui.unassignTag(tagId, [tagTarget()]);
+    } catch (reason) {
+      setToast({ message: describeError(reason), tone: "info" });
+      throw reason;
+    }
   }
 
   function openEntry(file: FileEntry) {
@@ -341,6 +429,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
           metadata={metadata.metadata}
           selectedCount={selectedIds.length}
           selectedSizeBytes={selectedSizeBytes}
+          tags={ui.tags}
+          tagPickerOpen={tagPickerOpen}
+          onTagPickerOpenChange={setTagPickerOpen}
           onClose={onCloseDetails}
           onOpen={() => {
             if (detailFile !== null) {
@@ -348,6 +439,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
             }
           }}
           onAction={showUnavailable}
+          onAssignTag={assignTag}
+          onCreateTag={createAndAssignTag}
+          onUnassignTag={removeTag}
         />
       ) : null}
 
@@ -356,12 +450,25 @@ export function ExplorerPage({ detailsOpen, onCloseDetails }: ExplorerPageProps)
           kind={menu.kind}
           x={menu.x}
           y={menu.y}
-          folderColor={folderMenu ? folderColors[folderMenu.id] ?? "grey" : undefined}
+          folderColor={folderMenu ? folderMenu.color : undefined}
           onClose={() => setMenu(null)}
           onAction={showUnavailable}
+          onOpen={
+            menu.kind === "folder" && folderMenu
+              ? () => openFolder(currentRoot.root_id, folderMenu.id)
+              : undefined
+          }
+          onPin={
+            menu.kind === "folder" && folderMenu
+              ? () => void handlePin(folderMenu.id)
+              : undefined
+          }
+          onAddTag={
+            menu.kind === "file" && menu.file ? () => handleAddTag(menu.file!) : undefined
+          }
           onFolderColor={
             menu.kind === "folder" && folderMenu
-              ? (color) => handleFolderColor(folderMenu.id, color)
+              ? (color) => void handleFolderColor(folderMenu.id, color)
               : undefined
           }
         />

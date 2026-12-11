@@ -92,8 +92,41 @@ test("capture the search view", async ({ page }) => {
   await expect(page.locator('[data-snippet="Brand Guidelines v4.docx"]')).toContainText(
     "Brand colours are listed in the appendix",
   );
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
 
   await capture(page, "s03-search.png");
+});
+
+test("capture the home view", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Home" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeAttached();
+  await expect(page.getByText(/Opened \d+ min ago/).first()).toBeVisible();
+  // Wait for the sidebar tree so the capture does not show its loading line.
+  await expect(page.getByRole("region", { name: "Folders" }).getByText("Logos")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s04-home.png");
+});
+
+test("capture the folder context menu", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Photography\s*Folder$/ }).click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Folder actions" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s05-context-menu-folder.png");
 });
 
 test("capture the activity view", async ({ page }) => {

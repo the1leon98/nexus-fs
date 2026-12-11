@@ -70,8 +70,11 @@ export interface FolderCardData {
 
 /** A tag attached to a file row. */
 export interface FileTag {
+  readonly id?: string;
   readonly name: string;
   readonly color: TagColor;
+  /** Stored `#rrggbb` colour from the core, used instead of the token fallback. */
+  readonly hex?: string | null;
 }
 
 /** One file row. Sizes and timestamps keep numeric sort keys alongside the display labels. */

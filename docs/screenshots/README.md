@@ -14,4 +14,6 @@ byte-identical.
 |---|---|---|
 | `s02-explorer.png` | Explorer with an invented storage area: folder cards, file list, sidebar, details panel and status bar | Sprint 2 |
 | `s03-search.png` | Search with filters, name/content hits and a context line from `files.read` | Sprint 4 |
-| `s01-activity.png` | Activity: agent proposals waiting for approval, with diff preview and history | Sprint 1 |
+| `s04-home.png` | Home with pinned and recently opened folders from the fixture core; Activity stays empty until Sprint 6 | Sprint 4 |
+| `s05-context-menu-folder.png` | Folder context menu with Open, Pin to Home and the five folder colours | Sprint 4 |
+| `s01-activity.png` | Activity with honest empty states (approvals arrive in Sprint 6) | Sprint 1 |
