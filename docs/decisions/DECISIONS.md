@@ -56,6 +56,8 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-138 | Schnittstelle für UI-Daten (`ui.*`) | accepted |
 | D-139 | Dateivorschau ohne Ausführung von Inhalten | accepted |
 | D-140 | Löschen aus dem Watcher kurz aufschieben | accepted |
+| D-141 | Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell | proposed |
+| D-142 | Kein Löschen auf Datenträgern ohne Papierkorb | proposed |
 
 ---
 
@@ -392,6 +394,36 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Fenster, räumt der Abgleich beim nächsten Start auf. Ein **Ordner**, der unter Last in einen anderen Elternordner verschoben wird,
   ist damit noch nicht abgedeckt (Kandidat für Sprint 5).
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-11.
+
+---
+
+### D-141 Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell — proposed
+- **Kontext:** D-109 legt fest, dass NEXUS nur in den Windows-Papierkorb löscht, und lässt offen, ob dafür das Crate `trash` oder die
+  Shell-API genutzt wird und ob Undo eine gelöschte Datei automatisch aus dem Papierkorb zurückholt.
+- **Entscheidung:**
+  1. `files.delete` nutzt `IFileOperation` mit `FOFX_RECYCLEONDELETE` über das bereits freigegebene Crate `windows` (ohne Dialog,
+     ohne Nachfrage der Shell). Kein zusätzliches Crate.
+  2. Undo einer Löschung ist in v0.1 **nicht automatisch**: `ops.undo` antwortet `UNDO_NOT_POSSIBLE` mit
+     `reason = "restore_from_recycle_bin"`; die Oberfläche erklärt, wie man die Datei im Windows-Papierkorb wiederherstellt.
+     Alle anderen Operationen (Anlegen, Umbenennen, Verschieben, Kopieren, Bearbeiten) bleiben automatisch rückgängig zu machen.
+- **Begründung:** Keine neue Abhängigkeit; das Zurückholen aus dem Papierkorb müsste den Papierkorb über die Shell durchsuchen und
+  Dateien eindeutig zuordnen (gleiche Namen, mehrere Löschungen) – fehleranfällig und für v0.1 nicht nötig, weil Windows das
+  Wiederherstellen selbst sicher anbietet.
+- **Alternativen:** Crate `trash` mit Auflisten und Wiederherstellen (neue Abhängigkeit, Zuordnung bleibt unscharf); eigener
+  NEXUS-Papierkorb (Kopieren über Laufwerksgrenzen, Platzbedarf).
+- **Konsequenzen:** REC-06 entfällt für v0.1; der Testplan prüft das Wiederherstellen über den Windows-Papierkorb von Hand.
+
+---
+
+### D-142 Kein Löschen auf Datenträgern ohne Papierkorb — proposed
+- **Kontext:** SECURITY.md 5 erlaubt auf Wechseldatenträgern ohne Papierkorb ein endgültiges Löschen nach Bestätigung und mit Snapshot.
+- **Entscheidung:** In v0.1 lehnt NEXUS das Löschen auf Datenträgern ohne Papierkorb ab (`NOT_SUPPORTED`,
+  `details.reason = "no_recycle_bin"`). Die Oberfläche erklärt, dass die Datei im Windows-Explorer gelöscht werden kann.
+  SECURITY.md 5 wird entsprechend angepasst.
+- **Begründung:** NEXUS löscht dann nie endgültig – eine einfache, prüfbare Regel ohne Sonderweg über Snapshots und
+  Bestätigungsdialoge. Der Nutzen ist gering, das Risiko eines unwiderruflichen Fehlers hoch.
+- **Alternativen:** Endgültiges Löschen mit Bestätigung und Snapshot (SECURITY.md 5 bisher).
+- **Konsequenzen:** Auf USB-Sticks ohne Papierkorb kann NEXUS nicht löschen; alle anderen Aktionen funktionieren.
 
 ---
 
