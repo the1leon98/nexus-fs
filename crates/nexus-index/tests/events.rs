@@ -28,25 +28,26 @@ async fn scan(fixture: &Fixture) -> Indexer {
     indexer
 }
 
-/// Waits for the next batch, applies it, and returns whether something arrived.
+/// Waits for the next batch, applies it, and returns the summary of the changes.
 async fn apply_next(
     indexer: &Indexer,
     fixture: &Fixture,
     events: &Receiver<FsEvent>,
     generation: i64,
-) -> bool {
+) -> Option<nexus_index::EventSummary> {
     let Ok(first) = events.recv_timeout(TIMEOUT) else {
-        return false;
+        return None;
     };
     let mut batch = vec![first];
     while let Ok(event) = events.try_recv() {
         batch.push(event);
     }
-    indexer
-        .apply_events(&fixture.root, &batch, generation)
-        .await
-        .unwrap();
-    true
+    Some(
+        indexer
+            .apply_events(&fixture.root, &batch, generation)
+            .await
+            .unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -68,7 +69,11 @@ async fn create_modify_rename_and_delete_arrive_within_two_seconds() {
             started.elapsed() < TIMEOUT,
             "the new file did not reach the index in time"
         );
-        assert!(apply_next(&indexer, &fixture, &events, generation).await);
+        assert!(
+            apply_next(&indexer, &fixture, &events, generation)
+                .await
+                .is_some()
+        );
         generation += 1;
     }
 
@@ -86,7 +91,11 @@ async fn create_modify_rename_and_delete_arrive_within_two_seconds() {
             started.elapsed() < TIMEOUT,
             "the changed size did not reach the index in time"
         );
-        assert!(apply_next(&indexer, &fixture, &events, generation).await);
+        assert!(
+            apply_next(&indexer, &fixture, &events, generation)
+                .await
+                .is_some()
+        );
         generation += 1;
     }
 
@@ -107,24 +116,35 @@ async fn create_modify_rename_and_delete_arrive_within_two_seconds() {
             started.elapsed() < TIMEOUT,
             "the rename did not reach the index in time"
         );
-        assert!(apply_next(&indexer, &fixture, &events, generation).await);
+        assert!(
+            apply_next(&indexer, &fixture, &events, generation)
+                .await
+                .is_some()
+        );
         generation += 1;
     }
 
-    // Delete.
+    // Delete. The deletion is deferred first and happens when the grace period is applied (D-140).
     fs::remove_file(fixture.dir.join(r"dir\renamed.txt")).unwrap();
     let started = Instant::now();
-    loop {
-        if common::entry(&fixture, r"dir\renamed.txt").await.is_none() {
-            break;
-        }
+    let pending = loop {
         assert!(
             started.elapsed() < TIMEOUT,
             "the deletion did not reach the index in time"
         );
-        assert!(apply_next(&indexer, &fixture, &events, generation).await);
+        let Some(summary) = apply_next(&indexer, &fixture, &events, generation).await else {
+            panic!("no event for the deleted file arrived");
+        };
         generation += 1;
-    }
+        if !summary.pending_deletes.is_empty() {
+            break summary.pending_deletes;
+        }
+    };
+    indexer
+        .apply_pending_deletes(&fixture.root, &pending, generation)
+        .await
+        .unwrap();
+    assert!(common::entry(&fixture, r"dir\renamed.txt").await.is_none());
 
     fixture.close().await;
 }
@@ -219,7 +239,7 @@ async fn a_changed_file_is_one_entry_change_without_a_folder_comparison() {
         "the move kept the identity"
     );
 
-    // Delete.
+    // Delete. The deletion is deferred first and happens when the grace period is applied (D-140).
     fs::remove_file(fixture.dir.join(r"many\renamed.txt")).unwrap();
     let summary = indexer
         .apply_events(
@@ -236,8 +256,15 @@ async fn a_changed_file_is_one_entry_change_without_a_folder_comparison() {
             summary.moved,
             summary.deleted
         ),
-        (0, 0, 0, 1)
+        (0, 0, 0, 0)
     );
+    assert_eq!(summary.pending_deletes, [r"many\renamed.txt".to_owned()]);
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &summary.pending_deletes, 5)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 1);
+    assert_eq!(pending.folders, ["many"]);
     assert!(common::entry(&fixture, r"many\renamed.txt").await.is_none());
 
     fixture.close().await;
@@ -286,6 +313,7 @@ async fn a_removal_of_a_missing_file_deletes_the_entry() {
     fs::write(fixture.dir.join(r"dir\gone.txt"), "text").unwrap();
     let indexer = scan(&fixture).await;
 
+    // The deletion is deferred first and happens when the grace period is applied (D-140).
     fs::remove_file(fixture.dir.join(r"dir\gone.txt")).unwrap();
     let summary = indexer
         .apply_events(
@@ -302,7 +330,237 @@ async fn a_removal_of_a_missing_file_deletes_the_entry() {
             summary.moved,
             summary.deleted
         ),
-        (0, 0, 0, 1)
+        (0, 0, 0, 0)
+    );
+    assert_eq!(summary.pending_deletes, [r"dir\gone.txt".to_owned()]);
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &summary.pending_deletes, 3)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 1);
+    assert!(common::entry(&fixture, r"dir\gone.txt").await.is_none());
+
+    fixture.close().await;
+}
+
+/// Labels a file with a tag, a colour and a pin and returns its `uid` (D-140 regression).
+async fn label_entry(fixture: &common::Fixture, rel_path: &str) -> nexus_protocol::FileId {
+    let entry = common::entry(fixture, rel_path)
+        .await
+        .expect("the file is indexed");
+    fixture
+        .db
+        .write(async |conn| {
+            let tag_id = nexus_db::repo::tags::create(conn, "Work", "work", None, 1).await?;
+            nexus_db::repo::tags::assign(conn, entry.entry_id, &tag_id, "test", 1).await?;
+            nexus_db::repo::ui::set_color(
+                conn,
+                entry.entry_id,
+                nexus_db::repo::ui::AppearanceColor::Green,
+                1,
+            )
+            .await?;
+            nexus_db::repo::ui::pin(
+                conn,
+                entry.entry_id,
+                nexus_db::repo::ui::PinPlacement::Both,
+                1,
+            )
+            .await?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    entry.entry.uid
+}
+
+/// Asserts that the entry at `rel_path` still carries the `uid`, the tag, the colour and the pin.
+async fn assert_identity(fixture: &common::Fixture, rel_path: &str, uid: nexus_protocol::FileId) {
+    let entry = common::entry(fixture, rel_path)
+        .await
+        .expect("the entry exists");
+    assert_eq!(entry.entry.uid, uid, "the entry keeps its uid");
+    let mut conn = fixture.db.read().await.unwrap();
+    let tags = nexus_db::repo::tags::of_entry(&mut conn, entry.entry_id)
+        .await
+        .unwrap();
+    assert_eq!(tags.len(), 1, "the tag is still assigned");
+    assert_eq!(tags[0].name, "Work");
+    assert_eq!(
+        nexus_db::repo::ui::color(&mut conn, entry.entry_id)
+            .await
+            .unwrap(),
+        Some(nexus_db::repo::ui::AppearanceColor::Green),
+        "the colour is still set"
+    );
+    assert!(
+        nexus_db::repo::ui::pins(&mut conn, None)
+            .await
+            .unwrap()
+            .contains(&entry.entry_id),
+        "the entry is still pinned"
+    );
+}
+
+/// A rename reported in two separate batches keeps `uid`, tag, colour and pin (D-140).
+#[tokio::test]
+async fn a_rename_in_separate_batches_keeps_tags_colour_and_pin() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::write(fixture.dir.join(r"dir\a.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+    let uid = label_entry(&fixture, r"dir\a.txt").await;
+
+    fs::rename(
+        fixture.dir.join(r"dir\a.txt"),
+        fixture.dir.join(r"dir\b.txt"),
+    )
+    .unwrap();
+
+    // Batch 1 names only the old path. Its deletion must wait instead of happening at once.
+    let first = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Modified(r"dir\a.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        first.deleted, 0,
+        "a missing file with a stable file ID is not deleted at once"
+    );
+    assert_eq!(first.pending_deletes, [r"dir\a.txt".to_owned()]);
+    assert_identity(&fixture, r"dir\a.txt", uid).await;
+
+    // Batch 2 names only the new path. It must find the old entry by its file ID.
+    let second = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Created(r"dir\b.txt".to_owned())],
+            3,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.moved, 1);
+    assert_identity(&fixture, r"dir\b.txt", uid).await;
+
+    // The deferred check of the old path must not delete the moved entry.
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &first.pending_deletes, 4)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 0);
+    assert_identity(&fixture, r"dir\b.txt", uid).await;
+
+    fixture.close().await;
+}
+
+/// A move into another folder reported in two separate batches keeps the identity (D-140).
+#[tokio::test]
+async fn a_move_in_separate_batches_keeps_tags_colour_and_pin() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::create_dir(fixture.dir.join("other")).unwrap();
+    fs::write(fixture.dir.join(r"dir\a.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+    let uid = label_entry(&fixture, r"dir\a.txt").await;
+
+    fs::rename(
+        fixture.dir.join(r"dir\a.txt"),
+        fixture.dir.join(r"other\b.txt"),
+    )
+    .unwrap();
+
+    let first = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Modified(r"dir\a.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.deleted, 0);
+    assert_eq!(first.pending_deletes, [r"dir\a.txt".to_owned()]);
+
+    let second = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Created(r"other\b.txt".to_owned())],
+            3,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.moved, 1);
+    assert_identity(&fixture, r"other\b.txt", uid).await;
+    assert!(common::entry(&fixture, r"dir\a.txt").await.is_none());
+
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &first.pending_deletes, 4)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 0);
+    assert_identity(&fixture, r"other\b.txt", uid).await;
+
+    fixture.close().await;
+}
+
+/// A file that really disappeared is deleted when the deferred check runs (D-140).
+#[tokio::test]
+async fn a_real_delete_is_removed_by_the_deferred_check() {
+    let fixture = common::create(true).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::write(fixture.dir.join(r"dir\gone.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+
+    fs::remove_file(fixture.dir.join(r"dir\gone.txt")).unwrap();
+    let events = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Removed(r"dir\gone.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(events.deleted, 0, "the deletion waits for the grace period");
+    assert_eq!(events.pending_deletes, [r"dir\gone.txt".to_owned()]);
+    assert!(
+        common::entry(&fixture, r"dir\gone.txt").await.is_some(),
+        "the entry is still there during the grace period"
+    );
+
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &events.pending_deletes, 3)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 1);
+    assert_eq!(pending.folders, ["dir"]);
+    assert!(common::entry(&fixture, r"dir\gone.txt").await.is_none());
+
+    fixture.close().await;
+}
+
+/// Without stable file IDs nothing can be matched later, so the entry is deleted at once (D-140).
+#[tokio::test]
+async fn a_file_without_a_stable_id_is_deleted_at_once() {
+    let fixture = common::create(false).await;
+    fs::create_dir(fixture.dir.join("dir")).unwrap();
+    fs::write(fixture.dir.join(r"dir\gone.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+
+    fs::remove_file(fixture.dir.join(r"dir\gone.txt")).unwrap();
+    let events = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Removed(r"dir\gone.txt".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (events.deleted, events.pending_deletes.len()),
+        (1, 0),
+        "an entry without a stable ID keeps the immediate deletion"
     );
     assert!(common::entry(&fixture, r"dir\gone.txt").await.is_none());
 

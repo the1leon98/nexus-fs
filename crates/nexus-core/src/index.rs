@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use nexus_db::Db;
 use nexus_db::repo::roots::{self, StorageRoot};
 use nexus_filesystem::FsEvent;
-use nexus_index::{Indexer, ScanProgress};
+use nexus_index::{EventSummary, Indexer, ScanProgress};
 use nexus_protocol::{Event, IndexStatusInfo, RootId, RootStatus};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -27,6 +27,8 @@ pub(crate) const VOLUME_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often progress events are sent at most.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+/// How long a missing file with a stable file ID is kept before it is deleted (D-140).
+const PENDING_DELETE_GRACE: Duration = Duration::from_secs(2);
 /// First wait before a root whose indexing failed is tried again.
 const RETRY_BASE: Duration = Duration::from_secs(10);
 /// Longest wait between two attempts for a root that keeps failing.
@@ -109,6 +111,14 @@ fn merge_content_job(job: ContentJob, full: &mut bool, files: &mut Vec<String>) 
     match job {
         ContentJob::Full => *full = true,
         ContentJob::Files(paths) => files.extend(paths),
+    }
+}
+
+/// Waits until the earliest deferred deletion is due; without one it never resolves.
+async fn wait_until_due(due: Option<Instant>) {
+    match due {
+        Some(due) => tokio::time::sleep_until(tokio::time::Instant::from_std(due)).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -685,10 +695,15 @@ impl IndexService {
         stop: &mut watch::Receiver<bool>,
         receiver: &mut mpsc::UnboundedReceiver<FsEvent>,
     ) -> bool {
+        // Deferred deletions and the moment they are due (D-140). Paths are inserted once; a
+        // repeated notice does not move the deadline.
+        let mut pending: HashMap<String, Instant> = HashMap::new();
         loop {
+            let next_due = pending.values().min().copied();
             tokio::select! {
                 changed = stop.changed() => {
                     if changed.is_err() || *stop.borrow() {
+                        // Pending deletions are dropped; the comparison at the next start cleans up.
                         return false;
                     }
                 }
@@ -698,7 +713,21 @@ impl IndexService {
                     while let Ok(event) = receiver.try_recv() {
                         batch.push(event);
                     }
-                    self.apply_events(root, &batch).await;
+                    self.apply_events(root, &batch, &mut pending).await;
+                }
+                () = wait_until_due(next_due) => {
+                    let now = Instant::now();
+                    let due: Vec<String> = pending
+                        .iter()
+                        .filter(|(_, due)| **due <= now)
+                        .map(|(path, _)| path.clone())
+                        .collect();
+                    for path in &due {
+                        pending.remove(path);
+                    }
+                    if !due.is_empty() {
+                        self.apply_pending_deletes(root, &due).await;
+                    }
                 }
             }
         }
@@ -717,7 +746,12 @@ impl IndexService {
         self.set_status(root_id, RootStatus::Error);
     }
 
-    async fn apply_events(&self, root: &StorageRoot, batch: &[FsEvent]) {
+    async fn apply_events(
+        &self,
+        root: &StorageRoot,
+        batch: &[FsEvent],
+        pending: &mut HashMap<String, Instant>,
+    ) {
         let generation = self.next_generation();
         match self
             .inner
@@ -726,20 +760,46 @@ impl IndexService {
             .await
         {
             Ok(summary) => {
-                for folder in summary.folders {
-                    self.inner.events.send(Event::IndexChanged {
-                        root_id: root.root_id,
-                        rel_path: folder,
-                    });
+                // Remember the first deadline of every path; a repeated notice keeps it (D-140).
+                let due = Instant::now() + PENDING_DELETE_GRACE;
+                for path in &summary.pending_deletes {
+                    pending.entry(path.clone()).or_insert(due);
                 }
-                // Only the changed files need a new content run; a compared folder needs a full
-                // one because its files are not named (S4-04).
-                self.content_changed(root, &summary.files, summary.content_reconcile);
+                self.report_changes(root, &summary);
             }
             Err(error) => {
                 tracing::warn!(root_id = %root.root_id, %error, "watcher events could not be applied");
             }
         }
+    }
+
+    /// Applies the deletions whose grace period is over (D-140).
+    async fn apply_pending_deletes(&self, root: &StorageRoot, paths: &[String]) {
+        let generation = self.next_generation();
+        match self
+            .inner
+            .indexer
+            .apply_pending_deletes(root, paths, generation)
+            .await
+        {
+            Ok(summary) => self.report_changes(root, &summary),
+            Err(error) => {
+                tracing::warn!(root_id = %root.root_id, %error, "deferred deletions could not be applied");
+            }
+        }
+    }
+
+    /// Sends the change events and queues the content work for an applied summary.
+    fn report_changes(&self, root: &StorageRoot, summary: &EventSummary) {
+        for folder in &summary.folders {
+            self.inner.events.send(Event::IndexChanged {
+                root_id: root.root_id,
+                rel_path: folder.clone(),
+            });
+        }
+        // Only the changed files need a new content run; a compared folder needs a full one
+        // because its files are not named (S4-04).
+        self.content_changed(root, &summary.files, summary.content_reconcile);
     }
 
     /// Remembers that a root was scanned completely, so the next start only compares.

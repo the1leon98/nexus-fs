@@ -445,7 +445,7 @@ impl Indexer {
         Ok(found.is_some_and(|found| found.entry.rel_path_key != entry.entry.rel_path_key))
     }
 
-    async fn delete_entry(&self, entry_id: i64) -> Result<bool> {
+    pub(crate) async fn delete_entry(&self, entry_id: i64) -> Result<bool> {
         Ok(self
             .db
             .write(async |conn| entries::delete(conn, entry_id).await)
@@ -461,6 +461,8 @@ pub(crate) enum EntryOutcome {
     Changed,
     /// The path needs the comparison of a whole folder, for example because it is a folder.
     NeedsFolder(String),
+    /// A missing file with a stable file ID; its deletion waits for the grace period (D-140).
+    DeferredDelete,
 }
 
 /// What one path looks like on disk (D-137).
@@ -531,6 +533,11 @@ impl Indexer {
                 };
                 if existing.entry.kind == entries::EntryKind::Dir {
                     return Ok(EntryOutcome::NeedsFolder(parent));
+                }
+                // A missing file with a stable file ID may be the old name of a rename whose new
+                // name arrives in a later batch (D-140). It is deleted only after the grace period.
+                if supports_file_ids && existing.entry.fs_file_id.is_some() {
+                    return Ok(EntryOutcome::DeferredDelete);
                 }
                 if self.delete_entry(existing.entry_id).await? {
                     summary.deleted += 1;

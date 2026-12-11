@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
-use nexus_db::repo::entries::EntryKind;
+use nexus_db::repo::entries::{self, EntryKind};
 use nexus_db::repo::roots::StorageRoot;
-use nexus_filesystem::{FsError, FsEvent, Watcher};
+use nexus_filesystem::{FsError, FsEvent, PathKey, Watcher};
 
 use crate::reconcile::{EntryInspection, EntryOutcome, parent_of};
 use crate::scan::open_root;
@@ -38,6 +38,9 @@ pub struct EventSummary {
     pub moved: u64,
     /// Entries that no longer exist.
     pub deleted: u64,
+    /// Paths whose deletion waits for the grace period (D-140). Feed them to
+    /// [`Indexer::apply_pending_deletes`] after the grace period.
+    pub pending_deletes: Vec<String>,
     /// Folders that could not be read completely.
     pub errors: u64,
     /// Files whose content changed, relative to the root, so only those need a new content run.
@@ -149,6 +152,9 @@ impl Indexer {
                 EntryOutcome::NeedsFolder(folder) => {
                     fallback.insert(folder);
                 }
+                EntryOutcome::DeferredDelete => {
+                    summary.pending_deletes.push(path);
+                }
             }
         }
 
@@ -166,6 +172,106 @@ impl Indexer {
                     }
                 }
                 // The folder vanished before it could be read. Its parent is in this batch too.
+                Err(IndexError::FolderUnknown(_)) | Err(IndexError::Fs(FsError::NotFound)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        summary.folders = folders.into_iter().collect();
+        Ok(summary)
+    }
+
+    /// Applies the deletions that were deferred in [`Indexer::apply_events`] (D-140).
+    ///
+    /// Every path is read again. A path that is still missing loses its entry only now; a path
+    /// that exists again (for example the new name of an unfinished rename) is compared normally;
+    /// an entry that was already moved away is left alone.
+    ///
+    /// # Errors
+    /// Fails if the root is not available or the database reports an error.
+    pub async fn apply_pending_deletes(
+        &self,
+        root: &StorageRoot,
+        paths: &[String],
+        generation: i64,
+    ) -> Result<EventSummary> {
+        let context = Arc::new(open_root(&self.db, root).await?);
+        let supports_file_ids = context.supports_file_ids;
+        let mut summary = EventSummary::default();
+        let mut folders = BTreeSet::new();
+        let mut fallback = BTreeSet::new();
+
+        for path in paths {
+            let path = trim(path);
+            match self.inspect_path(&context, &path).await? {
+                EntryInspection::Missing => {
+                    let key = PathKey::of(&path);
+                    let mut conn = self.db.read().await?;
+                    let existing =
+                        entries::get_by_rel_path(&mut conn, root.root_id, key.as_str()).await?;
+                    drop(conn);
+                    let Some(existing) = existing else {
+                        // The entry was moved in the meantime or is already gone.
+                        continue;
+                    };
+                    if existing.entry.kind == EntryKind::Dir {
+                        // Folders are still handled by the comparison of their parent (D-140).
+                        fallback.insert(parent_of(&path));
+                        continue;
+                    }
+                    if self.delete_entry(existing.entry_id).await? {
+                        summary.deleted += 1;
+                        folders.insert(parent_of(&path));
+                    }
+                }
+                inspection @ EntryInspection::Entry(_) => {
+                    let is_file = matches!(
+                        &inspection,
+                        EntryInspection::Entry(meta) if meta.kind == EntryKind::File
+                    );
+                    let mut changed = crate::ReconcileSummary::default();
+                    match self
+                        .apply_entry(
+                            root.root_id,
+                            &path,
+                            inspection,
+                            generation,
+                            supports_file_ids,
+                            &mut changed,
+                        )
+                        .await?
+                    {
+                        EntryOutcome::Unchanged => {}
+                        EntryOutcome::Changed => {
+                            summary.count(&changed);
+                            folders.insert(parent_of(&path));
+                            if is_file {
+                                summary.files.push(path.clone());
+                            }
+                        }
+                        EntryOutcome::NeedsFolder(folder) => {
+                            fallback.insert(folder);
+                        }
+                        EntryOutcome::DeferredDelete => {}
+                    }
+                }
+                EntryInspection::NeedsFolder(folder) => {
+                    fallback.insert(folder);
+                }
+            }
+        }
+
+        // Folders are compared shallow first, so a parent is in the index before its child folder.
+        let mut ordered: Vec<String> = fallback.into_iter().collect();
+        ordered.sort_by_key(|path| (path.matches('\\').count(), path.clone()));
+        for folder in ordered {
+            match self.reconcile_dir(root, &folder, generation).await {
+                Ok(changed) => {
+                    summary.count(&changed);
+                    if changed.inserted + changed.updated + changed.moved + changed.deleted > 0 {
+                        folders.insert(folder);
+                        summary.content_reconcile = true;
+                    }
+                }
                 Err(IndexError::FolderUnknown(_)) | Err(IndexError::Fs(FsError::NotFound)) => {}
                 Err(error) => return Err(error),
             }

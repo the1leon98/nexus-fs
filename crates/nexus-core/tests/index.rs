@@ -9,7 +9,10 @@ use std::time::Duration;
 use nexus_core::{ClientInfo, Core, CoreConfig, Event, Principal, RequestContext, SessionId};
 use nexus_db::Db;
 use nexus_db::repo::entries;
-use nexus_protocol::{Request, Response, RootDto, RootId, RootsAddParams, RootsRemoveParams};
+use nexus_protocol::{
+    FileFilter, FileSort, FilesListParams, Request, Response, RootDto, RootId, RootsAddParams,
+    RootsRemoveParams, SortOrder,
+};
 use tempfile::TempDir;
 use tokio::sync::broadcast;
 
@@ -174,6 +177,48 @@ async fn a_file_created_outside_is_reported_for_its_folder() {
     }
     // root entry + docs + new.txt
     assert_eq!(setup.count_entries(root.root_id).await, 3);
+
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn a_file_deleted_outside_disappears_after_the_grace_period() {
+    let setup = Setup::new().await;
+    let folder = setup.folder("root");
+    fs::write(folder.join("gone.txt"), "text").unwrap();
+
+    let mut events = setup.core.subscribe();
+    let root = setup.add(&folder).await;
+    wait_until_indexed(&mut events, root.root_id).await;
+
+    fs::remove_file(folder.join("gone.txt")).unwrap();
+    let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let response = setup
+            .user(Request::FilesList(FilesListParams {
+                root_id: root.root_id,
+                rel_path: String::new(),
+                sort: FileSort::Name,
+                order: SortOrder::Asc,
+                filter: FileFilter::default(),
+                limit: None,
+                cursor: None,
+            }))
+            .await;
+        let Response::FilesList(list) = response else {
+            panic!("wrong response: {response:?}");
+        };
+        if list.items.iter().all(|item| item.name != "gone.txt") {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the deleted file did not disappear after the grace period"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // root entry only
+    assert_eq!(setup.count_entries(root.root_id).await, 1);
 
     setup.close().await;
 }
