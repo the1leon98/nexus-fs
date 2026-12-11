@@ -6,7 +6,6 @@ import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
 import { useRouteHistory, type RouteId } from "./routes";
 import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
-import { DemoWorkspaceProvider } from "./demoWorkspace";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
 import { readStartupError } from "../lib/startup";
@@ -295,12 +294,10 @@ export function AppShell() {
   }
 
   return (
-    <DemoWorkspaceProvider>
-      <WorkspaceProvider>
-        <UiDataProvider>
-          <ShellLayout />
-        </UiDataProvider>
-      </WorkspaceProvider>
-    </DemoWorkspaceProvider>
+    <WorkspaceProvider>
+      <UiDataProvider>
+        <ShellLayout />
+      </UiDataProvider>
+    </WorkspaceProvider>
   );
 }

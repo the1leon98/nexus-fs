@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Folder, Home, Search, Settings, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { RouteId } from "./routes";
-import { useDemoWorkspace } from "./demoWorkspace";
 
 interface IconRailProps {
   readonly active: RouteId;
@@ -19,14 +18,10 @@ const mainItems: readonly { id: RouteId; label: string; icon: LucideIcon; toolti
 /**
  * Icon rail with the primary areas (UI_SPEC.md 3.1).
  *
- * The active entry gets the red bar with glow; Activity switches to the approved filled icon
- * while approvals are pending.
+ * The active entry gets the red bar with glow. The Activity icon stays the outline until approvals
+ * exist in Sprint 6; the filled pending icon would invent a number today.
  */
 export function IconRail({ active, onNavigate }: IconRailProps) {
-  const { approvals } = useDemoWorkspace();
-  const pending = approvals.length > 0;
-  const pendingTooltip = `${approvals.length} awaiting approval`;
-
   return (
     <nav
       aria-label="Primary"
@@ -49,33 +44,24 @@ export function IconRail({ active, onNavigate }: IconRailProps) {
 
       <RailButton
         label="Activity"
-        tooltip={pending ? `Activity · ${pendingTooltip}` : "Activity"}
+        tooltip="Activity"
         active={active === "activity"}
         onClick={() => onNavigate("activity")}
       >
-        {pending ? (
-          <img
-            src="/icons/app/activity-pending.svg"
-            alt=""
-            className="h-5 w-5"
-            style={{ filter: "drop-shadow(0 0 6px var(--nx-color-accent-glow))" }}
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="block h-5 w-5 bg-current"
-            style={{
-              maskImage: "url('/icons/app/activity.svg')",
-              maskPosition: "center",
-              maskRepeat: "no-repeat",
-              maskSize: "contain",
-              WebkitMaskImage: "url('/icons/app/activity.svg')",
-              WebkitMaskPosition: "center",
-              WebkitMaskRepeat: "no-repeat",
-              WebkitMaskSize: "contain",
-            }}
-          />
-        )}
+        <span
+          aria-hidden="true"
+          className="block h-5 w-5 bg-current"
+          style={{
+            maskImage: "url('/icons/app/activity.svg')",
+            maskPosition: "center",
+            maskRepeat: "no-repeat",
+            maskSize: "contain",
+            WebkitMaskImage: "url('/icons/app/activity.svg')",
+            WebkitMaskPosition: "center",
+            WebkitMaskRepeat: "no-repeat",
+            WebkitMaskSize: "contain",
+          }}
+        />
       </RailButton>
 
       <div className="flex-1" />
