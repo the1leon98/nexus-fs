@@ -5,7 +5,12 @@ import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
 import { useRouteHistory, routes, type RouteId } from "./routes";
-import { getPreferenceStorage, readSidebarPreference, writeSidebarPreference } from "./sidebarState";
+import {
+  getPreferenceStorage,
+  readSidebarPreference,
+  writeSidebarPreference,
+} from "./sidebarState";
+import { useRecentTracking } from "./useRecentTracking";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
 import { readStartupError } from "../lib/startup";
@@ -40,7 +45,10 @@ interface StartupState {
 }
 
 function useStartupError(): StartupState {
-  const [state, setState] = useState<StartupState>({ checked: false, error: null });
+  const [state, setState] = useState<StartupState>({
+    checked: false,
+    error: null,
+  });
 
   useEffect(() => {
     let active = true;
@@ -119,8 +127,10 @@ function RouteContent({
 }
 
 function ShellLayout() {
-  const { route, navigate, back, forward, canGoBack, canGoForward } = useRouteHistory("explorer");
+  const { route, navigate, back, forward, canGoBack, canGoForward } =
+    useRouteHistory("explorer");
   const workspace = useWorkspace();
+  useRecentTracking();
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     readSidebarPreference(getPreferenceStorage()),
   );
@@ -169,10 +179,13 @@ function ShellLayout() {
 
   const folderBack = route === "explorer" && workspace.canGoBack;
   const folderForward = route === "explorer" && workspace.canGoForward;
-  const pageLabel = routes.find((entry) => entry.id === route)?.label ?? "Explorer";
+  const pageLabel =
+    routes.find((entry) => entry.id === route)?.label ?? "Explorer";
   // The toolbar shows the page name outside the Explorer, like the reference screens (S4-06 review).
   const toolbarBreadcrumb =
-    route === "explorer" ? workspace.breadcrumb : [{ label: pageLabel, current: true }];
+    route === "explorer"
+      ? workspace.breadcrumb
+      : [{ label: pageLabel, current: true }];
 
   const goBack = useCallback(() => {
     if (folderBack) {

@@ -86,7 +86,10 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
   const [toast, setToast] = useState<HomeToast | null>(null);
 
   const pinned = useMemo(
-    () => ui.pins.filter((pin) => pin.kind === "folder" && pin.placement !== "sidebar"),
+    () =>
+      ui.pins.filter(
+        (pin) => pin.kind === "folder" && pin.placement !== "sidebar",
+      ),
     [ui.pins],
   );
   const recent = useMemo(
@@ -105,13 +108,14 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
   }, [pinned, recent]);
   const summaries = useFolderSummaries(targets, ui.revision);
   const rootNames = useMemo(
-    () => new Map(workspace.roots.map((root) => [root.root_id, root.display_name])),
+    () =>
+      new Map(workspace.roots.map((root) => [root.root_id, root.display_name])),
     [workspace.roots],
   );
 
   function openEntry(rootId: string, relPath: string) {
+    // The shell records the opened folder as recently opened (useRecentTracking).
     workspace.openFolder(rootId, relPath);
-    void ui.touchRecent({ root_id: rootId, rel_path: relPath });
     onOpenFolder();
   }
 
@@ -149,9 +153,19 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
   }
 
   function cardsFor(
-    entries: readonly { root_id: string; rel_path: string; name: string; opened_at?: number }[],
+    entries: readonly {
+      root_id: string;
+      rel_path: string;
+      name: string;
+      opened_at?: number;
+    }[],
     kind: "pinned" | "recent",
-  ): readonly { card: FolderCardData; rootId: string; relPath: string; color: UiColor }[] {
+  ): readonly {
+    card: FolderCardData;
+    rootId: string;
+    relPath: string;
+    color: UiColor;
+  }[] {
     return entries.map((entry) => {
       const summary = summaries[summaryKey(entry.root_id, entry.rel_path)];
       const color = summary?.color ?? "grey";
@@ -202,7 +216,14 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
               folder={card}
               onOpen={() => openEntry(rootId, relPath)}
               onContextMenu={(_, event) =>
-                openMenu(event, { rootId, relPath, name: card.name, color, x: event.clientX, y: event.clientY })
+                openMenu(event, {
+                  rootId,
+                  relPath,
+                  name: card.name,
+                  color,
+                  x: event.clientX,
+                  y: event.clientY,
+                })
               }
             />
           ))}
@@ -224,7 +245,14 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
               folder={card}
               onOpen={() => openEntry(rootId, relPath)}
               onContextMenu={(_, event) =>
-                openMenu(event, { rootId, relPath, name: card.name, color, x: event.clientX, y: event.clientY })
+                openMenu(event, {
+                  rootId,
+                  relPath,
+                  name: card.name,
+                  color,
+                  x: event.clientX,
+                  y: event.clientY,
+                })
               }
             />
           ))}
@@ -235,7 +263,10 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <div className="flex flex-col gap-2 rounded-xl border border-border-default bg-surface-card p-4">
           <span className="flex items-center gap-2 text-base text-text-subtle">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-default" />
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-accent-default"
+            />
             Waiting for approval
           </span>
           <span className="text-3xl font-semibold text-text-primary">0</span>
@@ -254,7 +285,9 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
           y={menu.y}
           folderColor={menu.color as FolderColor}
           onClose={() => setMenu(null)}
-          onAction={() => setToast({ message: "Available in a later version", tone: "info" })}
+          onAction={() =>
+            setToast({ message: "Available in a later version", tone: "info" })
+          }
           onOpen={() => openEntry(menu.rootId, menu.relPath)}
           onPin={() => void pinAgain(menu)}
           onFolderColor={(color) => void recolor(menu, color)}
