@@ -15,7 +15,7 @@ nur am laufenden Programm beurteilen lässt.
 **Von der Entwicklung vorbereitet**
 
 - Windows 11 mit NTFS.
-- Die App liegt als Verknüpfung **„NEXUS FS – Sprint 4 Test“** auf dem Desktop. Die Verknüpfung
+- Die App liegt als Verknüpfung **„NEXUS FS - Sprint 4 Test“** auf dem Desktop. Die Verknüpfung
   startet die App bereits mit einem eigenen Datenordner
   (`NEXUS_DATA_DIR = D:\NEXUS-Test\Sprint4\daten`).
 - Testordner:
@@ -129,6 +129,29 @@ Das Protokoll gehört nicht in dieses Repository.
 - Der Chip verschwindet aus dem Details-Panel und aus der Tabellenzeile.
 - Die Suche öffnet sich mit dem Hinweis **Tag: …** und listet die verbliebenen Treffer.
 - Ohne Treffer erscheint ein Leerzustand, keine Fehlermeldung.
+
+### T-17 – Umbenennen und Verschieben außerhalb von NEXUS behält Tag, Farbe und Anheftung
+
+**Ziel:** Wer eine Datei im Windows-Explorer umbenennt oder verschiebt, verliert in NEXUS weder
+Tags noch Farbe noch Anheftung (D-140).
+
+1. Wählen Sie in NEXUS im Ordner `D:\NEXUS-Test\Sprint4\DS-10K` eine Datei, geben Sie ihr den Tag
+   `Wichtig` und merken Sie sich den Namen.
+2. Wählen Sie einen Unterordner, setzen Sie über das Kontextmenü eine Ordnerfarbe und heften Sie
+   ihn mit **Pin to Home** an.
+3. Benennen Sie die Datei aus Schritt 1 **im Windows-Explorer** um (z. B. `-neu` anhängen).
+4. Verschieben Sie die umbenannte Datei im Windows-Explorer in einen anderen Unterordner.
+5. Benennen Sie den angehefteten Unterordner aus Schritt 2 im Windows-Explorer um.
+6. Warten Sie jeweils etwa 3 Sekunden und schauen Sie in NEXUS nach.
+
+**Erwartet:**
+
+- Nach Schritt 3 und 4 erscheint die Datei unter dem neuen Namen bzw. im neuen Ordner und trägt
+  weiterhin den Tag `Wichtig`; die Tag-Suche (Seitenleiste → **Wichtig**) findet sie.
+- Nach Schritt 5 trägt der Ordner weiterhin seine Farbe und steht weiterhin auf **Home** und unter
+  **Favorites** (mit neuem Namen).
+- Eine im Windows-Explorer **gelöschte** Datei verschwindet nach höchstens etwa 2 Sekunden aus
+  NEXUS (kurze Verzögerung ist gewollt).
 
 ---
 
@@ -349,3 +372,6 @@ Das Protokoll gehört nicht in dieses Repository.
 - **Agenten und Freigaben:** folgen in Sprint 6; die Statusleiste zeigt keine Agenten- oder
   Freigabezahlen.
 - **KI-Werkzeugaufruf (MCP):** folgt in Sprint 6 und ist deshalb in dieser Runde nicht messbar.
+- **Ordner verschieben unter Last:** Wird ein Ordner bei sehr hoher Last in einen **anderen**
+  Elternordner verschoben, können Tags, Farbe und Anheftung seiner Einträge noch verloren gehen
+  (D-140, folgt in Sprint 5). Umbenennen im selben Ordner ist abgedeckt.
