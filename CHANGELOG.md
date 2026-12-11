@@ -96,6 +96,12 @@ No unreleased changes yet.
   end of the last index run after a restart instead of the moment the app was opened. A watcher that
   ends counts as a failed attempt for the growing retry wait; one that ran for ten minutes restarts
   with the base wait.
+- A rename or move outside NEXUS keeps the entry's `uid`, tags, colour and pin when the watcher
+  reports the old and the new name in separate batches (BUG-004, D-140). A missing file with a stable
+  file ID is kept for two seconds and deleted only after the path was read again; if the file appears
+  under a new path in that time, it is moved by its file ID. Files without a stable ID are still
+  deleted at once. Measured again on a fresh DS-100K: incremental change p95 229.84 ms
+  (`docs/benchmarks/2026-12-11_BUG-004_ds100k.md`).
 - `nexus-bench` also measures one changed file in the large folder and creates the scratch folder for
   the incremental measurement only after the listing measurement, so the listing measures the dataset
   as generated. The new report is `docs/benchmarks/2026-12-10_S4_f54b8ac.md`.
