@@ -39,6 +39,15 @@ body {
   outline-offset: 2px;
 }
 
+/*
+ * A search input sits inside its own field container, and that container shows the focus ring
+ * (`focus-within`). The global outline would draw a second ring inside the field (S4-09 review,
+ * finding 3), so search inputs keep the outline off.
+ */
+input[type="search"]:focus-visible {
+  outline: none;
+}
+
 * {
   scrollbar-color: var(--nx-color-border-strong) transparent;
   scrollbar-width: thin;
