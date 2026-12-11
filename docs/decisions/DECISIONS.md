@@ -55,6 +55,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-137 | Große Ordner: Sortierschlüssel und Abgleich einzelner Einträge | accepted |
 | D-138 | Schnittstelle für UI-Daten (`ui.*`) | accepted |
 | D-139 | Dateivorschau ohne Ausführung von Inhalten | accepted |
+| D-140 | Löschen aus dem Watcher kurz aufschieben | accepted |
 
 ---
 
@@ -369,6 +370,28 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** `iframe sandbox` (mehr Angriffsfläche, kaum Nutzen für v0.1); Vorschau im Host als Bild rendern (aufwendig).
 - **Konsequenzen:** Eine Prüfung im Build verhindert `iframe` und `dangerouslySetInnerHTML` in der Vorschau.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-10.
+
+---
+
+### D-140 Löschen aus dem Watcher kurz aufschieben — accepted
+- **Kontext:** Windows meldet ein Umbenennen als zwei Ereignisse (alter Name, neuer Name). Unter Last können sie in getrennten
+  Watcher-Batches ankommen. Der Einzeleintrags-Abgleich (D-137) löschte den Eintrag beim alten Namen sofort; der neue Name wurde
+  dann als neue Datei mit neuer `uid` angelegt, und Tags, Ordnerfarbe und Anheftung gingen verloren.
+- **Entscheidung:**
+  1. Meldet der Watcher eine **Datei** als verschwunden und hat ihr Eintrag eine `fs_file_id` auf einem Volume mit stabilen
+     Datei-IDs, wird sie nicht sofort gelöscht, sondern als ausstehende Löschung vorgemerkt.
+  2. Taucht dieselbe Datei innerhalb der Frist unter einem anderen Pfad auf, wird der Eintrag über die `fs_file_id` verschoben;
+     `uid`, Tags, Farbe und Anheftung bleiben.
+  3. Nach Ablauf der Frist (2 Sekunden) wird der alte Pfad erneut geprüft und erst dann gelöscht, wenn er weiterhin fehlt.
+  4. Einträge ohne `fs_file_id` und Volumes ohne stabile Datei-IDs werden wie bisher sofort gelöscht. Ordner werden wie bisher über
+     den Abgleich des Elternordners behandelt.
+- **Begründung:** Deckt Umbenennen und Verschieben in einen anderen Ordner ab und behält den schnellen Einzeleintrags-Abgleich.
+- **Alternativen:** Bei jedem verschwundenen Eintrag den Elternordner abgleichen (langsam in sehr großen Ordnern, hilft nicht beim
+  Verschieben zwischen Ordnern); Einträge nur als fehlend markieren statt löschen (größerer Eingriff in Schema und Abgleich).
+- **Nachteile:** Eine wirklich gelöschte Datei bleibt bis zu etwa 2 Sekunden in Liste und Suche sichtbar. Endet die App in diesem
+  Fenster, räumt der Abgleich beim nächsten Start auf. Ein **Ordner**, der unter Last in einen anderen Elternordner verschoben wird,
+  ist damit noch nicht abgedeckt (Kandidat für Sprint 5).
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-11.
 
 ---
 
