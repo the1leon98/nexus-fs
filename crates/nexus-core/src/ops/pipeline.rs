@@ -628,6 +628,7 @@ mod tests {
         delay: Option<Duration>,
         runs: Mutex<Vec<Instant>>,
         calls: Mutex<Vec<(i64, bool)>>,
+        states: Mutex<Vec<OperationStatus>>,
     }
 
     impl StepAction for FakeAction {
@@ -637,16 +638,22 @@ mod tests {
 
         fn execute<'a>(&'a self, call: StepCall<'a>) -> StepFuture<'a, StepState> {
             Box::pin(async move {
-                // The test reads the database: the item must be `pending` before the action runs.
-                let pending = {
+                // The test reads the database: the item must be `pending` and the operation
+                // `running` before the action runs.
+                let (pending, operation) = {
                     let mut conn = call.db.read().await?;
-                    operations::items(&mut conn, call.op_id)
+                    let pending = operations::items(&mut conn, call.op_id)
                         .await?
                         .into_iter()
                         .find(|item| item.seq == call.seq)
-                        .is_some_and(|item| item.status == ItemStatus::Pending)
+                        .is_some_and(|item| item.status == ItemStatus::Pending);
+                    let operation = operations::get(&mut conn, call.op_id)
+                        .await?
+                        .map_or(OperationStatus::Failed, |stored| stored.status);
+                    (pending, operation)
                 };
                 self.calls.lock().unwrap().push((call.seq, pending));
+                self.states.lock().unwrap().push(operation);
                 if let Some(delay) = self.delay {
                     tokio::time::sleep(delay).await;
                 }
@@ -718,10 +725,19 @@ mod tests {
             item_statuses(&db, result.op_id).await,
             [ItemStatus::Done, ItemStatus::Done, ItemStatus::Done]
         );
-        // The action read the database itself and saw every item as pending.
+        // The action read the database itself and saw every item as pending and the operation
+        // running.
         assert_eq!(
             action.calls.lock().unwrap().clone(),
             [(0, true), (1, true), (2, true)]
+        );
+        assert_eq!(
+            action.states.lock().unwrap().clone(),
+            [
+                OperationStatus::Running,
+                OperationStatus::Running,
+                OperationStatus::Running
+            ]
         );
     }
 
