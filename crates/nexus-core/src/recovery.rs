@@ -161,7 +161,14 @@ async fn recover_operation(
         .filter(|item| item.status == ItemStatus::Pending)
     {
         let observed = observe(item).await?;
-        let (status, error_code) = classify(item, observed.as_ref());
+        // A rename or move must also look at the source: the target alone cannot tell a finished
+        // move from one that never ran.
+        let source = if matches!(item.action, OperationAction::Rename | OperationAction::Move) {
+            observe_path(item.src_path.clone(), item.pre_hash.is_some()).await?
+        } else {
+            None
+        };
+        let (status, error_code) = classify(item, observed.as_ref(), source.as_ref());
         let item = item.clone();
         db.write(async |conn| {
             operations::finish_item(
@@ -265,9 +272,13 @@ async fn recover_operation(
 }
 
 /// Classifies one pending item from the state on disk and its stored `pre_*`/`post_*` values.
+///
+/// `observed` is the target (for a recycle step the source). For a rename or move `source` is the
+/// state of the source path, because `pre_*` describes the source, not the target.
 fn classify(
     item: &OperationItem,
     observed: Option<&StepState>,
+    source: Option<&StepState>,
 ) -> (ItemStatus, Option<&'static str>) {
     let post_set =
         item.post_hash.is_some() || item.post_size.is_some() || item.post_mtime.is_some();
@@ -283,6 +294,24 @@ fn classify(
     } else if item.action == OperationAction::Recycle && observed.is_none() {
         // The recycle step succeeds without leaving a target behind.
         return (ItemStatus::Done, None);
+    }
+    if matches!(item.action, OperationAction::Rename | OperationAction::Move) {
+        let pre = |state: Option<&StepState>| {
+            state_matches(
+                state,
+                item.pre_hash.as_deref(),
+                item.pre_size,
+                item.pre_mtime,
+            )
+        };
+        // The entry keeps its content, size and time when it is renamed or moved.
+        if source.is_none() && pre(observed) {
+            return (ItemStatus::Done, None);
+        }
+        if pre(source) && observed.is_none() {
+            return (ItemStatus::Failed, Some("RECOVERY_NOT_EXECUTED"));
+        }
+        return (ItemStatus::Failed, Some("RECOVERY_UNCLEAR"));
     }
     if state_matches(
         observed,
@@ -316,15 +345,21 @@ fn state_matches(
 }
 
 async fn observe(item: &OperationItem) -> Result<Option<StepState>, NexusError> {
-    let item = item.clone();
-    blocking(move || observe_sync(&item)).await
+    let path = match item.action {
+        OperationAction::Recycle => item.src_path.clone(),
+        _ => item.dst_path.clone().or_else(|| item.src_path.clone()),
+    };
+    observe_path(path, item.pre_hash.is_some() || item.post_hash.is_some()).await
 }
 
-fn observe_sync(item: &OperationItem) -> Result<Option<StepState>, NexusError> {
-    let path = match item.action {
-        OperationAction::Recycle => item.src_path.as_deref(),
-        _ => item.dst_path.as_deref().or(item.src_path.as_deref()),
-    };
+async fn observe_path(
+    path: Option<String>,
+    with_hash: bool,
+) -> Result<Option<StepState>, NexusError> {
+    blocking(move || observe_sync(path.as_deref(), with_hash)).await
+}
+
+fn observe_sync(path: Option<&str>, with_hash: bool) -> Result<Option<StepState>, NexusError> {
     let Some(path) = path else {
         return Ok(None);
     };
@@ -341,7 +376,7 @@ fn observe_sync(item: &OperationItem) -> Result<Option<StepState>, NexusError> {
         Err(error) => return Err(fs_error(error)),
     };
     let metadata = stat(&scoped).map_err(fs_error)?;
-    let hash = if item.pre_hash.is_some() || item.post_hash.is_some() {
+    let hash = if with_hash {
         Some(hash_file(&scoped).map_err(fs_error)?.as_bytes().to_vec())
     } else {
         None
@@ -451,7 +486,10 @@ mod tests {
             mtime: Some(10),
             kind: Some(nexus_filesystem::EntryKind::File),
         };
-        assert_eq!(classify(&write, Some(&observed)), (ItemStatus::Done, None));
+        assert_eq!(
+            classify(&write, Some(&observed), None),
+            (ItemStatus::Done, None)
+        );
     }
 
     #[test]
@@ -467,7 +505,7 @@ mod tests {
             kind: Some(nexus_filesystem::EntryKind::File),
         };
         assert_eq!(
-            classify(&write, Some(&observed)),
+            classify(&write, Some(&observed), None),
             (ItemStatus::Failed, Some("RECOVERY_NOT_EXECUTED"))
         );
     }
@@ -484,7 +522,7 @@ mod tests {
             kind: Some(nexus_filesystem::EntryKind::File),
         };
         assert_eq!(
-            classify(&write, Some(&observed)),
+            classify(&write, Some(&observed), None),
             (ItemStatus::Failed, Some("RECOVERY_UNCLEAR"))
         );
     }
@@ -492,14 +530,49 @@ mod tests {
     #[test]
     fn a_recycled_entry_is_done_when_it_is_gone() {
         let recycle = item(OperationAction::Recycle);
-        assert_eq!(classify(&recycle, None), (ItemStatus::Done, None));
+        assert_eq!(classify(&recycle, None, None), (ItemStatus::Done, None));
+    }
+
+    #[test]
+    fn a_move_that_finished_before_its_post_state_was_stored_is_done() {
+        // The crash came after the rename but before `record_post`: the source is gone and the
+        // target carries the source's old size and time.
+        let mut moved = item(OperationAction::Move);
+        moved.src_path = Some(r"C:\root\a.txt".to_owned());
+        moved.dst_path = Some(r"C:\root\dest\a.txt".to_owned());
+        moved.pre_size = Some(5);
+        moved.pre_mtime = Some(11);
+        let target = StepState {
+            hash: None,
+            size: Some(5),
+            mtime: Some(11),
+            kind: Some(nexus_filesystem::EntryKind::File),
+        };
+        assert_eq!(
+            classify(&moved, Some(&target), None),
+            (ItemStatus::Done, None)
+        );
+        // Not executed: the source still has its old state and the target does not exist.
+        assert_eq!(
+            classify(&moved, None, Some(&target)),
+            (ItemStatus::Failed, Some("RECOVERY_NOT_EXECUTED"))
+        );
+        // Both or neither present: a human decides.
+        assert_eq!(
+            classify(&moved, Some(&target), Some(&target)),
+            (ItemStatus::Failed, Some("RECOVERY_UNCLEAR"))
+        );
+        assert_eq!(
+            classify(&moved, None, None),
+            (ItemStatus::Failed, Some("RECOVERY_UNCLEAR"))
+        );
     }
 
     #[test]
     fn a_create_that_never_ran_is_failed_not_done() {
         let create = item(OperationAction::Create);
         assert_eq!(
-            classify(&create, None),
+            classify(&create, None, None),
             (ItemStatus::Failed, Some("RECOVERY_NOT_EXECUTED"))
         );
     }
