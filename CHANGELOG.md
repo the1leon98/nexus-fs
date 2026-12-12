@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `files.create`, `files.edit`, `files.rename`, `files.move`, `files.copy` and `files.delete` work for
+  the user through the operation pipeline. A dry run only records a `previewed` operation. The conflict
+  policy is `fail` by default, `rename` appends ` (2)`, and `replace` waits for snapshots (S5-04).
+- `files.edit` requires the current `expected_hash`. A stale hash is `CONFLICT` and leaves the file
+  unchanged. The protection list also covers write targets, and agents stay denied (SEC-19, S5-04).
+- A successful write updates the index for exactly the changed paths at once, so `uid`, tags, colour
+  and pin survive a rename or move without waiting for the watcher (D-137, S5-04).
+- Path locks now include every ancestor of a touched path. Moving a folder and writing below it run one
+  after the other instead of at the same time (S5-04).
 - A write-ahead operation pipeline in `nexus-core::ops` records every step as `pending` with its
   `pre_*` values before the file system changes, locks all touched paths in one fixed key order with
   a timeout (`BUSY`), runs at most four independent operations, and stores the outcome plus an audit
