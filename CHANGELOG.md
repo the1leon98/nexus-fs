@@ -32,6 +32,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- Deleting through the recycle bin refuses an operation that would delete permanently: a progress
+  sink aborts the shell when `TSF_DELETE_RECYCLE_IF_POSSIBLE` is missing and reports a successful
+  delete without an item in the recycle bin as an error, so a file larger than the recycle bin limit
+  stays where it is. While the shell works, the parent folder is held open without `FILE_SHARE_DELETE`
+  so it and its ancestors cannot be renamed or replaced (S5-03).
 - A folder that is moved into another parent while the old and new path arrive in separate watcher
   batches keeps its subtree, tags, colour and pin. Its deletion is deferred for two seconds like a
   file's (S5-00, D-140).
