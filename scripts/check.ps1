@@ -183,6 +183,10 @@ try {
             Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'public-repo-guard.ps1') }
         }
         [pscustomobject]@{
+            Name   = 'destructive calls'
+            Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'check-no-delete.ps1') }
+        }
+        [pscustomobject]@{
             Name   = 'generated design tokens and icons'
             Action = { Test-GeneratedDesignAssets }
         }

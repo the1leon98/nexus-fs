@@ -33,11 +33,27 @@ pub(crate) fn fs_error(error: FsError) -> NexusError {
         FsError::ReparsePointDenied | FsError::LinkLoop => ErrorCode::ReparsePointDenied,
         FsError::NotFound => ErrorCode::NotFound,
         FsError::Locked => ErrorCode::Locked,
+        FsError::AlreadyExists => ErrorCode::AlreadyExists,
+        FsError::NoRecycleBin => {
+            return NexusError::new(ErrorCode::NotSupported, error.to_string())
+                .with_details(json!({ "reason": "no_recycle_bin" }));
+        }
+        FsError::CrossVolume => {
+            return NexusError::new(ErrorCode::InvalidArgument, error.to_string())
+                .with_details(json!({ "reason": "cross_volume" }));
+        }
+        FsError::DiskFull => {
+            return NexusError::new(ErrorCode::IoError, error.to_string())
+                .with_details(json!({ "reason": "disk_full" }));
+        }
+        FsError::TooLarge => ErrorCode::TooLarge,
+        FsError::NotAChild | FsError::NotADirectory | FsError::NotAFile => {
+            ErrorCode::InvalidArgument
+        }
         FsError::NotAllowed => {
             return NexusError::new(ErrorCode::InvalidArgument, error.to_string())
                 .with_details(json!({ "reason": "blocked_type" }));
         }
-        FsError::NotADirectory | FsError::NotAFile => ErrorCode::InvalidArgument,
         FsError::AccessDenied | FsError::NameNotUnicode => ErrorCode::IoError,
         FsError::Io(source) => {
             tracing::warn!(?source, "file system error");

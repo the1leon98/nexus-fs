@@ -11,7 +11,8 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle};
 
 use windows::Wdk::Foundation::OBJECT_ATTRIBUTES;
 use windows::Wdk::Storage::FileSystem::{
-    FILE_OPEN, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
+    FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
+    FILE_SYNCHRONOUS_IO_NONALERT, FileRenameInformationEx, NtCreateFile, NtSetInformationFile,
 };
 use windows::Win32::Foundation::{
     ERROR_INVALID_FUNCTION, ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED,
@@ -19,12 +20,14 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
-    FILE_ATTRIBUTE_TAG_INFO, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_ATTRIBUTE_TAG_INFO, FILE_BASIC_INFO, FILE_DISPOSITION_FLAG_DELETE,
+    FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO,
-    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_MODE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileAttributeTagInfo, FileBasicInfo,
-    FileIdInfo, FileStandardInfo, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx,
-    GetFinalPathNameByHandleW, SYNCHRONIZE,
+    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
+    FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileAttributeTagInfo,
+    FileBasicInfo, FileDispositionInfoEx, FileIdInfo, FileStandardInfo, FlushFileBuffers,
+    GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
+    SYNCHRONIZE, SetFileInformationByHandle,
 };
 use windows::Win32::System::IO::{DeviceIoControl, IO_STATUS_BLOCK};
 use windows::Win32::System::Ioctl::FSCTL_GET_REPARSE_POINT;
@@ -107,11 +110,51 @@ pub(crate) fn reopen(
     open_relative(file, "", access, share)
 }
 
+/// Creates a new file or folder `name` inside the open folder `parent`.
+///
+/// The call fails with "already exists" if the name is taken, so an existing link is never
+/// followed or replaced.
+pub(crate) fn create_child(
+    parent: &File,
+    name: &str,
+    access: FILE_ACCESS_RIGHTS,
+    directory: bool,
+) -> io::Result<File> {
+    if name.is_empty() || name.contains(['\\', '/']) {
+        return Err(win32_error(ERROR_INVALID_NAME.0));
+    }
+    let options = if directory {
+        FILE_DIRECTORY_FILE
+    } else {
+        FILE_NON_DIRECTORY_FILE
+    } | FILE_OPEN_REPARSE_POINT
+        | FILE_SYNCHRONOUS_IO_NONALERT;
+    open_relative_with(parent, name, access, SHARE_ALL, FILE_CREATE, options)
+}
+
 fn open_relative(
     base: &File,
     name: &str,
     access: FILE_ACCESS_RIGHTS,
     share: FILE_SHARE_MODE,
+) -> io::Result<File> {
+    open_relative_with(
+        base,
+        name,
+        access,
+        share,
+        FILE_OPEN,
+        FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+    )
+}
+
+fn open_relative_with(
+    base: &File,
+    name: &str,
+    access: FILE_ACCESS_RIGHTS,
+    share: FILE_SHARE_MODE,
+    disposition: windows::Wdk::Storage::FileSystem::NTCREATEFILE_CREATE_DISPOSITION,
+    options: windows::Wdk::Storage::FileSystem::NTCREATEFILE_CREATE_OPTIONS,
 ) -> io::Result<File> {
     let mut wide: Vec<u16> = name.encode_utf16().collect();
     let bytes = u16::try_from(wide.len() * 2).map_err(|_| win32_error(ERROR_INVALID_NAME.0))?;
@@ -141,8 +184,8 @@ fn open_relative(
             None,
             FILE_FLAGS_AND_ATTRIBUTES(0),
             share,
-            FILE_OPEN,
-            FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+            disposition,
+            options,
             None,
             0,
         )
@@ -219,6 +262,94 @@ pub(crate) fn standard_info(file: &File) -> io::Result<FILE_STANDARD_INFO> {
 pub(crate) fn id_info(file: &File) -> io::Result<FILE_ID_INFO> {
     // SAFETY: Documented pair of class and structure, which consists of integers.
     unsafe { query(file, FileIdInfo) }
+}
+
+/// Returns the serial number of the volume that holds the open object.
+pub(crate) fn volume_serial(file: &File) -> io::Result<u64> {
+    Ok(id_info(file)?.VolumeSerialNumber)
+}
+
+/// Renames or moves the object behind `file` into `new_parent` and gives it `new_name`.
+///
+/// The operating system resolves `new_name` relative to the open folder handle, not from a path
+/// text (SECURITY.md 4.2, D-132). `replace` is only true for the atomic write of an existing file.
+pub(crate) fn rename_entry(
+    file: &File,
+    new_parent: &File,
+    new_name: &str,
+    replace: bool,
+) -> io::Result<()> {
+    if new_name.is_empty() || new_name.contains(['\\', '/']) {
+        return Err(win32_error(ERROR_INVALID_NAME.0));
+    }
+    const FILE_RENAME_FLAG_REPLACE_IF_EXISTS: u32 = 0x0000_0001;
+    const FILE_RENAME_FLAG_POSIX_SEMANTICS: u32 = 0x0000_0002;
+    let name: Vec<u16> = new_name.encode_utf16().collect();
+    let name_bytes =
+        u32::try_from(name.len() * 2).map_err(|_| win32_error(ERROR_INVALID_NAME.0))?;
+    let header = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
+    let total = header
+        .checked_add(name.len() * 2)
+        .ok_or_else(|| win32_error(ERROR_INVALID_NAME.0))?;
+    // Aligned storage for the structure plus the variable-length name.
+    let mut buffer = vec![0u64; total.div_ceil(8)];
+    // SAFETY: The buffer is large enough and aligned for `FILE_RENAME_INFO`. The name is copied
+    // into the trailing space that the structure declares for it.
+    unsafe {
+        let info = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+        info.write(FILE_RENAME_INFO::default());
+        let flags = if replace {
+            FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS
+        } else {
+            0
+        };
+        (*info).Anonymous.Flags = flags;
+        (*info).RootDirectory = HANDLE(new_parent.as_raw_handle());
+        (*info).FileNameLength = name_bytes;
+        std::ptr::copy_nonoverlapping(name.as_ptr(), (*info).FileName.as_mut_ptr(), name.len());
+        let mut io_status = IO_STATUS_BLOCK::default();
+        let status = NtSetInformationFile(
+            HANDLE(file.as_raw_handle()),
+            &raw mut io_status,
+            info.cast(),
+            u32::try_from(total).map_err(|_| win32_error(ERROR_INVALID_NAME.0))?,
+            FileRenameInformationEx,
+        );
+        if status.is_err() {
+            // SAFETY: Converts an integer; the outer block is already unsafe.
+            return Err(win32_error(RtlNtStatusToDosError(status)));
+        }
+    }
+    Ok(())
+}
+
+/// Marks an open object as deleted.
+///
+/// Only used for NEXUS temp files and snapshots (D-109, D-142); user files go to the recycle bin.
+/// The handle must have been opened with `DELETE` access.
+pub(crate) fn delete_entry(file: &File) -> io::Result<()> {
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: windows::Win32::Storage::FileSystem::FILE_DISPOSITION_INFO_EX_FLAGS(
+            FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0,
+        ),
+    };
+    // SAFETY: The pointer and the size describe `info`, which is the documented structure for the
+    // class.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfoEx,
+            (&raw const info).cast(),
+            u32::try_from(size_of::<FILE_DISPOSITION_INFO_EX>()).unwrap_or(0),
+        )
+    }
+    .map_err(io_error)
+}
+
+/// Forces written bytes to the disk before the name is changed.
+pub(crate) fn flush_file(file: &File) -> io::Result<()> {
+    // SAFETY: The handle belongs to an open file.
+    unsafe { FlushFileBuffers(HANDLE(file.as_raw_handle())) }.map_err(io_error)
 }
 
 /// Fills `buffer` with the next block of a folder listing. Returns `false` at the end.

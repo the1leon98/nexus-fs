@@ -92,6 +92,7 @@ Regeln:
 | `TOO_LARGE` | Datei oder Antwort über Limit | nein |
 | `BINARY_CONTENT` | Textlesen auf Binärdatei | nein |
 | `SENSITIVE_FILE` | Datei entspricht Schutzliste (z. B. `.env`, Schlüsseldateien) | nein |
+| `NOT_SUPPORTED` | Aktion in dieser Version oder auf diesem Datenträger nicht möglich (Details `reason`, z. B. `no_recycle_bin`) | nein |
 | `ROOT_OFFLINE` | Laufwerk nicht verfügbar | ja |
 | `IO_ERROR` | Windows-Fehler (Details mit Win32-Code im Log) | ja |
 | `UNDO_NOT_POSSIBLE` | Zustand hat sich seit Operation geändert / Snapshot fehlt | nein |

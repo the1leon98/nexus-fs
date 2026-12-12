@@ -151,7 +151,15 @@ fn storage_code(error: &FsError) -> &'static str {
         FsError::Locked => "LOCKED",
         FsError::AccessDenied => "IO_ERROR",
         FsError::ReparsePointDenied | FsError::LinkLoop => "REPARSE_POINT_DENIED",
-        FsError::NotADirectory | FsError::NotAFile | FsError::NameNotUnicode => "IO_ERROR",
+        FsError::AlreadyExists => "ALREADY_EXISTS",
+        FsError::CrossVolume => "CROSS_VOLUME",
+        FsError::DiskFull => "DISK_FULL",
+        FsError::NoRecycleBin => "NOT_SUPPORTED",
+        FsError::TooLarge => "TOO_LARGE",
+        FsError::NotAChild
+        | FsError::NotADirectory
+        | FsError::NotAFile
+        | FsError::NameNotUnicode => "IO_ERROR",
         FsError::Path(_) | FsError::NotAllowed | FsError::Io(_) => "IO_ERROR",
     }
 }

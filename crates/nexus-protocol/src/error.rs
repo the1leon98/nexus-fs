@@ -46,6 +46,8 @@ pub enum ErrorCode {
     BinaryContent,
     /// The file matches the sensitive-file protection list.
     SensitiveFile,
+    /// The action is not supported in this version or on this volume.
+    NotSupported,
     /// The root's volume is not available.
     RootOffline,
     /// A Windows I/O error occurred; the Win32 code is logged by the server.

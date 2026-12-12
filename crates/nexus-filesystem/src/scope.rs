@@ -188,11 +188,19 @@ impl RootHandle {
 /// The handle neither prevents other programs from using the object nor from renaming it.
 #[derive(Debug)]
 pub struct ScopedPath {
-    file: File,
-    path: NormalizedPath,
+    pub(crate) file: File,
+    pub(crate) path: NormalizedPath,
 }
 
 impl ScopedPath {
+    /// Combines an already checked handle with the path it had when it was resolved.
+    ///
+    /// The writer uses this for a child that it just created inside a checked folder; the handle
+    /// was opened relative to that folder, so no link can be involved.
+    pub(crate) fn from_handle(file: File, path: NormalizedPath) -> Self {
+        Self { file, path }
+    }
+
     /// Returns the absolute path at the time of the resolution, after following links.
     #[must_use]
     pub const fn path(&self) -> &NormalizedPath {

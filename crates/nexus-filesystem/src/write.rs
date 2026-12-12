@@ -1,0 +1,277 @@
+//! Atomic writes and temp-file cleanup inside a checked folder (SECURITY.md 5).
+//!
+//! Content is always written to `<name>.nexus-tmp-<random>` in the same folder and then renamed
+//! over the target. Between the check and the rename only handles are used, never a path text
+//! (SECURITY.md 4.2, D-132). The temp file name makes the crash cleanup possible; it is the only
+//! place besides snapshots where NEXUS deletes a file itself.
+
+use std::fs::File;
+use std::io::{self, Write};
+use std::os::windows::fs::FileExt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use windows::Win32::Storage::FileSystem::{
+    DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_WRITE_DATA,
+};
+
+use crate::error::FsError;
+use crate::handle;
+use crate::path::validate_new_name;
+use crate::read::{EntryKind, read_dir};
+use crate::scope::ScopedPath;
+use crate::{Blake3Hash, hash_bytes};
+
+/// Suffix that marks a file as NEXUS's own temp file.
+pub const TEMP_MARKER: &str = ".nexus-tmp-";
+
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+/// Result of [`write_atomic`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriteOutcome {
+    /// Whether the target already existed.
+    pub replaced: bool,
+    /// BLAKE3 hash of the new content.
+    pub hash: Blake3Hash,
+    /// Number of bytes written.
+    pub size: u64,
+}
+
+/// Replaces or creates `name` in `dir` atomically.
+///
+/// The folder must have been resolved before; the target is checked on the folder handle and the
+/// rename happens through handles, so a later change of the folder path cannot redirect it.
+///
+/// # Errors
+/// Returns [`FsError::ReparsePointDenied`] for a link in the folder or as the target,
+/// [`FsError::NotAFile`] when the target is a folder, and [`FsError::AlreadyExists`] through the
+/// operating system when a temp file cannot be created.
+pub fn write_atomic(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<WriteOutcome, FsError> {
+    ensure_dir(dir)?;
+    validate_new_name(name)?;
+    let replaced = existing_target(dir, name)?.is_some();
+    let parent = writable_dir(dir)?;
+    let (temp, _) = write_temp(dir, name, bytes)?;
+    if let Err(error) = handle::rename_entry(&temp, &parent, name, replaced) {
+        // The temp file is ours: remove it on every ordinary error (D-109, D-142).
+        let _ = handle::delete_entry(&temp);
+        return Err(error.into());
+    }
+    Ok(WriteOutcome {
+        replaced,
+        hash: hash_bytes(bytes),
+        size: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+    })
+}
+
+/// Copies the content of `source` into a new file `name` in `dir`, atomically.
+///
+/// Used by [`crate::ops::copy`]; the source handle stays at the caller.
+///
+/// # Errors
+/// Same as [`write_atomic`], plus read errors of the source.
+pub(crate) fn copy_file_atomic(
+    source: &File,
+    dir: &ScopedPath,
+    name: &str,
+) -> Result<u64, FsError> {
+    ensure_dir(dir)?;
+    validate_new_name(name)?;
+    if existing_target(dir, name)?.is_some() {
+        return Err(FsError::AlreadyExists);
+    }
+    let parent = writable_dir(dir)?;
+    let (mut temp, _) = create_temp(dir, name)?;
+    let copied = stream_into(source, &mut temp);
+    let copied = match copied {
+        Ok(copied) => copied,
+        Err(error) => {
+            let _ = handle::delete_entry(&temp);
+            return Err(error.into());
+        }
+    };
+    if let Err(error) = handle::rename_entry(&temp, &parent, name, false) {
+        let _ = handle::delete_entry(&temp);
+        return Err(error.into());
+    }
+    Ok(copied)
+}
+
+/// Returns the state of an existing target inside `dir`, or `None` if the name is free.
+///
+/// Links are refused because writing through them would leave the root.
+pub(crate) fn existing_target(dir: &ScopedPath, name: &str) -> Result<Option<()>, FsError> {
+    match handle::open_child(dir.file(), name) {
+        Ok(file) => {
+            let attributes = handle::attributes(&file)?;
+            if attributes.is_link() {
+                return Err(FsError::ReparsePointDenied);
+            }
+            if attributes.is_dir() {
+                return Err(FsError::NotAFile);
+            }
+            Ok(Some(()))
+        }
+        Err(error) => match FsError::from(error) {
+            FsError::NotFound => Ok(None),
+            other => Err(other),
+        },
+    }
+}
+
+/// Checks that a resolved path is a real folder and not a link.
+pub(crate) fn ensure_dir(dir: &ScopedPath) -> Result<(), FsError> {
+    let attributes = handle::attributes(dir.file())?;
+    if attributes.is_link() {
+        return Err(FsError::ReparsePointDenied);
+    }
+    if !attributes.is_dir() {
+        return Err(FsError::NotADirectory);
+    }
+    Ok(())
+}
+
+/// Rejects an entry that is a link, so moving or renaming never follows one.
+pub(crate) fn ensure_not_link(entry: &ScopedPath) -> Result<(), FsError> {
+    if handle::attributes(entry.file())?.is_link() {
+        return Err(FsError::ReparsePointDenied);
+    }
+    Ok(())
+}
+
+/// Opens the folder again with the rights that creating and renaming children needs.
+pub(crate) fn writable_dir(dir: &ScopedPath) -> Result<File, FsError> {
+    ensure_dir(dir)?;
+    Ok(handle::reopen(
+        dir.file(),
+        FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY,
+        handle::SHARE_ALL,
+    )?)
+}
+
+/// Removes NEXUS temp files older than `older_than` from `dir`.
+///
+/// Called by the crash recovery (S5-07). Only files whose name contains [`TEMP_MARKER`] are
+/// touched, and links are never deleted.
+///
+/// # Errors
+/// Fails if the folder cannot be listed. A file that cannot be removed stops the cleanup.
+pub fn cleanup_temp(dir: &ScopedPath, older_than: Duration) -> Result<usize, FsError> {
+    ensure_dir(dir)?;
+    let now = now_ms();
+    let age = i64::try_from(older_than.as_millis()).unwrap_or(i64::MAX);
+    let mut removed = 0;
+    for entry in read_dir(dir)? {
+        let entry = entry?;
+        if !entry.name.contains(TEMP_MARKER)
+            || entry.kind != EntryKind::File
+            || now.saturating_sub(entry.modified_at) < age
+        {
+            continue;
+        }
+        let child = handle::open_child(dir.file(), &entry.name)?;
+        if handle::attributes(&child)?.is_link() {
+            continue;
+        }
+        let child = handle::reopen(&child, DELETE, handle::SHARE_ALL)?;
+        handle::delete_entry(&child)?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+fn write_temp(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<(File, String), FsError> {
+    let (mut temp, temp_name) = create_temp(dir, name)?;
+    if let Err(error) = temp
+        .write_all(bytes)
+        .and_then(|()| temp.flush())
+        .and_then(|()| handle::flush_file(&temp))
+    {
+        let _ = handle::delete_entry(&temp);
+        return Err(error.into());
+    }
+    Ok((temp, temp_name))
+}
+
+fn create_temp(dir: &ScopedPath, name: &str) -> Result<(File, String), FsError> {
+    let parent = writable_dir(dir)?;
+    let temp_name = format!(
+        "{name}{TEMP_MARKER}{}-{}",
+        std::process::id(),
+        NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+    );
+    let temp = handle::create_child(&parent, &temp_name, FILE_WRITE_DATA | DELETE, false)?;
+    Ok((temp, temp_name))
+}
+
+fn stream_into(source: &File, target: &mut File) -> io::Result<u64> {
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut offset = 0u64;
+    loop {
+        let read = source.seek_read(&mut buffer, offset)?;
+        if read == 0 {
+            break;
+        }
+        target.write_all(&buffer[..read])?;
+        offset = offset.saturating_add(u64::try_from(read).unwrap_or(0));
+    }
+    target.flush()?;
+    handle::flush_file(target)?;
+    Ok(offset)
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Builds the path of a child that was just created inside a checked folder.
+pub(crate) fn child_path(dir: &ScopedPath, name: &str) -> Result<crate::NormalizedPath, FsError> {
+    crate::NormalizedPath::join_relative(dir.path(), name).map_err(Into::into)
+}
+
+/// Creates a `ScopedPath` for a child that was created through the folder handle.
+pub(crate) fn child(dir: &ScopedPath, name: &str, file: File) -> Result<ScopedPath, FsError> {
+    let path = child_path(dir, name)?;
+    Ok(ScopedPath::from_handle(file, path))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::{Links, RootHandle, canonical_dir};
+
+    /// A crash between the temp write and the rename must keep the old content and leave a temp
+    /// file that the recovery can remove.
+    #[test]
+    fn a_crash_after_the_temp_write_keeps_the_original() {
+        let temp = tempfile::tempdir().unwrap();
+        let base =
+            canonical_dir(&crate::NormalizedPath::parse(temp.path().to_str().unwrap()).unwrap())
+                .unwrap();
+        let folder = PathBuf::from(base.as_str());
+        std::fs::write(folder.join("file.txt"), b"OLD").unwrap();
+        let root = RootHandle::open(&base).unwrap();
+        let dir = root.scope("", Links::Deny).unwrap();
+
+        std::fs::write(folder.join("new.txt"), b"OLD").unwrap();
+        write_atomic(&dir, "new.txt", b"NEW").unwrap();
+        assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"NEW");
+
+        // Write the temp file and drop the handle without renaming it.
+        let (temp_file, temp_name) = write_temp(&dir, "new.txt", b"LOST").unwrap();
+        drop(temp_file);
+        assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"NEW");
+        assert!(folder.join(&temp_name).exists());
+
+        assert_eq!(cleanup_temp(&dir, Duration::ZERO).unwrap(), 1);
+        assert!(!folder.join(&temp_name).exists());
+        assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"NEW");
+    }
+}

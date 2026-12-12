@@ -89,6 +89,11 @@
           "type": "string"
         },
         {
+          "const": "NOT_SUPPORTED",
+          "description": "The action is not supported in this version or on this volume.",
+          "type": "string"
+        },
+        {
           "const": "ROOT_OFFLINE",
           "description": "The root's volume is not available.",
           "type": "string"

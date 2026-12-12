@@ -3,8 +3,9 @@
 use std::io;
 
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION, ERROR_PATH_NOT_FOUND,
-    ERROR_SHARING_VIOLATION, WIN32_ERROR,
+    ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_DISK_FULL, ERROR_FILE_EXISTS,
+    ERROR_FILE_NOT_FOUND, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION, ERROR_NOT_SAME_DEVICE,
+    ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, WIN32_ERROR,
 };
 
 /// Why an operation inside a storage root failed.
@@ -28,6 +29,24 @@ pub enum FsError {
     /// Another program uses the file exclusively.
     #[error("the file is in use")]
     Locked,
+    /// A file or folder with this name already exists.
+    #[error("the name is already taken")]
+    AlreadyExists,
+    /// The source and target are on different volumes.
+    #[error("source and target are on different volumes")]
+    CrossVolume,
+    /// The volume has no free space left.
+    #[error("the volume is full")]
+    DiskFull,
+    /// The volume has no recycle bin; deleting is refused (D-142).
+    #[error("the volume has no recycle bin")]
+    NoRecycleBin,
+    /// The request would touch more entries than allowed.
+    #[error("the request is too large")]
+    TooLarge,
+    /// The entry does not lie directly in the given folder.
+    #[error("the entry is not a direct child of the folder")]
+    NotAChild,
     /// A folder was expected.
     #[error("not a folder")]
     NotADirectory,
@@ -54,6 +73,9 @@ impl From<io::Error> for FsError {
             Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Self::NotFound,
             Some(ERROR_ACCESS_DENIED) => Self::AccessDenied,
             Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION) => Self::Locked,
+            Some(ERROR_ALREADY_EXISTS | ERROR_FILE_EXISTS) => Self::AlreadyExists,
+            Some(ERROR_NOT_SAME_DEVICE) => Self::CrossVolume,
+            Some(ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL) => Self::DiskFull,
             _ => Self::Io(error),
         }
     }
