@@ -6,6 +6,7 @@ mod common;
 
 use nexus_db::DbError;
 use nexus_db::repo::audit::{self, AuditEventType, NewAuditEvent};
+use nexus_db::repo::operations::{self, NewOperation, OperationKind, OperationStatus};
 use nexus_db::repo::roots::{self, RootKind, RootStatus};
 use nexus_db::repo::settings::{self, Setting};
 use nexus_db::repo::volumes::{self, FsType};
@@ -154,20 +155,38 @@ async fn audit_events_are_listed_newest_first_in_pages() {
         AuditEventType::PermissionDenied,
         AuditEventType::ApprovalDecided,
         AuditEventType::SettingsChanged,
+        AuditEventType::TagsChanged,
+        AuditEventType::UiChanged,
         AuditEventType::GrantChanged,
         AuditEventType::ProviderUsed,
         AuditEventType::CloudTransfer,
         AuditEventType::RootChanged,
         AuditEventType::Recovery,
     ];
+    let operation_id = OperationId::new();
     db.write(async |conn| {
+        operations::create(
+            conn,
+            &NewOperation {
+                op_id: operation_id,
+                kind: OperationKind::Write,
+                status: OperationStatus::Running,
+                principal: "user:desktop".to_owned(),
+                session_id: "session-1".to_owned(),
+                root_id: None,
+                summary: "audit fixture".to_owned(),
+                request: json!({}),
+                created_at: 1_000,
+            },
+        )
+        .await?;
         let mut expected = Vec::new();
         for (index, event_type) in types.into_iter().enumerate() {
             let event = NewAuditEvent {
                 ts: 1_000,
                 principal: "user:desktop".to_owned(),
                 event_type,
-                op_id: (index % 2 == 0).then(OperationId::new),
+                op_id: (index % 2 == 0).then_some(operation_id),
                 target: Some(r"D:\Projects".to_owned()),
                 details: (index % 3 == 0).then(|| json!({ "index": index })),
             };

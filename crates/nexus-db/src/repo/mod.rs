@@ -6,10 +6,13 @@
 pub mod audit;
 pub mod content;
 pub mod entries;
+pub mod operations;
+pub mod projects;
 pub mod roots;
 pub mod scans;
 pub mod search;
 pub mod settings;
+pub mod snapshots;
 pub mod tags;
 pub mod ui;
 pub mod volumes;

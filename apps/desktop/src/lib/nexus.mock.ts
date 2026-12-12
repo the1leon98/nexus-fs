@@ -70,6 +70,7 @@ let recent: RecentEntryDto[] = uiFixture.recent.map((entry) => ({
   opened_at: Date.now() - entry.minutes_ago * 60_000,
 }));
 let nextTagNumber = 1;
+let displayName = "";
 
 /**
  * The timed event script only runs when the Playwright page asks for it with `?mock-events=1`
@@ -600,9 +601,50 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
     }
     case "files.open_external":
       return Promise.resolve(result(envelope.id, {}));
+    case "settings.get": {
+      const keys =
+        envelope.params.keys ??
+        ["index.content.enabled", "index.content.max_bytes", "user.display_name"];
+      return Promise.resolve(
+        result(envelope.id, {
+          settings: keys.map((key) => ({
+            key,
+            value:
+              key === "user.display_name"
+                ? displayName
+                : key === "index.content.enabled"
+                  ? true
+                  : 2 * 1024 * 1024,
+          })),
+        }),
+      );
+    }
+    case "settings.set": {
+      const value = envelope.params.value;
+      if (envelope.params.key === "user.display_name") {
+        if (
+          typeof value !== "string" ||
+          value.trim().length > 40 ||
+          [...value].some((character) => character.charCodeAt(0) < 32)
+        ) {
+          return Promise.resolve(
+            error(envelope.id, "The value does not fit the setting user.display_name"),
+          );
+        }
+        displayName = value.trim();
+      }
+      return Promise.resolve(
+        result(envelope.id, {
+          setting: {
+            key: envelope.params.key,
+            value:
+              envelope.params.key === "user.display_name" ? displayName : value,
+          },
+        }),
+      );
+    }
     case "tags.list":
-      return Promise.resolve(result(envelope.id, { tags }));
-    case "tags.create": {
+      return Promise.resolve(result(envelope.id, { tags }));    case "tags.create": {
       const name = envelope.params.name.trim();
       if (name.length === 0 || tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
         return Promise.resolve(error(envelope.id, "The tag name is empty or already in use."));

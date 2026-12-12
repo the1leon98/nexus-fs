@@ -24,6 +24,10 @@ pub enum AuditEventType {
     ApprovalDecided,
     /// Settings were changed.
     SettingsChanged,
+    /// Tags or tag assignments were changed.
+    TagsChanged,
+    /// Folder colours, pins or recently opened entries were changed.
+    UiChanged,
     /// A permission grant was changed.
     GrantChanged,
     /// A provider was used.

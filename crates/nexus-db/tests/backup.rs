@@ -25,7 +25,7 @@ async fn backup_opens_and_contains_the_same_rows() {
 
     let copy = Db::open(&target).await.unwrap();
     copy.quick_check().await.unwrap();
-    assert_eq!(copy.schema_version().await.unwrap(), 3);
+    assert_eq!(copy.schema_version().await.unwrap(), 4);
     let mut conn = copy.read().await.unwrap();
     assert_eq!(volumes::list(&mut conn).await.unwrap(), [common::volume()]);
     assert_eq!(roots::list(&mut conn).await.unwrap(), [root]);

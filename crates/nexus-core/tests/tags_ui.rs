@@ -542,3 +542,37 @@ async fn a_rename_outside_keeps_tags_colour_and_pin() {
     drop(conn);
     setup.close().await;
 }
+
+#[tokio::test]
+async fn tag_and_ui_changes_have_their_own_audit_types() {
+    let setup = Setup::new().await;
+    setup.tag("Work", None).await;
+    setup
+        .user(Request::UiAppearanceSet(UiAppearanceSetParams {
+            target: setup.target("a.txt"),
+            color: UiColor::Red,
+        }))
+        .await
+        .unwrap();
+
+    let mut conn = setup.db.read().await.unwrap();
+    let events = nexus_db::repo::audit::list(&mut conn, None, 100)
+        .await
+        .unwrap();
+    assert!(
+        events.iter().any(|event| {
+            event.event.event_type == nexus_db::repo::audit::AuditEventType::TagsChanged
+                && event.event.target.as_deref() == Some("tags.create")
+        }),
+        "{events:?}"
+    );
+    assert!(
+        events.iter().any(|event| {
+            event.event.event_type == nexus_db::repo::audit::AuditEventType::UiChanged
+                && event.event.target.as_deref() == Some("ui.appearance.set")
+        }),
+        "{events:?}"
+    );
+    drop(conn);
+    setup.close().await;
+}

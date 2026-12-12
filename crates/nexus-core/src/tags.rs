@@ -51,7 +51,7 @@ pub(crate) async fn create(
         .db
         .write(async |conn| {
             let tag_id = repo::create(conn, &name, &name_key, color.as_deref(), now).await?;
-            audit::settings_changed(
+            audit::tags_changed(
                 conn,
                 context,
                 "tags.create".to_owned(),
@@ -100,7 +100,7 @@ pub(crate) async fn update(
         .write(async |conn| {
             let _ = repo::rename(conn, &tag_id, &name, &name_key).await?;
             repo::set_color(conn, &tag_id, color.as_deref()).await?;
-            audit::settings_changed(
+            audit::tags_changed(
                 conn,
                 context,
                 "tags.update".to_owned(),
@@ -132,7 +132,7 @@ pub(crate) async fn delete(
         .write(async |conn| {
             let removed = repo::delete(conn, &tag_id).await?;
             if removed {
-                audit::settings_changed(
+                audit::tags_changed(
                     conn,
                     context,
                     "tags.delete".to_owned(),
@@ -168,7 +168,7 @@ pub(crate) async fn assign(
                     assigned += 1;
                 }
             }
-            audit::settings_changed(
+            audit::tags_changed(
                 conn,
                 context,
                 "tags.assign".to_owned(),
@@ -199,7 +199,7 @@ pub(crate) async fn unassign(
                     removed += 1;
                 }
             }
-            audit::settings_changed(
+            audit::tags_changed(
                 conn,
                 context,
                 "tags.unassign".to_owned(),

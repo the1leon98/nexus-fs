@@ -97,7 +97,11 @@ async fn defaults_are_returned_and_can_be_changed() {
         Setup::setting(&all, "index.content.max_bytes").value,
         SettingValue::Number(2 * 1024 * 1024)
     );
-    assert_eq!(all.settings.len(), 2);
+    assert_eq!(
+        Setup::setting(&all, "user.display_name").value,
+        SettingValue::Text(String::new())
+    );
+    assert_eq!(all.settings.len(), 3);
 
     let subset = setup
         .get(Some(vec!["index.content.enabled"]))
@@ -129,6 +133,20 @@ async fn defaults_are_returned_and_can_be_changed() {
         SettingValue::Number(20 * 1024 * 1024)
     );
 
+    let set = setup
+        .set(
+            "user.display_name",
+            SettingValue::Text("  Leon  ".to_owned()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(set.setting.value, SettingValue::Text("Leon".to_owned()));
+    let after = setup.get(None).await.unwrap();
+    assert_eq!(
+        Setup::setting(&after, "user.display_name").value,
+        SettingValue::Text("Leon".to_owned())
+    );
+
     setup.close().await;
 }
 
@@ -156,10 +174,25 @@ async fn unknown_keys_types_and_ranges_are_rejected() {
             )
             .await
             .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("user.display_name", SettingValue::Text("x".repeat(41)))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set(
+                "user.display_name",
+                SettingValue::Text("line\nbreak".to_owned()),
+            )
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("user.display_name", SettingValue::Number(7))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
     ] {
         assert_eq!(result.unwrap_err().code, ErrorCode::InvalidArgument);
     }
-    assert_eq!(setup.get(None).await.unwrap().settings.len(), 2);
+    assert_eq!(setup.get(None).await.unwrap().settings.len(), 3);
     setup.close().await;
 }
 

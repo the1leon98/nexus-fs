@@ -1355,13 +1355,13 @@ export interface SettingDto {
   /**
    * Stored value or the documented default.
    */
-  value: boolean | number;
+  value: boolean | number | string;
 }
 
 /**
  * A value of a setting. Only the types that the core knows are part of the protocol.
  */
-export type SettingValue = boolean | number;
+export type SettingValue = boolean | number | string;
 
 /**
  * Parameters for `settings.get`.
@@ -1394,7 +1394,7 @@ export interface SettingsSetParams {
   /**
    * New value. Its type and range must match the key.
    */
-  value: boolean | number;
+  value: boolean | number | string;
 }
 
 /**

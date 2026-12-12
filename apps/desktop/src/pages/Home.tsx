@@ -9,6 +9,7 @@ import { Toast } from "../components/Toast";
 import { useUiData } from "../app/uiData";
 import { useWorkspace } from "../app/workspace";
 import { useFolderSummaries, summaryKey } from "../data/useFolderSummaries";
+import { useDisplayName } from "../data/useSettings";
 import { describeError } from "../lib/errors";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
@@ -20,6 +21,13 @@ export function greetingForHour(hour: number): string {
     return "Good afternoon";
   }
   return "Good evening";
+}
+
+/** Full greeting line; an empty name leaves it at "Good morning". */
+export function greetingLine(hour: number, displayName: string | null): string {
+  const greeting = greetingForHour(hour);
+  const name = displayName?.trim() ?? "";
+  return name.length === 0 ? greeting : `${greeting}, ${name}`;
 }
 
 /** Formats the date line above the greeting, e.g. "Friday, 4 December". */
@@ -79,9 +87,7 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
   const workspace = useWorkspace();
   const ui = useUiData();
   const now = new Date();
-  // ASSUMPTION: `settings.*` only carries booleans and numbers, so `user.display_name` from D-128
-  // is not readable yet. Without a name the greeting stays complete ("Good morning").
-  const displayName: string | null = null;
+  const displayName = useDisplayName();
   const [menu, setMenu] = useState<HomeMenu | null>(null);
   const [toast, setToast] = useState<HomeToast | null>(null);
 
@@ -196,9 +202,7 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
       <h1 className="sr-only">Home</h1>
       <p className="m-0 text-base text-text-subtle">{formatHomeDate(now)}</p>
       <p className="mb-0 mt-1 text-3xl font-semibold tracking-[-0.02em] text-text-primary">
-        {displayName === null
-          ? greetingForHour(now.getHours())
-          : `${greetingForHour(now.getHours())}, ${displayName}`}
+        {greetingLine(now.getHours(), displayName)}
       </p>
 
       <SectionTitle title="Pinned" count={pinnedCards.length} />

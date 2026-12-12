@@ -10,6 +10,10 @@
       {
         "key": "index.content.max_bytes",
         "value": 2097152
+      },
+      {
+        "key": "user.display_name",
+        "value": "Leon"
       }
     ]
   }

@@ -4,6 +4,16 @@
 
 mod common;
 
+type AuditRow = (
+    i64,
+    i64,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
 use std::path::Path;
 
 use nexus_db::{Db, DbError};
@@ -29,16 +39,21 @@ async fn empty_database_gets_all_strict_tables() {
         "entry_appearance",
         "file_entries",
         "file_tags",
+        "operation_items",
+        "operations",
         "pinned_entries",
+        "project_files",
+        "projects",
         "recent_entries",
         "scan_runs",
         "settings",
+        "snapshots",
         "storage_roots",
         "tags",
         "volumes",
     ];
     assert_eq!(tables, expected.map(|name| (name.to_owned(), 1)));
-    assert_eq!(db.schema_version().await.unwrap(), 3);
+    assert_eq!(db.schema_version().await.unwrap(), 4);
     // Nothing to protect in a new database.
     assert!(!dir.path().join("backups").exists());
 
@@ -72,8 +87,15 @@ async fn indexes_exist() {
             "idx_file_entries_root_rel_path",
             "idx_file_entries_root_size",
             "idx_file_tags_tag",
+            "idx_operation_items_status",
+            "idx_operations_created_at",
+            "idx_operations_principal_created",
+            "idx_operations_status",
             "idx_pinned_entries_position",
+            "idx_project_files_entry",
             "idx_recent_entries_opened",
+            "idx_snapshots_expires_at",
+            "idx_snapshots_op",
         ]
     );
 
@@ -92,7 +114,7 @@ async fn migrating_twice_and_reopening_changes_nothing() {
         .await
         .unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 3);
+    assert_eq!(db.schema_version().await.unwrap(), 4);
     assert!(!backups.exists());
 
     common::close(dir, db).await;
@@ -123,7 +145,7 @@ async fn newer_schema_is_rejected_without_changes() {
             error,
             DbError::SchemaTooNew {
                 found: 9999,
-                supported: 3
+                supported: 4
             }
         ),
         "{error:?}"
@@ -171,9 +193,9 @@ async fn version_one_database_is_backed_up_before_migrating() {
     let backups = dir.path().join("backups");
     let db = Db::open(&path).await.unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 3);
+    assert_eq!(db.schema_version().await.unwrap(), 4);
 
-    let backup = backups.join("pre-migration-3.db");
+    let backup = backups.join("pre-migration-4.db");
     assert!(backup.exists(), "missing pre-migration backup");
     let copy = Db::open(&backup).await.unwrap();
     assert_eq!(copy.schema_version().await.unwrap(), 1);
@@ -260,9 +282,9 @@ async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
     db.migrate(&backups, |name| format!("KEY:{name}"))
         .await
         .unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 3);
+    assert_eq!(db.schema_version().await.unwrap(), 4);
     assert!(
-        backups.join("pre-migration-3.db").exists(),
+        backups.join("pre-migration-4.db").exists(),
         "missing pre-migration backup"
     );
 
@@ -282,7 +304,7 @@ async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
     drop(conn);
 
     // An interrupted backfill (crash after migration 3) leaves empty keys behind. The next start
-    // must finish the job although the schema is already at version 3.
+    // must finish the job although the schema is already at the newest version.
     db.write(async |conn| {
         sqlx::query("UPDATE file_entries SET sort_key = '' WHERE name = '10.txt'")
             .execute(&mut *conn)
@@ -302,6 +324,155 @@ async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
         .await
         .unwrap();
     assert_eq!(empty, 0, "the interrupted backfill was not finished");
+    drop(conn);
+    common::close(dir, db).await;
+}
+
+#[tokio::test]
+async fn version_three_audit_events_survive_the_rebuild_to_version_four() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("database").join("nexus.db");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+    // The state before 0004: the audit table has no foreign key and no tag/UI event types.
+    let migrations = tempfile::tempdir().unwrap();
+    for name in ["0001_init.sql", "0002_index.sql", "0003_tags_ui.sql"] {
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("migrations")
+                .join(name),
+            migrations.path().join(name),
+        )
+        .unwrap();
+    }
+    let migrator = Migrator::new(migrations.path()).await.unwrap();
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true)
+                .foreign_keys(true)
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full),
+        )
+        .await
+        .unwrap();
+    migrator.run(&pool).await.unwrap();
+    seed_root(&pool).await;
+    let expected = [
+        (
+            1_i64,
+            1_000_i64,
+            "user:desktop",
+            "settings_changed",
+            None,
+            "a.b",
+        ),
+        (2, 2_000, "user:cli", "root_changed", None, "D:\\Projects"),
+        (
+            3,
+            3_000,
+            "user:desktop",
+            "permission_denied",
+            None,
+            "D:\\Windows",
+        ),
+    ];
+    for (event_id, ts, principal, event_type, op_id, target) in expected {
+        sqlx::query(
+            "INSERT INTO audit_events (event_id, ts, principal, event_type, op_id, target, \
+             details_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )
+        .bind(event_id)
+        .bind(ts)
+        .bind(principal)
+        .bind(event_type)
+        .bind(op_id)
+        .bind(target)
+        .bind(r#"{"kept":true}"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    pool.close().await;
+    migrations.close().unwrap();
+
+    let backups = dir.path().join("backups");
+    let db = Db::open(&path).await.unwrap();
+    db.migrate(&backups, common::test_sort_key).await.unwrap();
+    assert_eq!(db.schema_version().await.unwrap(), 4);
+
+    let mut conn = db.read().await.unwrap();
+    let rows: Vec<AuditRow> = sqlx::query_as(
+        "SELECT event_id, ts, principal, event_type, op_id, target, details_json \
+             FROM audit_events ORDER BY event_id",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    let expected: Vec<_> = expected
+        .into_iter()
+        .map(|(event_id, ts, principal, event_type, op_id, target)| {
+            (
+                event_id,
+                ts,
+                principal.to_owned(),
+                event_type.to_owned(),
+                op_id.map(str::to_owned),
+                Some(target.to_owned()),
+                Some(r#"{"kept":true}"#.to_owned()),
+            )
+        })
+        .collect();
+    assert_eq!(rows, expected, "every audit entry is preserved");
+    drop(conn);
+
+    // The rebuilt table knows the new event types and references operations.
+    db.write(async |conn| {
+        sqlx::query(
+            "INSERT INTO audit_events (ts, principal, event_type, target) \
+             VALUES (4, 'user:desktop', 'tags_changed', 'tag-1'), \
+                    (5, 'user:desktop', 'ui_changed', 'entry-1')",
+        )
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let error = db
+        .write(async |conn| {
+            sqlx::query(
+                "INSERT INTO audit_events (ts, principal, event_type, op_id) \
+                 VALUES (6, 'user:desktop', 'op_executed', '0190a0b0-0000-7000-8000-000000000099')",
+            )
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(error, DbError::Sqlx(_)), "{error:?}");
+
+    // Both append-only triggers survived the rebuild.
+    let update = db
+        .write(async |conn| {
+            sqlx::query("UPDATE audit_events SET principal = 'user:cli' WHERE event_id = 1")
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(update, DbError::Sqlx(_)), "{update:?}");
+
+    let mut conn = db.read().await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(count, 5, "the rejected inserts changed nothing");
     drop(conn);
     common::close(dir, db).await;
 }

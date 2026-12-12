@@ -458,6 +458,7 @@ fn settings_get_matches_golden() {
             keys: Some(vec![
                 "index.content.enabled".to_owned(),
                 "index.content.max_bytes".to_owned(),
+                "user.display_name".to_owned(),
             ]),
         }),
         Response::SettingsGet(SettingsGetResult {
@@ -470,6 +471,10 @@ fn settings_get_matches_golden() {
                     key: "index.content.max_bytes".to_owned(),
                     value: SettingValue::Number(2 * 1024 * 1024),
                 },
+                SettingDto {
+                    key: "user.display_name".to_owned(),
+                    value: SettingValue::Text("Leon".to_owned()),
+                },
             ],
         }),
         NexusError::new(ErrorCode::InvalidArgument, "Unknown setting unknown.key"),
@@ -481,18 +486,18 @@ fn settings_get_matches_golden() {
 fn settings_set_matches_golden() {
     check_method(
         Request::SettingsSet(SettingsSetParams {
-            key: "index.content.enabled".to_owned(),
-            value: SettingValue::Bool(false),
+            key: "user.display_name".to_owned(),
+            value: SettingValue::Text("Leon".to_owned()),
         }),
         Response::SettingsSet(SettingsSetResult {
             setting: SettingDto {
-                key: "index.content.enabled".to_owned(),
-                value: SettingValue::Bool(false),
+                key: "user.display_name".to_owned(),
+                value: SettingValue::Text("Leon".to_owned()),
             },
         }),
         NexusError::new(
             ErrorCode::InvalidArgument,
-            "The value does not fit the setting index.content.max_bytes",
+            "The value does not fit the setting user.display_name",
         ),
         golden!("settings.set"),
     );

@@ -3,31 +3,42 @@
 use serde::{Deserialize, Serialize};
 
 /// A value of a setting. Only the types that the core knows are part of the protocol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum SettingValue {
     /// An on/off switch.
     Bool(bool),
     /// A whole number, for example a size limit.
     Number(i64),
+    /// Free text, for example a display name.
+    Text(String),
 }
 
 impl SettingValue {
     /// Returns the value as `true`/`false` if it is a boolean.
     #[must_use]
-    pub const fn as_bool(self) -> Option<bool> {
+    pub const fn as_bool(&self) -> Option<bool> {
         match self {
-            Self::Bool(value) => Some(value),
-            Self::Number(_) => None,
+            Self::Bool(value) => Some(*value),
+            Self::Number(_) | Self::Text(_) => None,
         }
     }
 
     /// Returns the value as a number if it is one.
     #[must_use]
-    pub const fn as_number(self) -> Option<i64> {
+    pub const fn as_number(&self) -> Option<i64> {
         match self {
-            Self::Bool(_) => None,
-            Self::Number(value) => Some(value),
+            Self::Number(value) => Some(*value),
+            Self::Bool(_) | Self::Text(_) => None,
+        }
+    }
+
+    /// Returns the value as text if it is one.
+    #[must_use]
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Text(value) => Some(value),
+            Self::Bool(_) | Self::Number(_) => None,
         }
     }
 }

@@ -38,6 +38,15 @@ pub enum DbError {
     #[error("database migration failed")]
     Migration(#[from] sqlx::migrate::MigrateError),
 
+    /// An operation status would change along a transition that DATABASE.md 6.8 forbids.
+    #[error("operation status cannot change from {from} to {to}")]
+    InvalidTransition {
+        /// Current status as stored in the database.
+        from: String,
+        /// Requested next status.
+        to: String,
+    },
+
     /// Any other database error, including violated constraints.
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),

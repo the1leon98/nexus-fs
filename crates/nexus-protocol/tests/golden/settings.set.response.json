@@ -3,8 +3,8 @@
   "id": 1,
   "result": {
     "setting": {
-      "key": "index.content.enabled",
-      "value": false
+      "key": "user.display_name",
+      "value": "Leon"
     }
   }
 }

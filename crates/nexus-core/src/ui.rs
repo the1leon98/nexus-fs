@@ -79,7 +79,7 @@ pub(crate) async fn appearance_set(
             } else {
                 repo::set_color(conn, entry_id, color, audit::now_ms()).await?;
             }
-            audit::settings_changed(
+            audit::ui_changed(
                 conn,
                 context,
                 "ui.appearance.set".to_owned(),
@@ -124,7 +124,7 @@ pub(crate) async fn pins_add(
     core.db
         .write(async |conn| {
             repo::pin(conn, entry_id, placement, audit::now_ms()).await?;
-            audit::settings_changed(
+            audit::ui_changed(
                 conn,
                 context,
                 "ui.pins.add".to_owned(),
@@ -153,7 +153,7 @@ pub(crate) async fn pins_remove(
         .write(async |conn| {
             let removed = repo::unpin(conn, entry_id).await?;
             if removed {
-                audit::settings_changed(
+                audit::ui_changed(
                     conn,
                     context,
                     "ui.pins.remove".to_owned(),
@@ -188,7 +188,7 @@ pub(crate) async fn pins_reorder(
     core.db
         .write(async |conn| {
             repo::set_pin_order(conn, &entry_ids).await?;
-            audit::settings_changed(
+            audit::ui_changed(
                 conn,
                 context,
                 "ui.pins.reorder".to_owned(),
@@ -248,7 +248,7 @@ pub(crate) async fn recent_touch(
     core.db
         .write(async |conn| {
             repo::touch_recent(conn, entry_id, opened_at).await?;
-            audit::settings_changed(
+            audit::ui_changed(
                 conn,
                 context,
                 "ui.recent.touch".to_owned(),

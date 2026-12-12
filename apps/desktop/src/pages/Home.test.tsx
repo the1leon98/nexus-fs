@@ -2,7 +2,13 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithWorkspace } from "../test/workspace";
-import { HomePage, formatHomeDate, formatOpenedAgo, greetingForHour } from "./Home";
+import {
+  HomePage,
+  formatHomeDate,
+  formatOpenedAgo,
+  greetingForHour,
+  greetingLine,
+} from "./Home";
 
 describe("greetingForHour", () => {
   it("picks the greeting by local hour", () => {
@@ -12,6 +18,17 @@ describe("greetingForHour", () => {
     expect(greetingForHour(17)).toBe("Good afternoon");
     expect(greetingForHour(18)).toBe("Good evening");
     expect(greetingForHour(23)).toBe("Good evening");
+  });
+});
+
+describe("greetingLine", () => {
+  it("adds the display name when one is set", () => {
+    expect(greetingLine(8, "Leon")).toBe("Good morning, Leon");
+  });
+
+  it("keeps the greeting complete without a name", () => {
+    expect(greetingLine(8, null)).toBe("Good morning");
+    expect(greetingLine(8, "   ")).toBe("Good morning");
   });
 });
 

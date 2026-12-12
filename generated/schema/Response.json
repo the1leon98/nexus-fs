@@ -726,6 +726,10 @@
           "description": "A whole number, for example a size limit.",
           "format": "int64",
           "type": "integer"
+        },
+        {
+          "description": "Free text, for example a display name.",
+          "type": "string"
         }
       ],
       "description": "A value of a setting. Only the types that the core knows are part of the protocol."

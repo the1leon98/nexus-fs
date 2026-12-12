@@ -5,7 +5,8 @@
   "params": {
     "keys": [
       "index.content.enabled",
-      "index.content.max_bytes"
+      "index.content.max_bytes",
+      "user.display_name"
     ]
   }
 }

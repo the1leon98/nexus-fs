@@ -3,7 +3,7 @@
   "id": 1,
   "method": "settings.set",
   "params": {
-    "key": "index.content.enabled",
-    "value": false
+    "key": "user.display_name",
+    "value": "Leon"
   }
 }

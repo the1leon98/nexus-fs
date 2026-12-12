@@ -1,0 +1,185 @@
+//! Table `snapshots`: copies of file content before a change (DATABASE.md 6.10).
+//!
+//! Snapshots are the basis of `ops.undo`. A missing file behind a row becomes `missing`, a removed
+//! file becomes `purged` after the retention period.
+
+use nexus_protocol::OperationId;
+use sqlx::sqlite::SqliteRow;
+use sqlx::{FromRow, Row, SqliteConnection};
+
+use super::parse_uuid;
+use crate::error::Result;
+
+/// Whether the stored copy can still be restored (DATABASE.md 6.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "snake_case")]
+pub enum SnapshotState {
+    /// The copy exists.
+    Available,
+    /// The copy was removed by the retention job.
+    Purged,
+    /// The copy is gone although the row exists.
+    Missing,
+}
+
+/// A new snapshot row.
+#[derive(Debug, Clone)]
+pub struct NewSnapshot<'a> {
+    /// Identifier.
+    pub snapshot_id: &'a str,
+    /// The operation that created it.
+    pub op_id: OperationId,
+    /// Stable identifier of the entry, when it has one.
+    pub entry_uid: Option<String>,
+    /// Path at the time of the snapshot.
+    pub original_path: &'a str,
+    /// Path of the copy below the snapshot folder.
+    pub store_rel_path: &'a str,
+    /// Size in bytes.
+    pub size: i64,
+    /// Content hash.
+    pub hash: &'a [u8],
+    /// Creation time.
+    pub created_at: i64,
+    /// Time of the automatic removal.
+    pub expires_at: i64,
+}
+
+/// A row of `snapshots`.
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    /// Identifier.
+    pub snapshot_id: String,
+    /// The operation that created it.
+    pub op_id: OperationId,
+    /// Stable identifier of the entry.
+    pub entry_uid: Option<String>,
+    /// Path at the time of the snapshot.
+    pub original_path: String,
+    /// Path of the copy below the snapshot folder.
+    pub store_rel_path: String,
+    /// Size in bytes.
+    pub size: i64,
+    /// Content hash.
+    pub hash: Vec<u8>,
+    /// Whether the copy is available.
+    pub state: SnapshotState,
+    /// Creation time.
+    pub created_at: i64,
+    /// Time of the automatic removal.
+    pub expires_at: i64,
+}
+
+impl<'r> FromRow<'r, SqliteRow> for Snapshot {
+    fn from_row(row: &'r SqliteRow) -> sqlx::Result<Self> {
+        Ok(Self {
+            snapshot_id: row.try_get("snapshot_id")?,
+            op_id: OperationId::from_uuid(parse_uuid("op_id", row.try_get("op_id")?)?),
+            entry_uid: row.try_get("entry_uid")?,
+            original_path: row.try_get("original_path")?,
+            store_rel_path: row.try_get("store_rel_path")?,
+            size: row.try_get("size")?,
+            hash: row.try_get("hash")?,
+            state: row.try_get("state")?,
+            created_at: row.try_get("created_at")?,
+            expires_at: row.try_get("expires_at")?,
+        })
+    }
+}
+
+/// Stores a snapshot with `state = 'available'`.
+///
+/// # Errors
+/// Fails if the operation does not exist or a constraint is violated.
+pub async fn create(conn: &mut SqliteConnection, snapshot: &NewSnapshot<'_>) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO snapshots (snapshot_id, op_id, entry_uid, original_path, store_rel_path, \
+         size, hash, state, created_at, expires_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'available', ?8, ?9)",
+    )
+    .bind(snapshot.snapshot_id)
+    .bind(snapshot.op_id.to_string())
+    .bind(&snapshot.entry_uid)
+    .bind(snapshot.original_path)
+    .bind(snapshot.store_rel_path)
+    .bind(snapshot.size)
+    .bind(snapshot.hash)
+    .bind(snapshot.created_at)
+    .bind(snapshot.expires_at)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Returns one snapshot.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn get(conn: &mut SqliteConnection, snapshot_id: &str) -> Result<Option<Snapshot>> {
+    Ok(
+        sqlx::query_as("SELECT * FROM snapshots WHERE snapshot_id = ?1")
+            .bind(snapshot_id)
+            .fetch_optional(conn)
+            .await?,
+    )
+}
+
+/// Returns the snapshots of one operation.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn of_operation(
+    conn: &mut SqliteConnection,
+    op_id: OperationId,
+) -> Result<Vec<Snapshot>> {
+    Ok(
+        sqlx::query_as("SELECT * FROM snapshots WHERE op_id = ?1 ORDER BY created_at, snapshot_id")
+            .bind(op_id.to_string())
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// Marks a snapshot as `purged` or `missing`. Returns `false` if it does not exist.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn set_state(
+    conn: &mut SqliteConnection,
+    snapshot_id: &str,
+    state: SnapshotState,
+) -> Result<bool> {
+    let result = sqlx::query("UPDATE snapshots SET state = ?2 WHERE snapshot_id = ?1")
+        .bind(snapshot_id)
+        .bind(state)
+        .execute(conn)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Returns snapshots whose `expires_at` is at or before `now`, oldest first.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn expired(conn: &mut SqliteConnection, now: i64, limit: u32) -> Result<Vec<Snapshot>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM snapshots WHERE expires_at <= ?1 ORDER BY expires_at, snapshot_id LIMIT ?2",
+    )
+    .bind(now)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns snapshots ordered by size, largest first, for a storage limit check.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn by_size(conn: &mut SqliteConnection, limit: u32) -> Result<Vec<Snapshot>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM snapshots ORDER BY size DESC, created_at, snapshot_id LIMIT ?1",
+    )
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}

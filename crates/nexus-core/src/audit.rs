@@ -47,13 +47,54 @@ pub(crate) async fn settings_changed(
     key: String,
     value: Value,
 ) -> nexus_db::Result<()> {
+    record(
+        conn,
+        context,
+        AuditEventType::SettingsChanged,
+        key,
+        serde_json::json!({ "value": value }),
+    )
+    .await
+}
+
+/// Records a changed tag or tag assignment.
+///
+/// Call it in the same transaction as the tag change.
+pub(crate) async fn tags_changed(
+    conn: &mut SqliteConnection,
+    context: &RequestContext,
+    target: String,
+    details: Value,
+) -> nexus_db::Result<()> {
+    record(conn, context, AuditEventType::TagsChanged, target, details).await
+}
+
+/// Records a change to folder colours, pins or recently opened entries.
+///
+/// Call it in the same transaction as the interface data.
+pub(crate) async fn ui_changed(
+    conn: &mut SqliteConnection,
+    context: &RequestContext,
+    target: String,
+    details: Value,
+) -> nexus_db::Result<()> {
+    record(conn, context, AuditEventType::UiChanged, target, details).await
+}
+
+async fn record(
+    conn: &mut SqliteConnection,
+    context: &RequestContext,
+    event_type: AuditEventType,
+    target: String,
+    details: Value,
+) -> nexus_db::Result<()> {
     let event = NewAuditEvent {
         ts: now_ms(),
         principal: context.principal.to_string(),
-        event_type: AuditEventType::SettingsChanged,
+        event_type,
         op_id: None,
-        target: Some(key),
-        details: Some(serde_json::json!({ "value": value })),
+        target: Some(target),
+        details: Some(details),
     };
     audit::insert(conn, &event).await?;
     Ok(())
