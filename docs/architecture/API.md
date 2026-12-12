@@ -166,7 +166,9 @@ Schreibende Dateimethoden (S5-04):
   Protokollfehler gemeldet (z. B. `CONFLICT`, `ALREADY_EXISTS`, `NOT_SUPPORTED`).
 - Rechte und Schutzliste (SECURITY.md 3) werden **vor** jeder Wirkung geprüft; Agenten erhalten `PERMISSION_DENIED`.
   Nach Erfolg wird der Index für genau die geänderten Pfade aktualisiert und `index.changed` gesendet; `uid`, Tags,
-  Farbe und Pin bleiben bei Umbenennen und Verschieben erhalten (D-137).
+  Farbe und Pin bleiben bei Umbenennen und Verschieben erhalten (D-137). Nach dem Kopieren eines **Ordners** liest
+  NEXUS den kopierten Teilbaum einmal vollständig in den Index, damit der Explorer den Inhalt sofort zeigt und nicht
+  auf den Watcher wartet (S5-10).
 - Sperren umfassen zusätzlich alle Vorfahren der betroffenen Pfade. Eine Operation auf einem Ordner und eine
   Operation in seinem Unterbaum laufen deshalb nacheinander und nicht gleichzeitig.
 

@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- The Explorer performs the real file actions: New folder, inline Rename (F2), Move to… and Copy to
+  the same storage area (Ctrl+C / Ctrl+V), Delete (Del) and Undo (Ctrl+Z). Delete always asks
+  “Move to the recycle bin?” with the number of entries and never removes a file without that
+  confirmation. File shortcuts ignore keys while a text field owns the focus. Every success shows a
+  toast; only operations that `ops.undo` can reverse offer Undo, and a created or copied folder warns
+  first that the whole folder goes to the recycle bin (S5-10).
+- The conflict dialog offers Skip, Keep both (“name (2)”) and Replace. Replace is available for a
+  file over a file only and names the safety copy that keeps the old content recoverable. `ALREADY_EXISTS`,
+  `LOCKED`, `CONFLICT`, `no_recycle_bin` and every `UNDO_NOT_POSSIBLE` reason have plain sentences,
+  and Activity explains `RECOVERY_UNCLEAR` and `RECOVERY_NOT_EXECUTED` with “Please check the file
+  yourself” (S5-10).
+- Activity reads the real history from `ops.history`, shows time, status, caller and the steps from
+  `ops.get`, and offers Undo where the core allows it. Home shows the last operations. Ctrl+Z undoes
+  only the last operation of this window, never a foreign one (S5-10).
+- The screenshots show the file context menu, the conflict dialog and the populated Activity view
+  (S5-10).
 - The core now recovers interrupted operations at startup, before it answers the first request. Every
   `pending` item is classified from the state on disk: equal to `post_*` becomes `done`, equal to
   `pre_*` becomes `failed` (`RECOVERY_NOT_EXECUTED`), anything else becomes `failed`
@@ -67,6 +83,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- A copied folder shows its whole content immediately: the copied subtree is read into the index
+  once after the copy instead of waiting for the watcher (S5-10).
 - The scan for snapshot rows whose file disappeared now walks **all** rows with a keyset cursor; the
   first page being complete no longer hides a later missing file (S5-05 review finding 1, S5-07).
 - `operation_items` now records the observed `post_*` values while the item is still `pending`, so a

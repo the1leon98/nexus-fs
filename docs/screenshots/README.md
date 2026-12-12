@@ -15,8 +15,10 @@ byte-identical.
 |---|---|---|
 | `s02-explorer.png` | Explorer with an invented storage area: folder cards, file list, sidebar, details panel and status bar | Sprint 2 |
 | `s03-search.png` | Search with filters, name/content hits and a context line from `files.read` | Sprint 4 |
-| `s04-home.png` | Home with pinned and recently opened folders from the fixture core; Activity stays empty until Sprint 6 | Sprint 4 |
+| `s04-home.png` | Home with pinned and recently opened folders from the fixture core; the Activity card shows the last operations | Sprint 4 |
 | `s05-context-menu-folder.png` | Folder context menu with Open, Pin to Home and the five folder colours | Sprint 4 |
 | `s06-explorer-grid.png` | Explorer in the grid view with two selected files | Sprint 4 |
 | `s07-explorer-preview.png` | Details panel with a text preview of the selected JSON file | Sprint 4 |
-| `s01-activity.png` | Activity with honest empty states (approvals arrive in Sprint 6) | Sprint 1 |
+| `s08-context-menu-file.png` | File context menu with the active Rename, Copy, Move to… and Delete entries | Sprint 5 |
+| `s09-conflict-dialog.png` | Conflict dialog with Skip, Keep both and Replace and the hint about the safety copy | Sprint 5 |
+| `s01-activity.png` | Activity with the real operation history from `ops.history` (approvals arrive in Sprint 6) | Sprint 1 |
