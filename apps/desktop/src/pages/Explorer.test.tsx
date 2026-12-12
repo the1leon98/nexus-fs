@@ -227,28 +227,52 @@ describe("ExplorerPage", () => {
     ).toContain("2 files selected");
   });
 
-  it("leaves F2, Del, Ctrl+C, Ctrl+Shift+M and Ctrl+Z without effect", async () => {
+  it("never deletes without a confirmation and ignores shortcuts inside a text field", async () => {
     await renderExplorer();
     fireEvent.click(rowFor("Campaign Brief Q1.pdf"));
     const grid = screen.getByRole("grid", { name: "Files" });
 
-    for (const press of [
-      { key: "F2" },
-      { key: "Delete" },
-      { key: "c", ctrlKey: true },
-      { key: "M", ctrlKey: true, shiftKey: true },
-      { key: "z", ctrlKey: true },
-    ]) {
-      fireEvent.keyDown(grid, press);
-    }
+    // Delete only asks; cancelling keeps the file.
+    fireEvent.keyDown(grid, { key: "Delete" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Move to the recycle bin?",
+    });
+    expect(dialog.textContent).toContain("Move 1 entry to the Windows recycle bin?");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(rowFor("Campaign Brief Q1.pdf")).toBeTruthy();
 
+    // F2 starts the inline rename field.
+    fireEvent.keyDown(grid, { key: "F2" });
+    const field = screen.getByLabelText("New name") as HTMLInputElement;
+    expect(field.value).toBe("Campaign Brief Q1.pdf");
+
+    // While the field owns the focus, Delete and Ctrl+Z do nothing.
+    fireEvent.keyDown(field, { key: "Delete" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel rename" }));
+
+    // Outside the field Ctrl+Z is honest: this session did nothing yet.
+    fireEvent.keyDown(grid, { key: "z", ctrlKey: true });
+    expect(screen.getByRole("status").textContent).toContain(
+      "Nothing to undo from this session.",
+    );
     expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
       "true",
     );
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(
-      screen.getByRole("complementary", { name: "Details" }).textContent,
-    ).toContain("Campaign Brief Q1.pdf");
+  });
+
+  it("creates a folder with Undo and deletes a file only after confirmation", async () => {
+    await renderExplorer();
+
+    fireEvent.click(screen.getByRole("button", { name: "New folder" }));
+    const name = screen.getByLabelText("Folder name");
+    fireEvent.change(name, { target: { value: "Moodboard" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create folder" }));
+
+    expect(await screen.findByText(/Created folder “Moodboard”/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
   it("remembers the chosen view after a remount", async () => {

@@ -2,13 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, UIEvent } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
+import type { PathRef } from "../generated/protocol";
 import { useFileMetadata } from "../data/useFolder";
+import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
 import { useUiData } from "../app/uiData";
 import { getPreferenceStorage } from "../app/sidebarState";
 import { readViewPreference, writeViewPreference, type ExplorerView } from "../app/viewState";
-import { nexusCall } from "../lib/nexus";
+import { NexusCallError, nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
+import { describeOperationError } from "../lib/operationText";
+import { operationTouchesFolder } from "../lib/operations";
+import { baseName, isEditableTarget, isPlainControl, joinRelative } from "../lib/shortcuts";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
 import { summaryKey, useFolderSummaries } from "../data/useFolderSummaries";
 import { keepSelection, sameSelection } from "../lib/selection";
@@ -17,9 +22,14 @@ import { FileGrid } from "../components/FileGrid";
 import { DetailsPanel } from "../components/DetailsPanel";
 import { FolderCard } from "../components/FolderCard";
 import { ContextMenu } from "../components/ContextMenu";
+import { ConflictDialog } from "../components/ConflictDialog";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MoveToDialog } from "../components/MoveToDialog";
+import { PromptDialog } from "../components/PromptDialog";
 import { Toast } from "../components/Toast";
 
 type ViewMode = ExplorerView;
+type ConflictPolicy = "rename" | "replace";
 
 interface ToastState {
   readonly message: string;
@@ -36,6 +46,29 @@ interface MenuState {
   readonly folderId?: string;
 }
 
+interface ConflictState {
+  readonly names: readonly string[];
+  readonly canReplace: boolean;
+  readonly apply: (policy: ConflictPolicy) => void;
+}
+
+interface PreviewState {
+  readonly title: string;
+  readonly message: string;
+  readonly run: () => void;
+}
+
+interface UndoConfirmState {
+  readonly opId: string;
+  readonly summary: string;
+}
+
+interface ClipboardState {
+  readonly rootId: string;
+  readonly targets: readonly PathRef[];
+  readonly names: readonly string[];
+}
+
 interface ExplorerPageProps {
   readonly detailsOpen: boolean;
   readonly onCloseDetails: () => void;
@@ -43,6 +76,14 @@ interface ExplorerPageProps {
 }
 
 const NO_LABELS: readonly [string, string] = ["", ""];
+
+function targetOf(rootId: string, relPath: string): PathRef {
+  return { root_id: rootId, rel_path: relPath };
+}
+
+function isAlreadyExists(reason: unknown): boolean {
+  return reason instanceof NexusCallError && reason.code === "ALREADY_EXISTS";
+}
 
 /** Explorer with real folders and files from the core (UI_SPEC.md 4.2). */
 export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: ExplorerPageProps) {
@@ -65,6 +106,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     clearReveal,
   } = useWorkspace();
   const ui = useUiData();
+  const operations = useOperations();
 
   const [view, setViewState] = useState<ViewMode>(() =>
     readViewPreference(getPreferenceStorage()),
@@ -75,6 +117,14 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [deleteFiles, setDeleteFiles] = useState<readonly ExplorerFile[] | null>(null);
+  const [conflict, setConflict] = useState<ConflictState | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [moveFiles, setMoveFiles] = useState<readonly ExplorerFile[] | null>(null);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [undoConfirm, setUndoConfirm] = useState<UndoConfirmState | null>(null);
+  const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const previousFiles = useRef<readonly ExplorerFile[]>([]);
 
   const files = useMemo<ExplorerFile[]>(
@@ -133,6 +183,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     setAnchorId(null);
     setDetailFileId(null);
     setTagPickerOpen(false);
+    setRenamingId(null);
     setSelection({ count: 0, sizeBytes: 0 });
   }, [currentRoot?.root_id, relPath, sort, order, setSelection]);
 
@@ -142,6 +193,13 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       reloadListing();
     }
   }, [reloadListing, ui.revision]);
+
+  // An operation or an undo changes the folder; the recorded operation bumps the revision.
+  useEffect(() => {
+    if (operations.revision > 0) {
+      reloadListing();
+    }
+  }, [operations.revision, reloadListing]);
 
   // A rename outside NEXUS changes the path but keeps the stable `uid`. Move the selection to the
   // new path instead of dropping it (S5-00).
@@ -228,6 +286,78 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
 
   function handleSort(key: FileTableSortKey, direction: "asc" | "desc") {
     setSort(key, direction);
+  }
+
+  function showSuccess(
+    message: string,
+    undo?: { readonly opId: string; readonly summary: string },
+  ) {
+    setToast({
+      message,
+      tone: "success",
+      actionLabel: undo === undefined ? undefined : "Undo",
+      onAction:
+        undo === undefined
+          ? undefined
+          : () => {
+              void requestUndo(undo.opId, undo.summary);
+            },
+    });
+  }
+
+  async function afterOperation(result: {
+    readonly op_id: string;
+    readonly summary: string;
+  }, message: string, undoable = true) {
+    reloadListing();
+    if (undoable) {
+      await operations.record(result.op_id);
+      showSuccess(message, { opId: result.op_id, summary: result.summary });
+    } else {
+      await operations.record(result.op_id);
+      setToast({ message, tone: "success" });
+    }
+  }
+
+  async function requestUndo(opId: string, summary: string) {
+    try {
+      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      if (await operationTouchesFolder(result.operation)) {
+        setUndoConfirm({ opId, summary });
+        return;
+      }
+      await performUndo(opId);
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  async function performUndo(opId: string) {
+    setUndoConfirm(null);
+    try {
+      await operations.undo(opId);
+      reloadListing();
+      setToast({ message: "The operation was undone.", tone: "success" });
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  function requestUndoLast() {
+    const last = operations.lastSessionOperation;
+    if (last === null) {
+      setToast({ message: "Nothing to undo from this session.", tone: "info" });
+      return;
+    }
+    void requestUndo(last.op_id, last.summary);
+  }
+
+  function openConflict(
+    names: readonly string[],
+    canReplace: boolean,
+    apply: (policy: ConflictPolicy) => void,
+  ) {
+    setConflict({ names, canReplace, apply });
   }
 
   async function handleFolderColor(folderId: string, color: FolderColor) {
@@ -333,6 +463,353 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     });
   }
 
+  // ---- File actions (S5-10) --------------------------------------------------------------
+
+  async function createFolder(name: string) {
+    if (currentRoot === null) {
+      return;
+    }
+    setNewFolderOpen(false);
+    try {
+      const result = await nexusCall({
+        method: "files.create",
+        params: {
+          target: targetOf(currentRoot.root_id, joinRelative(relPath, name)),
+          kind: "folder",
+          conflict: "fail",
+        },
+      });
+      await afterOperation(result, `Created folder “${name}”`);
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  function beginRename(file: ExplorerFile) {
+    setSelectedIds([file.id]);
+    setAnchorId(file.id);
+    setDetailFileId(file.id);
+    setRenamingId(file.id);
+  }
+
+  async function submitRename(file: ExplorerFile, name: string) {
+    setRenamingId(null);
+    if (currentRoot === null) {
+      return;
+    }
+    const trimmed = name.trim();
+    if (trimmed.length === 0 || trimmed === file.name) {
+      return;
+    }
+    try {
+      const result = await nexusCall({
+        method: "files.rename",
+        params: {
+          target: targetOf(currentRoot.root_id, file.id),
+          new_name: trimmed,
+        },
+      });
+      await afterOperation(result, `Renamed “${file.name}” to “${trimmed}”`);
+    } catch (reason) {
+      if (isAlreadyExists(reason)) {
+        setToast({ message: "An entry with this name already exists.", tone: "info" });
+      } else {
+        setToast({ message: describeOperationError(reason), tone: "info" });
+      }
+    }
+  }
+
+  function requestDelete(filesToDelete: readonly ExplorerFile[]) {
+    if (filesToDelete.length === 0) {
+      return;
+    }
+    setDeleteFiles(filesToDelete);
+  }
+
+  async function performDelete(filesToDelete: readonly ExplorerFile[]) {
+    setDeleteFiles(null);
+    if (currentRoot === null) {
+      return;
+    }
+    const count = filesToDelete.length;
+    try {
+      const result = await nexusCall({
+        method: "files.delete",
+        params: {
+          targets: filesToDelete.map((file) => targetOf(currentRoot.root_id, file.id)),
+        },
+      });
+      const entries = count === 1 ? "1 entry" : `${count} entries`;
+      await afterOperation(
+        result,
+        `Moved ${entries} to the recycle bin. You can restore them in Windows Explorer.`,
+        false,
+      );
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  function copyToClipboard(filesToCopy: readonly ExplorerFile[]) {
+    if (currentRoot === null || filesToCopy.length === 0) {
+      return;
+    }
+    setClipboard({
+      rootId: currentRoot.root_id,
+      targets: filesToCopy.map((file) => targetOf(currentRoot.root_id, file.id)),
+      names: filesToCopy.map((file) => file.name),
+    });
+    setToast({
+      message: `${filesToCopy.length === 1 ? "1 entry" : `${filesToCopy.length} entries`} ready to paste`,
+      tone: "info",
+    });
+  }
+
+  async function performCopy(
+    filesToCopy: readonly ExplorerFile[],
+    destRel: string,
+    policy: ConflictPolicy | "fail",
+  ) {
+    if (currentRoot === null) {
+      return;
+    }
+    const names = filesToCopy.map((file) => file.name);
+    const run = (next: ConflictPolicy | "fail") =>
+      performCopy(filesToCopy, destRel, next);
+    try {
+      const result = await nexusCall({
+        method: "files.copy",
+        params: {
+          targets: filesToCopy.map((file) => targetOf(currentRoot.root_id, file.id)),
+          target_dir: targetOf(currentRoot.root_id, destRel),
+          conflict: policy,
+        },
+      });
+      const count = filesToCopy.length;
+      await afterOperation(
+        result,
+        `Copied ${count === 1 ? "1 entry" : `${count} entries`}`,
+      );
+    } catch (reason) {
+      if (isAlreadyExists(reason)) {
+        openConflict(names, true, run);
+      } else {
+        setToast({ message: describeOperationError(reason), tone: "info" });
+      }
+    }
+  }
+
+  async function pasteClipboard() {
+    if (clipboard === null) {
+      setToast({ message: "Copy a file first (Ctrl+C).", tone: "info" });
+      return;
+    }
+    if (currentRoot === null || clipboard.rootId !== currentRoot.root_id) {
+      setToast({
+        message: "Copying is only possible within the same storage area.",
+        tone: "info",
+      });
+      return;
+    }
+    const sources = files.filter((file) => clipboard.targets.some((target) => "rel_path" in target && target.rel_path === file.id));
+    if (sources.length === 0) {
+      setToast({ message: "The copied entries are no longer in this folder.", tone: "info" });
+      return;
+    }
+    if (sources.length > 1) {
+      await previewThen(
+        async () => {
+          const result = await nexusCall({
+            method: "files.copy",
+            params: {
+              targets: sources.map((file) => targetOf(currentRoot.root_id, file.id)),
+              target_dir: targetOf(currentRoot.root_id, relPath),
+              conflict: "fail",
+              dry_run: true,
+            },
+          });
+          return result.status === "previewed"
+            ? `${result.summary}. Files land in this folder, so NEXUS will ask before overwriting.`
+            : result.summary;
+        },
+        `Copy ${sources.length} entries?`,
+        () => void performCopy(sources, relPath, "fail"),
+        {
+          names: sources.map((file) => file.name),
+          run: (policy) => void performCopy(sources, relPath, policy),
+        },
+      );
+      return;
+    }
+    await performCopy(sources, relPath, "fail");
+  }
+
+  async function performMove(
+    filesToMove: readonly ExplorerFile[],
+    destRel: string,
+    policy: ConflictPolicy | "fail",
+  ) {
+    if (currentRoot === null) {
+      return;
+    }
+    const names = filesToMove.map((file) => file.name);
+    const run = (next: ConflictPolicy | "fail") =>
+      performMove(filesToMove, destRel, next);
+    try {
+      const result = await nexusCall({
+        method: "files.move",
+        params: {
+          targets: filesToMove.map((file) => targetOf(currentRoot.root_id, file.id)),
+          target_dir: targetOf(currentRoot.root_id, destRel),
+          conflict: policy,
+        },
+      });
+      const count = filesToMove.length;
+      await afterOperation(
+        result,
+        `Moved ${count === 1 ? "1 entry" : `${count} entries`} to “${destRel.length === 0 ? currentRoot.display_name : baseName(destRel)}”`,
+      );
+    } catch (reason) {
+      if (isAlreadyExists(reason)) {
+        openConflict(names, true, run);
+      } else {
+        setToast({ message: describeOperationError(reason), tone: "info" });
+      }
+    }
+  }
+
+  async function previewThen(
+    dryRun: () => Promise<string>,
+    title: string,
+    run: () => void,
+    conflictAction?: {
+      readonly names: readonly string[];
+      readonly run: (policy: ConflictPolicy) => void;
+    },
+  ) {
+    try {
+      const message = await dryRun();
+      setPreview({ title, message, run });
+    } catch (reason) {
+      if (isAlreadyExists(reason)) {
+        if (conflictAction !== undefined) {
+          openConflict(conflictAction.names, true, conflictAction.run);
+        } else {
+          setToast({
+            message: "An entry with this name already exists. Choose the entries again.",
+            tone: "info",
+          });
+        }
+      } else {
+        setToast({ message: describeOperationError(reason), tone: "info" });
+      }
+    }
+  }
+
+  function openMoveFor(filesToMove: readonly ExplorerFile[]) {
+    if (filesToMove.length === 0) {
+      return;
+    }
+    setMoveFiles(filesToMove);
+  }
+
+  async function moveToFolder(filesToMove: readonly ExplorerFile[], destRel: string) {
+    setMoveFiles(null);
+    if (filesToMove.length < 2) {
+      await performMove(filesToMove, destRel, "fail");
+      return;
+    }
+    await previewThen(
+      async () => {
+        const result = await nexusCall({
+          method: "files.move",
+          params: {
+            targets: filesToMove.map((file) => targetOf(currentRoot!.root_id, file.id)),
+            target_dir: targetOf(currentRoot!.root_id, destRel),
+            conflict: "fail",
+            dry_run: true,
+          },
+        });
+        return result.summary;
+      },
+      `Move ${filesToMove.length} entries?`,
+      () => void performMove(filesToMove, destRel, "fail"),
+      {
+        names: filesToMove.map((file) => file.name),
+        run: (policy) => void performMove(filesToMove, destRel, policy),
+      },
+    );
+  }
+
+  // File keys only work outside a text field and outside an open dialog (task S5-10).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (
+        menu !== null ||
+        tagPickerOpen ||
+        renamingId !== null ||
+        deleteFiles !== null ||
+        conflict !== null ||
+        preview !== null ||
+        moveFiles !== null ||
+        newFolderOpen ||
+        undoConfirm !== null
+      ) {
+        return;
+      }
+      const ctrl = isPlainControl(event);
+      const key = event.key.toLowerCase();
+
+      if (event.key === "F2") {
+        if (selectedFiles.length !== 1) {
+          setToast({ message: "Select one file to rename.", tone: "info" });
+          return;
+        }
+        event.preventDefault();
+        beginRename(selectedFiles[0]!);
+        return;
+      }
+      if (event.key === "Delete") {
+        if (selectedFiles.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        requestDelete(selectedFiles);
+        return;
+      }
+      if (ctrl && !event.shiftKey && key === "c") {
+        if (selectedFiles.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        copyToClipboard(selectedFiles);
+        return;
+      }
+      if (ctrl && !event.shiftKey && key === "v") {
+        event.preventDefault();
+        void pasteClipboard();
+        return;
+      }
+      if (ctrl && event.shiftKey && key === "m") {
+        if (selectedFiles.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        openMoveFor(selectedFiles);
+        return;
+      }
+      if (ctrl && !event.shiftKey && key === "z") {
+        event.preventDefault();
+        requestUndoLast();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     const element = event.currentTarget;
     if (
@@ -384,6 +861,12 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   const tableSort: FileTableSortKey = sort === "modified" || sort === "size" ? sort : "name";
   const folderMenu =
     menu?.kind === "folder" ? folderCards.find((folder) => folder.id === menu.folderId) : undefined;
+  const menuFiles =
+    menu?.kind === "file" && menu.file
+      ? selectedFiles.some((file) => file.id === menu.file!.id)
+        ? selectedFiles
+        : [menu.file]
+      : [];
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -420,7 +903,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
             </div>
             <button
               type="button"
-              onClick={showUnavailable}
+              onClick={() => setNewFolderOpen(true)}
               className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
               <FolderPlus size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -481,6 +964,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
             onLoadMore={listing.nextCursor === null ? undefined : listing.loadMore}
             loadingMore={listing.loadingMore}
             emptyMessage="This folder has no files."
+            renamingId={renamingId}
+            onRenameSubmit={(file, name) => void submitRename(file as ExplorerFile, name)}
+            onRenameCancel={() => setRenamingId(null)}
           />
         ) : (
           <FileGrid
@@ -492,6 +978,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
             onContextMenu={(file, position) =>
               setMenu({ kind: "file", file: file as ExplorerFile, x: position.x, y: position.y })
             }
+            renamingId={renamingId}
+            onRenameSubmit={(file, name) => void submitRename(file as ExplorerFile, name)}
+            onRenameCancel={() => setRenamingId(null)}
           />
         )}
       </div>
@@ -530,7 +1019,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
           onOpen={
             menu.kind === "folder" && folderMenu
               ? () => openFolder(currentRoot.root_id, folderMenu.id)
-              : undefined
+              : menu.file
+                ? () => openEntry(menu.file!)
+                : undefined
           }
           onPin={
             menu.kind === "folder" && folderMenu
@@ -545,6 +1036,110 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
               ? (color) => void handleFolderColor(folderMenu.id, color)
               : undefined
           }
+          onRename={
+            menu.kind === "file" && menu.file ? () => beginRename(menu.file!) : undefined
+          }
+          onCopy={
+            menu.kind === "file" ? () => copyToClipboard(menuFiles) : undefined
+          }
+          onMove={
+            menu.kind === "file" ? () => openMoveFor(menuFiles) : undefined
+          }
+          onDelete={
+            menu.kind === "file" ? () => requestDelete(menuFiles) : undefined
+          }
+          onShowHistory={
+            menu.kind === "file"
+              ? () =>
+                  setToast({
+                    message: "See Activity for the full history.",
+                    tone: "info",
+                  })
+              : undefined
+          }
+        />
+      ) : null}
+
+      {newFolderOpen ? (
+        <PromptDialog
+          title="New folder"
+          label="Folder name"
+          initialValue="New folder"
+          confirmLabel="Create folder"
+          onConfirm={(name) => void createFolder(name)}
+          onCancel={() => setNewFolderOpen(false)}
+        />
+      ) : null}
+
+      {deleteFiles !== null ? (
+        <ConfirmDialog
+          title="Move to the recycle bin?"
+          message={`Move ${deleteFiles.length} ${deleteFiles.length === 1 ? "entry" : "entries"} to the Windows recycle bin?`}
+          detail="NEXUS never deletes permanently. You can restore deleted files in Windows Explorer."
+          confirmLabel="Move to recycle bin"
+          tone="danger"
+          onConfirm={() => void performDelete(deleteFiles)}
+          onCancel={() => setDeleteFiles(null)}
+        />
+      ) : null}
+
+      {conflict !== null ? (
+        <ConflictDialog
+          names={conflict.names}
+          canReplace={conflict.canReplace}
+          onCancel={() => setConflict(null)}
+          onSkip={() => {
+            setConflict(null);
+            setToast({ message: "Nothing was changed.", tone: "info" });
+          }}
+          onRename={() => {
+            const apply = conflict.apply;
+            setConflict(null);
+            apply("rename");
+          }}
+          onReplace={() => {
+            const apply = conflict.apply;
+            setConflict(null);
+            apply("replace");
+          }}
+        />
+      ) : null}
+
+      {preview !== null ? (
+        <ConfirmDialog
+          title={preview.title}
+          message={preview.message}
+          detail="Nothing has been changed yet. The preview came from a dry run."
+          confirmLabel="Continue"
+          onConfirm={() => {
+            const run = preview.run;
+            setPreview(null);
+            run();
+          }}
+          onCancel={() => setPreview(null)}
+        />
+      ) : null}
+
+      {moveFiles !== null ? (
+        <MoveToDialog
+          rootId={currentRoot.root_id}
+          rootName={currentRoot.display_name}
+          currentRelPath={relPath}
+          count={moveFiles.length}
+          onConfirm={(destRel) => void moveToFolder(moveFiles, destRel)}
+          onCancel={() => setMoveFiles(null)}
+        />
+      ) : null}
+
+      {undoConfirm !== null ? (
+        <ConfirmDialog
+          title="Undo this operation?"
+          message={`Undo “${undoConfirm.summary}”?`}
+          detail="This operation created or copied a folder. Undoing it moves the whole folder and everything inside it to the Windows recycle bin."
+          confirmLabel="Undo"
+          tone="danger"
+          onConfirm={() => void performUndo(undoConfirm.opId)}
+          onCancel={() => setUndoConfirm(null)}
         />
       ) : null}
 

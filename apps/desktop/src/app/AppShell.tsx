@@ -13,6 +13,7 @@ import {
 import { useRecentTracking } from "./useRecentTracking";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
+import { OperationsProvider } from "../data/useOperations";
 import { readStartupError } from "../lib/startup";
 import type { SearchHit } from "../lib/search";
 import { ActivityPage } from "../pages/Activity";
@@ -315,7 +316,9 @@ export function AppShell() {
   return (
     <WorkspaceProvider>
       <UiDataProvider>
-        <ShellLayout />
+        <OperationsProvider>
+          <ShellLayout />
+        </OperationsProvider>
       </UiDataProvider>
     </WorkspaceProvider>
   );

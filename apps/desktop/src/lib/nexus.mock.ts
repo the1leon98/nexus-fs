@@ -1,6 +1,12 @@
 import type {
   Event,
   FileEntryDto,
+  OperationDetailDto,
+  OperationItemDetailDto,
+  OperationKindDto,
+  OperationResultDto,
+  OperationStatusDto,
+  OperationSummaryDto,
   PinnedEntryDto,
   RecentEntryDto,
   RpcRequest,
@@ -17,6 +23,7 @@ import filesFixture from "../../e2e/fixtures/files-list.json";
 import fileContentsFixture from "../../e2e/fixtures/file-contents.json";
 import fileBinaryFixture from "../../e2e/fixtures/file-binary.json";
 import uiDataFixture from "../../e2e/fixtures/ui-data.json";
+import opsHistoryFixture from "../../e2e/fixtures/ops-history.json";
 import eventSchedule from "../../e2e/fixtures/events.json";
 
 /**
@@ -71,6 +78,92 @@ let recent: RecentEntryDto[] = uiFixture.recent.map((entry) => ({
 }));
 let nextTagNumber = 1;
 let displayName = "";
+
+interface OperationFixture {
+  readonly op_id: string;
+  readonly kind: OperationKindDto;
+  readonly status: OperationStatusDto;
+  readonly summary: string;
+  readonly principal: string;
+  readonly root_id: string;
+  readonly minutes_ago: number;
+  readonly error_code?: string | null;
+  readonly items: readonly OperationItemDetailDto[];
+}
+
+interface MockOperation {
+  summary: OperationSummaryDto;
+  detail: OperationDetailDto;
+  /** Reverses the in-memory change for `ops.undo`; absent for the demo history. */
+  undo?: () => void;
+}
+
+const operationFixture = opsHistoryFixture as { operations: readonly OperationFixture[] };
+let operations: MockOperation[] = operationFixture.operations.map((entry) => {
+  const createdAt = Date.now() - entry.minutes_ago * 60_000;
+  const items: OperationItemDetailDto[] = entry.items.map((item) => ({ ...item }));
+  return {
+    summary: {
+      op_id: entry.op_id,
+      kind: entry.kind,
+      status: entry.status,
+      summary: entry.summary,
+      principal: entry.principal,
+      root_id: entry.root_id,
+      created_at: createdAt,
+      started_at: createdAt,
+      finished_at: createdAt + 400,
+      error_code: entry.error_code ?? null,
+      undo_of: null,
+      undone_by: null,
+    },
+    detail: {
+      op_id: entry.op_id,
+      kind: entry.kind,
+      status: entry.status,
+      summary: entry.summary,
+      principal: entry.principal,
+      root_id: entry.root_id,
+      created_at: createdAt,
+      started_at: createdAt,
+      finished_at: createdAt + 400,
+      error_code: entry.error_code ?? null,
+      undo_of: null,
+      undone_by: null,
+      items,
+    },
+  };
+});
+let nextOperationNumber = operationFixture.operations.length + 1;
+
+class MockRpcError extends Error {
+  readonly code: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(code: string, message: string, details?: Record<string, unknown>) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function mockErrorEnvelope(id: RpcRequest["id"], error: unknown): unknown {
+  const code = error instanceof MockRpcError ? error.code : "INTERNAL";
+  const message =
+    error instanceof Error && error.message.length > 0
+      ? error.message
+      : "The fixture could not complete the change.";
+  const details = error instanceof MockRpcError ? error.details : undefined;
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: -32602,
+      message,
+      data: { nexus_code: code, retryable: false, ...(details === undefined ? {} : { details }) },
+    },
+  };
+}
 
 /**
  * The timed event script only runs when the Playwright page asks for it with `?mock-events=1`
@@ -542,6 +635,518 @@ function addRoot(path: string, displayName?: string | null): RootDto {
   };
 }
 
+// ---- File actions against the in-memory fixture (S5-10) --------------------------------
+
+function parentOf(relPath: string): string {
+  const cut = relPath.lastIndexOf("\\");
+  return cut < 0 ? "" : relPath.slice(0, cut);
+}
+
+function nameOf(relPath: string): string {
+  return relPath.slice(relPath.lastIndexOf("\\") + 1);
+}
+
+function joinRelative(folder: string, name: string): string {
+  return folder.length === 0 ? name : `${folder}\\${name}`;
+}
+
+function absoluteFor(relPath: string): string {
+  return `${baseRoots[0]?.path ?? "D:\\NEXUS Demo\\Projects"}\\${relPath}`;
+}
+
+function withoutExtension(name: string): { stem: string; extension: string } {
+  const dot = name.lastIndexOf(".");
+  return dot > 0
+    ? { stem: name.slice(0, dot), extension: name.slice(dot) }
+    : { stem: name, extension: "" };
+}
+
+function numberedName(name: string, number: number): string {
+  const { stem, extension } = withoutExtension(name);
+  return `${stem} (${number})${extension}`;
+}
+
+function ensureFolderList(folder: string): FileEntryDto[] {
+  listings[folder] ??= [];
+  return listings[folder];
+}
+
+function entryAt(relPath: string): FileEntryDto | undefined {
+  return (listings[parentOf(relPath)] ?? []).find(
+    (entry) => entry.rel_path.toLowerCase() === relPath.toLowerCase(),
+  );
+}
+
+function createEntry(rawRelPath: string, kind: "file" | "folder"): FileEntryDto {
+  const now = Date.now();
+  return {
+    name: nameOf(rawRelPath),
+    rel_path: rawRelPath,
+    kind,
+    size: kind === "file" ? 0 : null,
+    created_at: now,
+    modified_at: now,
+    hidden: false,
+    read_only: false,
+  };
+}
+
+function chooseDestination(
+  folder: string,
+  name: string,
+  isFolder: boolean,
+  policy: "fail" | "rename" | "replace",
+  used: readonly string[],
+): string {
+  const taken = (candidate: string): boolean =>
+    used.some((other) => other.toLowerCase() === candidate.toLowerCase()) ||
+    ensureFolderList(folder).some(
+      (entry) => entry.name.toLowerCase() === candidate.toLowerCase(),
+    );
+  if (!taken(name)) {
+    return name;
+  }
+  if (policy === "fail") {
+    throw new MockRpcError("ALREADY_EXISTS", "The target already exists");
+  }
+  if (policy === "rename") {
+    for (let number = 2; number <= 1000; number += 1) {
+      const candidate = numberedName(name, number);
+      if (!taken(candidate)) {
+        return candidate;
+      }
+    }
+    throw new MockRpcError("ALREADY_EXISTS", "No free name was found");
+  }
+  const existing = ensureFolderList(folder).find(
+    (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (isFolder || existing?.kind === "folder") {
+    throw new MockRpcError(
+      "NOT_SUPPORTED",
+      "Only a file can replace another file",
+    );
+  }
+  return name;
+}
+
+function removeEntry(relPath: string): FileEntryDto {
+  const parent = parentOf(relPath);
+  const list = ensureFolderList(parent);
+  const entry = list.find(
+    (candidate) => candidate.rel_path.toLowerCase() === relPath.toLowerCase(),
+  );
+  if (entry === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The entry no longer exists");
+  }
+  listings[parent] = list.filter((candidate) => candidate !== entry);
+  const prefix = `${relPath.toLowerCase()}\\`;
+  for (const key of Object.keys(listings)) {
+    if (key.toLowerCase().startsWith(prefix)) {
+      delete listings[key];
+    }
+  }
+  return entry;
+}
+
+function removeQuietly(relPath: string): void {
+  try {
+    removeEntry(relPath);
+  } catch {
+    // Already gone, exactly like an entry that the user removed in the meantime.
+  }
+}
+
+function moveUiKeys(oldRelPath: string, newRelPath: string): void {
+  const prefix = `${oldRelPath.toLowerCase()}\\`;
+  const adjust = (key: string): string => newRelPath + key.slice(oldRelPath.length);
+  const affected = (key: string): boolean =>
+    key.toLowerCase() === oldRelPath.toLowerCase() ||
+    key.toLowerCase().startsWith(prefix);
+  for (const [key, value] of [...tagAssignments]) {
+    if (affected(key)) {
+      tagAssignments.delete(key);
+      tagAssignments.set(adjust(key), value);
+    }
+  }
+  for (const [key, value] of [...folderColors]) {
+    if (affected(key)) {
+      folderColors.delete(key);
+      folderColors.set(adjust(key), value);
+    }
+  }
+}
+
+function copySubtree(sourceRelPath: string, destRelPath: string): void {
+  const prefix = sourceRelPath.toLowerCase();
+  const keys = Object.keys(listings).filter((key) => {
+    const lower = key.toLowerCase();
+    return lower === prefix || lower.startsWith(`${prefix}\\`);
+  });
+  for (const key of keys) {
+    const targetKey = destRelPath + key.slice(sourceRelPath.length);
+    listings[targetKey] = (listings[key] ?? []).map((entry) => ({
+      ...entry,
+      rel_path: destRelPath + entry.rel_path.slice(sourceRelPath.length),
+    }));
+  }
+}
+
+function moveSubtree(sourceRelPath: string, destRelPath: string): void {
+  copySubtree(sourceRelPath, destRelPath);
+  removeEntry(sourceRelPath);
+  moveUiKeys(sourceRelPath, destRelPath);
+}
+
+function recordOperation(
+  kind: OperationKindDto,
+  summary: string,
+  items: readonly OperationItemDetailDto[],
+  undo: (() => void) | undefined,
+  status: OperationStatusDto = "succeeded",
+  errorCode: string | null = null,
+): OperationResultDto {
+  const now = Date.now();
+  const opId = `op-mock-${nextOperationNumber}`;
+  nextOperationNumber += 1;
+  const summaryDto: OperationSummaryDto = {
+    op_id: opId,
+    kind,
+    status,
+    summary,
+    principal: "user:desktop",
+    root_id: demoRootId,
+    created_at: now,
+    started_at: now,
+    finished_at: now + 200,
+    error_code: errorCode,
+    undo_of: null,
+    undone_by: null,
+  };
+  const detail: OperationDetailDto = {
+    ...summaryDto,
+    items: items.map((item) => ({ ...item })),
+  };
+  operations = [{ summary: summaryDto, detail, undo }, ...operations];
+  return {
+    op_id: opId,
+    status,
+    summary,
+    items: items.map((item) => ({
+      seq: item.seq,
+      action: item.action,
+      status: item.status,
+      error_code: item.error_code,
+    })),
+  };
+}
+
+function createEntryOperation(params: {
+  readonly target: { readonly root_id: string; readonly rel_path: string };
+  readonly kind?: "file" | "folder";
+  readonly conflict?: "fail" | "rename" | "replace";
+}): OperationResultDto {
+  const kind = params.kind ?? "file";
+  const relPath = params.target.rel_path;
+  const folder = parentOf(relPath);
+  const name = chooseDestination(
+    folder,
+    nameOf(relPath),
+    kind === "folder",
+    params.conflict ?? "fail",
+    [],
+  );
+  const finalRel = joinRelative(folder, name);
+  ensureFolderList(folder);
+  if (entryAt(finalRel) !== undefined) {
+    removeEntry(finalRel);
+  }
+  listings[folder] = [
+    ...ensureFolderList(folder),
+    createEntry(finalRel, kind === "folder" ? "folder" : "file"),
+  ];
+  if (kind === "folder") {
+    listings[finalRel] = [];
+  }
+  const operationKind: OperationKindDto =
+    kind === "folder" ? "create_dir" : "create_file";
+  const summary = `${kind === "folder" ? "Create folder" : "Create file"} ${finalRel}`;
+  return recordOperation(
+    operationKind,
+    summary,
+    [
+      {
+        seq: 0,
+        action: kind === "folder" ? "mkdir" : "create",
+        dst_path: absoluteFor(finalRel),
+        status: "done",
+      },
+    ],
+    () => removeQuietly(finalRel),
+  );
+}
+
+function renameEntryOperation(
+  relPath: string,
+  newName: string,
+): OperationResultDto {
+  const entry = entryAt(relPath);
+  if (entry === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The entry no longer exists");
+  }
+  const folder = parentOf(relPath);
+  if (
+    ensureFolderList(folder).some(
+      (candidate) =>
+        candidate.name.toLowerCase() === newName.toLowerCase() &&
+        candidate !== entry,
+    )
+  ) {
+    throw new MockRpcError("ALREADY_EXISTS", "The target already exists");
+  }
+  const finalRel = joinRelative(folder, newName);
+  listings[folder] = ensureFolderList(folder).map((candidate) =>
+    candidate === entry
+      ? { ...candidate, name: newName, rel_path: finalRel }
+      : candidate,
+  );
+  if (entry.kind === "folder") {
+    const prefix = `${relPath.toLowerCase()}\\`;
+    for (const key of Object.keys(listings)) {
+      if (key.toLowerCase().startsWith(prefix)) {
+        const targetKey = finalRel + key.slice(relPath.length);
+        listings[targetKey] = (listings[key] ?? []).map((child) => ({
+          ...child,
+          rel_path: finalRel + child.rel_path.slice(relPath.length),
+        }));
+        delete listings[key];
+      }
+    }
+    moveUiKeys(relPath, finalRel);
+  }
+  return recordOperation(
+    "rename",
+    `Rename ${relPath} to ${newName}`,
+    [
+      {
+        seq: 0,
+        action: "rename",
+        src_path: absoluteFor(relPath),
+        dst_path: absoluteFor(finalRel),
+        status: "done",
+      },
+    ],
+    () => {
+      const current = entryAt(finalRel);
+      if (current === undefined) {
+        return;
+      }
+      const parent = parentOf(finalRel);
+      listings[parent] = ensureFolderList(parent).map((candidate) =>
+        candidate === current
+          ? { ...candidate, name: nameOf(relPath), rel_path: relPath }
+          : candidate,
+      );
+      moveUiKeys(finalRel, relPath);
+    },
+  );
+}
+
+function moveOrCopyOperation(
+  params: {
+    readonly targets: readonly { readonly rel_path: string }[];
+    readonly target_dir: { readonly rel_path: string };
+    readonly conflict?: "fail" | "rename" | "replace";
+  },
+  copying: boolean,
+): OperationResultDto {
+  const destRel = params.target_dir.rel_path;
+  const policy = params.conflict ?? "fail";
+  const used: string[] = [];
+  const items: OperationItemDetailDto[] = [];
+  const undos: (() => void)[] = [];
+  for (const [seq, target] of params.targets.entries()) {
+    const sourceRel = target.rel_path;
+    const source = entryAt(sourceRel);
+    if (source === undefined) {
+      throw new MockRpcError("NOT_FOUND", "The entry no longer exists");
+    }
+    const isFolder = source.kind === "folder";
+    const finalName = chooseDestination(destRel, source.name, isFolder, policy, used);
+    used.push(finalName);
+    const finalRel = joinRelative(destRel, finalName);
+    ensureFolderList(destRel);
+    if (entryAt(finalRel) !== undefined) {
+      removeEntry(finalRel);
+    }
+    if (copying) {
+      if (isFolder) {
+        copySubtree(sourceRel, finalRel);
+      } else {
+        listings[destRel] = [
+          ...ensureFolderList(destRel),
+          {
+            ...source,
+            name: finalName,
+            rel_path: finalRel,
+            created_at: Date.now(),
+          },
+        ];
+      }
+      undos.push(() => removeQuietly(finalRel));
+    } else {
+      if (isFolder) {
+        moveSubtree(sourceRel, finalRel);
+      } else {
+        const original = { ...source };
+        removeEntry(sourceRel);
+        listings[destRel] = [
+          ...ensureFolderList(destRel),
+          { ...source, name: finalName, rel_path: finalRel },
+        ];
+        const sourceFolder = parentOf(sourceRel);
+        undos.push(() => {
+          removeQuietly(finalRel);
+          listings[sourceFolder] = [
+            ...ensureFolderList(sourceFolder),
+            { ...original },
+          ];
+        });
+      }
+    }
+    items.push({
+      seq,
+      action: copying ? "copy" : "move",
+      src_path: absoluteFor(sourceRel),
+      dst_path: absoluteFor(finalRel),
+      status: "done",
+    });
+  }
+  const summary = `${copying ? "Copy" : "Move"} ${params.targets.length} ${
+    params.targets.length === 1 ? "entry" : "entries"
+  } to ${destRel.length === 0 ? "the root" : destRel}`;
+  return recordOperation(copying ? "copy" : "move", summary, items, () => {
+    for (const undo of undos) {
+      undo();
+    }
+  });
+}
+
+function deleteOperation(
+  targets: readonly { readonly rel_path: string }[],
+): OperationResultDto {
+  const items: OperationItemDetailDto[] = targets.map((target, seq) => {
+    const entry = entryAt(target.rel_path);
+    if (entry === undefined) {
+      throw new MockRpcError("NOT_FOUND", "The entry no longer exists");
+    }
+    return {
+      seq,
+      action: "recycle",
+      src_path: absoluteFor(target.rel_path),
+      status: "done",
+    };
+  });
+  for (const target of targets) {
+    removeEntry(target.rel_path);
+  }
+  const summary = `Delete ${targets.length} ${targets.length === 1 ? "entry" : "entries"}`;
+  return recordOperation("delete", summary, items, undefined);
+}
+
+function undoOperation(opId: string): OperationResultDto {
+  const record = operations.find((entry) => entry.summary.op_id === opId);
+  if (record === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The operation does not exist");
+  }
+  if (
+    record.summary.kind === "delete" ||
+    record.detail.items.some((item) => item.action === "recycle")
+  ) {
+    throw new MockRpcError(
+      "UNDO_NOT_POSSIBLE",
+      "The operation cannot be undone in its current state",
+      { reason: "restore_from_recycle_bin" },
+    );
+  }
+  if (record.summary.status === "undone" || record.summary.undone_by !== null) {
+    throw new MockRpcError(
+      "UNDO_NOT_POSSIBLE",
+      "The operation cannot be undone in its current state",
+      { reason: "already_undone" },
+    );
+  }
+  if (record.summary.status !== "succeeded" || record.undo === undefined) {
+    throw new MockRpcError(
+      "UNDO_NOT_POSSIBLE",
+      "The operation cannot be undone in its current state",
+      { reason: "changed_since" },
+    );
+  }
+  record.undo();
+  const undoId = `op-mock-${nextOperationNumber}`;
+  nextOperationNumber += 1;
+  const now = Date.now();
+  record.summary.status = "undone";
+  record.summary.undone_by = undoId;
+  record.detail.status = "undone";
+  record.detail.undone_by = undoId;
+  operations = [
+    {
+      summary: {
+        op_id: undoId,
+        kind: "undo",
+        status: "succeeded",
+        summary: `Undo ${record.summary.summary}`,
+        principal: "user:desktop",
+        root_id: demoRootId,
+        created_at: now,
+        started_at: now,
+        finished_at: now + 150,
+        error_code: null,
+        undo_of: record.summary.op_id,
+        undone_by: null,
+      },
+      detail: {
+        op_id: undoId,
+        kind: "undo",
+        status: "succeeded",
+        summary: `Undo ${record.summary.summary}`,
+        principal: "user:desktop",
+        root_id: demoRootId,
+        created_at: now,
+        started_at: now,
+        finished_at: now + 150,
+        error_code: null,
+        undo_of: record.summary.op_id,
+        undone_by: null,
+        items: [],
+      },
+    },
+    ...operations,
+  ];
+  return {
+    op_id: undoId,
+    status: "succeeded",
+    summary: `Undo ${record.summary.summary}`,
+    items: [],
+  };
+}
+
+function historyResult(params: {
+  readonly limit?: number | null;
+  readonly status?: OperationStatusDto | null;
+  readonly principal?: string | null;
+}): unknown {
+  const limit = Math.min(Math.max(params.limit ?? 200, 1), 1000);
+  const entries = [...operations]
+    .map((record) => record.summary)
+    .filter((entry) => params.status == null || entry.status === params.status)
+    .filter((entry) => params.principal == null || entry.principal === params.principal)
+    .sort((left, right) => right.created_at - left.created_at);
+  return { operations: entries.slice(0, limit), next_cursor: null };
+}
+
 /**
  * Answers one JSON-RPC envelope from the fixtures.
  *
@@ -597,10 +1202,99 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
         }
         return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
       }
+      if ("path" in target) {
+        const lower = target.path.toLowerCase();
+        const root = roots.find(
+          (entry) =>
+            lower === entry.path.toLowerCase() ||
+            lower.startsWith(`${entry.path.toLowerCase()}\\`),
+        );
+        if (root !== undefined) {
+          const relPath = target.path.slice(root.path.length).replace(/^[\\/]+/, "");
+          const metadata = getMetadata(root.root_id, relPath);
+          if (metadata !== null) {
+            return Promise.resolve(result(envelope.id, metadata));
+          }
+        }
+        return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
+      }
       return Promise.resolve(error(envelope.id, "The fixture only knows root-relative targets."));
     }
     case "files.open_external":
       return Promise.resolve(result(envelope.id, {}));
+    case "files.create": {
+      try {
+        return Promise.resolve(result(envelope.id, createEntryOperation(envelope.params as never)));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "files.rename": {
+      try {
+        const relPath = targetRelPath(envelope.params.target);
+        if (relPath === null) {
+          throw new MockRpcError(
+            "INVALID_ARGUMENT",
+            "The fixture only renames root-relative targets",
+          );
+        }
+        return Promise.resolve(
+          result(envelope.id, renameEntryOperation(relPath, envelope.params.new_name)),
+        );
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "files.move": {
+      try {
+        return Promise.resolve(
+          result(envelope.id, moveOrCopyOperation(envelope.params as never, false)),
+        );
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "files.copy": {
+      try {
+        return Promise.resolve(
+          result(envelope.id, moveOrCopyOperation(envelope.params as never, true)),
+        );
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "files.delete": {
+      try {
+        return Promise.resolve(
+          result(envelope.id, deleteOperation(envelope.params.targets as never)),
+        );
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "ops.history":
+      return Promise.resolve(result(envelope.id, historyResult(envelope.params)));
+    case "ops.get": {
+      const record = operations.find(
+        (entry) => entry.summary.op_id === envelope.params.op_id,
+      );
+      if (record === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The operation does not exist"),
+          ),
+        );
+      }
+      return Promise.resolve(result(envelope.id, { operation: record.detail }));
+    }
+    case "ops.undo": {
+      try {
+        return Promise.resolve(result(envelope.id, undoOperation(envelope.params.op_id)));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
     case "settings.get": {
       const keys =
         envelope.params.keys ??
