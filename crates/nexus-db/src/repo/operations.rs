@@ -299,6 +299,56 @@ pub async fn transition(
         .ok_or_else(|| sqlx::Error::RowNotFound.into())
 }
 
+/// Values that finish an operation.
+#[derive(Debug, Clone)]
+pub struct OperationCompletion<'a> {
+    /// `succeeded`, `failed` or `partially_failed`.
+    pub status: OperationStatus,
+    /// Result returned to the caller.
+    pub result: Option<serde_json::Value>,
+    /// Stable error code of a failed operation.
+    pub error_code: Option<&'a str>,
+}
+
+/// Finishes a running operation in one statement.
+///
+/// The same transitions as [`transition`] apply, plus `result_json` and `error_code` are stored
+/// together with `finished_at`.
+///
+/// # Errors
+/// Returns [`DbError::InvalidTransition`] when the change is not allowed, and fails if the
+/// operation does not exist.
+pub async fn finish(
+    conn: &mut SqliteConnection,
+    op_id: OperationId,
+    completion: &OperationCompletion<'_>,
+    at: i64,
+) -> Result<Operation> {
+    let current = get(conn, op_id)
+        .await?
+        .ok_or_else(|| sqlx::Error::RowNotFound)?;
+    if !current.status.allows(completion.status) {
+        return Err(DbError::InvalidTransition {
+            from: format!("{:?}", current.status),
+            to: format!("{:?}", completion.status),
+        });
+    }
+    sqlx::query(
+        "UPDATE operations SET status = ?2, result_json = ?3, error_code = ?4, finished_at = ?5 \
+         WHERE op_id = ?1",
+    )
+    .bind(op_id.to_string())
+    .bind(completion.status)
+    .bind(completion.result.as_ref().map(serde_json::Value::to_string))
+    .bind(completion.error_code)
+    .bind(at)
+    .execute(&mut *conn)
+    .await?;
+    get(conn, op_id)
+        .await?
+        .ok_or_else(|| sqlx::Error::RowNotFound.into())
+}
+
 /// Restricts a list of operations.
 #[derive(Debug, Clone, Default)]
 pub struct OperationFilter<'a> {

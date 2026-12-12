@@ -18,6 +18,7 @@ mod error;
 mod events;
 mod files;
 mod index;
+pub mod ops;
 mod permissions;
 mod roots;
 mod search;

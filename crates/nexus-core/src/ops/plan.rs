@@ -1,0 +1,210 @@
+//! What an operation plans to do (ARCHITECTURE.md 5).
+//!
+//! A plan is built before anything changes. It describes the kind, the caller-visible summary
+//! (without file content) and one ordered step per change. Every step names the paths it touches,
+//! so the pipeline can lock all of them before the first effect.
+
+use nexus_db::repo::operations::{OperationAction, OperationKind};
+use nexus_filesystem::PathKey;
+use nexus_protocol::{FileId, RootId};
+use serde_json::Value;
+
+/// State that a step expects before it runs.
+///
+/// `None` means "not checked". The fields match the `pre_*` columns in DATABASE.md 6.9.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExpectedState {
+    /// Expected BLAKE3 hash of the file content.
+    pub hash: Option<Vec<u8>>,
+    /// Expected size in bytes.
+    pub size: Option<i64>,
+    /// Expected modification time in Unix milliseconds.
+    pub mtime: Option<i64>,
+}
+
+impl ExpectedState {
+    /// Creates an expected state that only checks the hash.
+    #[must_use]
+    pub fn hash(hash: impl Into<Vec<u8>>) -> Self {
+        Self {
+            hash: Some(hash.into()),
+            ..Self::default()
+        }
+    }
+}
+
+/// One planned change (DATABASE.md 6.9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedStep {
+    /// What happens.
+    pub action: OperationAction,
+    /// Stable identifier of the entry, when it has one.
+    pub entry_uid: Option<FileId>,
+    /// Source path, absolute at the time of the plan.
+    pub src_path: Option<String>,
+    /// Target path.
+    pub dst_path: Option<String>,
+    /// State this step expects before it runs.
+    pub expected: Option<ExpectedState>,
+    /// Path keys this step needs locked, in no particular order.
+    pub locks: Vec<String>,
+}
+
+impl PlannedStep {
+    /// Creates a step without paths.
+    #[must_use]
+    pub fn new(action: OperationAction) -> Self {
+        Self {
+            action,
+            entry_uid: None,
+            src_path: None,
+            dst_path: None,
+            expected: None,
+            locks: Vec::new(),
+        }
+    }
+
+    /// Sets the stable entry identifier.
+    #[must_use]
+    pub fn entry_uid(mut self, uid: FileId) -> Self {
+        self.entry_uid = Some(uid);
+        self
+    }
+
+    /// Sets the source path and locks it together with its folder.
+    #[must_use]
+    pub fn source(mut self, path: &str) -> Self {
+        self.src_path = Some(path.to_owned());
+        self.locks.extend(path_and_parent(path));
+        self
+    }
+
+    /// Sets the target path and locks it together with its folder.
+    #[must_use]
+    pub fn target(mut self, path: &str) -> Self {
+        self.dst_path = Some(path.to_owned());
+        self.locks.extend(path_and_parent(path));
+        self
+    }
+
+    /// Adds another path to the lock set.
+    #[must_use]
+    pub fn lock(mut self, path: &str) -> Self {
+        self.locks.extend(path_and_parent(path));
+        self
+    }
+
+    /// Sets the expected state.
+    #[must_use]
+    pub fn expect(mut self, expected: ExpectedState) -> Self {
+        self.expected = Some(expected);
+        self
+    }
+}
+
+/// Everything the pipeline needs to run one operation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperationPlan {
+    /// What the operation does.
+    pub kind: OperationKind,
+    /// Storage root of the operation, if any.
+    pub root_id: Option<RootId>,
+    /// Human-readable summary, for example "3 files to D:\Archive".
+    pub summary: String,
+    /// Parameters without file content (DATABASE.md 6.8).
+    pub request: Value,
+    /// Ordered steps.
+    pub steps: Vec<PlannedStep>,
+}
+
+impl OperationPlan {
+    /// Creates a plan with no steps.
+    #[must_use]
+    pub fn new(kind: OperationKind, summary: impl Into<String>, request: Value) -> Self {
+        Self {
+            kind,
+            root_id: None,
+            summary: summary.into(),
+            request,
+            steps: Vec::new(),
+        }
+    }
+
+    /// Sets the storage root.
+    #[must_use]
+    pub fn root(mut self, root_id: RootId) -> Self {
+        self.root_id = Some(root_id);
+        self
+    }
+
+    /// Appends one step.
+    #[must_use]
+    pub fn step(mut self, step: PlannedStep) -> Self {
+        self.steps.push(step);
+        self
+    }
+
+    /// Returns every path key the whole operation needs.
+    #[must_use]
+    pub fn lock_keys(&self) -> Vec<String> {
+        self.steps
+            .iter()
+            .flat_map(|step| step.locks.iter().cloned())
+            .collect()
+    }
+}
+
+/// Returns the key of a path and of the folder that contains it.
+///
+/// The folder is included because creating, renaming or deleting a name changes the listing of
+/// that folder. For a drive root the parent is the root itself.
+#[must_use]
+pub fn path_and_parent(path: &str) -> Vec<String> {
+    let mut paths = vec![PathKey::of(path.trim_end_matches('\\')).as_str().to_owned()];
+    let trimmed = path.trim_end_matches('\\');
+    if let Some((parent, _)) = trimmed.rsplit_once('\\') {
+        let parent = if parent.len() == 2 && parent.ends_with(':') {
+            format!("{parent}\\")
+        } else {
+            parent.to_owned()
+        };
+        let parent = PathKey::of(&parent).as_str().to_owned();
+        if !paths.contains(&parent) {
+            paths.push(parent);
+        }
+    }
+    paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_locks_itself_and_its_folder() {
+        let keys = path_and_parent(r"C:\Users\Test\file.txt");
+        assert_eq!(keys, [r"C:\USERS\TEST\FILE.TXT", r"C:\USERS\TEST"]);
+        let root = path_and_parent(r"C:\file.txt");
+        assert_eq!(root, [r"C:\FILE.TXT", r"C:\"]);
+    }
+
+    #[test]
+    fn a_plan_collects_the_keys_of_all_steps() {
+        let plan = OperationPlan::new(OperationKind::Move, "two moves", Value::Null)
+            .step(
+                PlannedStep::new(OperationAction::Move)
+                    .source(r"C:\a\one")
+                    .target(r"D:\b\one"),
+            )
+            .step(
+                PlannedStep::new(OperationAction::Move)
+                    .source(r"C:\a\two")
+                    .target(r"D:\b\two"),
+            );
+        let keys = plan.lock_keys();
+        assert!(keys.contains(&r"C:\A\ONE".to_owned()));
+        assert!(keys.contains(&r"D:\B\TWO".to_owned()));
+        assert!(keys.contains(&r"C:\A".to_owned()));
+        assert_eq!(keys.len(), 8);
+    }
+}
