@@ -8,6 +8,8 @@ license.workspace = true
 blake3 = { workspace = true }
 notify = { workspace = true }
 thiserror = { workspace = true }
+# The `implement` macro expands to `::windows_core`; same version as the `windows` crate.
+windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
