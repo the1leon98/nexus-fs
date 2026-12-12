@@ -490,9 +490,10 @@ Beim Start von `nexusd`:
   Ergibt das `NotFound` **und** ist der Elternordner lesbar, wird nur dieser Eintrag (mit Teilbaum) gelöscht. Ordner- und
   Root-Abgleiche löschen weiterhin nur nach vollständig gelesenem Elternordner.
 - **Ausstehende Löschung (D-140):** Ein fehlender Eintrag mit stabiler `fs_file_id` wird bis zu zwei Sekunden als ausstehend
-  geführt, bevor er gelöscht wird. Taucht die Datei in dieser Zeit unter einem anderen Pfad auf, wird sie über die
+  geführt, bevor er gelöscht wird. Taucht die Datei oder der Ordner in dieser Zeit unter einem anderen Pfad auf, wird sie/er über die
   `fs_file_id` verschoben; `uid`, Tags, Farbe und Anheftung bleiben. Einträge ohne `fs_file_id` und Volumes ohne stabile
-  Datei-IDs werden weiterhin sofort gelöscht; Ordner behandelt der Abgleich des Elternordners.
+  Datei-IDs werden weiterhin sofort gelöscht. Fehlende Ordner mit `fs_file_id` schiebt auch der Abgleich des Elternordners auf;
+  ohne stabile ID behandelt sie der Elternabgleich wie bisher.
 - Offline-Roots: Einträge bleiben unverändert, UI kennzeichnet sie.
 - API-Antworten enthalten `index_fresh_at`, damit Agenten wissen, wie alt die Daten sind.
 - Vor jeder **schreibenden** Operation prüft der Core den Ist-Zustand auf der Platte – der Index ist

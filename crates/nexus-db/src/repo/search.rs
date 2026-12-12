@@ -189,16 +189,16 @@ pub async fn by_name(
 
 /// Counts the results per extension over all hits, at most [`TYPE_COUNT_LIMIT`].
 ///
-/// Returns the counts and whether more hits were not counted.
+/// Returns the counts, whether more hits were not counted, and the number of all hits.
 ///
 /// # Errors
 /// Fails if the statement cannot be executed.
 pub async fn type_counts(
     conn: &mut SqliteConnection,
     request: &SearchRequest<'_>,
-) -> Result<(BTreeMap<String, u64>, bool)> {
+) -> Result<(BTreeMap<String, u64>, bool, u64)> {
     if request.roots.is_empty() {
-        return Ok((BTreeMap::new(), false));
+        return Ok((BTreeMap::new(), false, 0));
     }
     let (sql, binds) = build(
         request,
@@ -208,6 +208,12 @@ pub async fn type_counts(
     );
     let extensions = fetch_extensions(conn, sql, binds).await?;
     let capped = usize::try_from(TYPE_COUNT_LIMIT).is_ok_and(|limit| extensions.len() > limit);
+    let total = u64::try_from(
+        extensions
+            .len()
+            .min(usize::try_from(TYPE_COUNT_LIMIT).unwrap_or(usize::MAX)),
+    )
+    .unwrap_or(u64::MAX);
     let mut counts = BTreeMap::new();
     for extension in extensions
         .into_iter()
@@ -217,7 +223,7 @@ pub async fn type_counts(
             *counts.entry(extension).or_insert(0) += 1;
         }
     }
-    Ok((counts, capped))
+    Ok((counts, capped, total))
 }
 
 /// Builds the SQL of one page or of the extension count.
@@ -352,14 +358,16 @@ pub async fn by_content(
 
 /// Counts the content hits per extension, at most [`TYPE_COUNT_LIMIT`].
 ///
+/// Returns the counts, whether more hits were not counted, and the number of all hits.
+///
 /// # Errors
 /// Fails if the statement cannot be executed.
 pub async fn content_type_counts(
     conn: &mut SqliteConnection,
     request: &ContentRequest<'_>,
-) -> Result<(BTreeMap<String, u64>, bool)> {
+) -> Result<(BTreeMap<String, u64>, bool, u64)> {
     if request.roots.is_empty() {
-        return Ok((BTreeMap::new(), false));
+        return Ok((BTreeMap::new(), false, 0));
     }
     let (sql, binds) = build_content(
         request,
@@ -369,6 +377,12 @@ pub async fn content_type_counts(
     );
     let extensions = fetch_extensions(conn, sql, binds).await?;
     let capped = usize::try_from(TYPE_COUNT_LIMIT).is_ok_and(|limit| extensions.len() > limit);
+    let total = u64::try_from(
+        extensions
+            .len()
+            .min(usize::try_from(TYPE_COUNT_LIMIT).unwrap_or(usize::MAX)),
+    )
+    .unwrap_or(u64::MAX);
     let mut counts = BTreeMap::new();
     for extension in extensions
         .into_iter()
@@ -378,7 +392,7 @@ pub async fn content_type_counts(
             *counts.entry(extension).or_insert(0) += 1;
         }
     }
-    Ok((counts, capped))
+    Ok((counts, capped, total))
 }
 
 /// Builds the SQL of one content page or of the content extension count.

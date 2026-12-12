@@ -38,6 +38,8 @@ pub struct ReconcileSummary {
     pub deleted: u64,
     /// Folders that could not be read completely.
     pub errors: u64,
+    /// Missing folders with a stable file ID whose deletion waits for the grace period (D-140).
+    pub pending_deletes: Vec<String>,
     /// Names that are not valid Unicode and were not indexed.
     pub skipped_names: u64,
     /// Whether the reconciliation stopped because the caller asked for it.
@@ -289,6 +291,16 @@ impl Indexer {
                 if seen.contains(&entry.entry_id) {
                     continue;
                 }
+                // A missing folder with a stable file ID may be the old location of a folder that
+                // moves into this one in a later watcher batch (D-140). It is deleted only after
+                // the grace period, like a single file.
+                if entry.entry.kind == entries::EntryKind::Dir
+                    && supports_file_ids
+                    && entry.entry.fs_file_id.is_some()
+                {
+                    summary.pending_deletes.push(entry.entry.rel_path.clone());
+                    continue;
+                }
                 if self
                     .still_exists_elsewhere(root_id, supports_file_ids, &entry)
                     .await?
@@ -531,13 +543,15 @@ impl Indexer {
                 let Some(existing) = existing else {
                     return Ok(EntryOutcome::Unchanged);
                 };
-                if existing.entry.kind == entries::EntryKind::Dir {
-                    return Ok(EntryOutcome::NeedsFolder(parent));
-                }
-                // A missing file with a stable file ID may be the old name of a rename whose new
-                // name arrives in a later batch (D-140). It is deleted only after the grace period.
+                // A missing entry with a stable file ID may be the old name of a rename or of a
+                // folder move whose new path arrives in a later batch (D-140). Both files and
+                // folders are deleted only after the grace period; a folder without a stable ID
+                // still needs the comparison of its parent.
                 if supports_file_ids && existing.entry.fs_file_id.is_some() {
                     return Ok(EntryOutcome::DeferredDelete);
+                }
+                if existing.entry.kind == entries::EntryKind::Dir {
+                    return Ok(EntryOutcome::NeedsFolder(parent));
                 }
                 if self.delete_entry(existing.entry_id).await? {
                     summary.deleted += 1;

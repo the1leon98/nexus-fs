@@ -292,6 +292,8 @@ function searchResult(match: SearchHitDto["match"], params: MockSearchParams): S
       next_cursor: null,
       type_counts: {},
       type_counts_capped: false,
+      total: 0,
+      total_capped: false,
       took_ms: 40,
       index_fresh_at: 1796544000000,
     };
@@ -355,6 +357,8 @@ function searchResult(match: SearchHitDto["match"], params: MockSearchParams): S
     next_cursor: hits.length > limit ? "fixture-cursor" : null,
     type_counts: typeCounts,
     type_counts_capped: false,
+    total: hits.length,
+    total_capped: false,
     took_ms: 40,
     index_fresh_at: 1796544000000,
   };

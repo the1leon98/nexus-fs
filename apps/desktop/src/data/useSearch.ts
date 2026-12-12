@@ -35,6 +35,8 @@ export interface SearchState {
   readonly items: readonly SearchHit[];
   readonly typeCounts: Readonly<Record<string, number>>;
   readonly typeCountsCapped: boolean;
+  readonly total: number;
+  readonly totalCapped: boolean;
   readonly tookMs: number;
   readonly indexFreshAt: number | null;
   readonly loading: boolean;
@@ -46,6 +48,8 @@ const EMPTY: SearchState = {
   items: [],
   typeCounts: {},
   typeCountsCapped: false,
+  total: 0,
+  totalCapped: false,
   tookMs: 0,
   indexFreshAt: null,
   loading: false,
@@ -112,6 +116,10 @@ function mergeResult(
     items: mergeSearchHits(name?.items ?? [], content?.items ?? []),
     typeCounts,
     typeCountsCapped: primary?.type_counts_capped ?? false,
+    // The two methods can count the same entry. Their totals cannot be added up reliably, so the
+    // larger one is shown, consistent with `mergeTypeCounts`.
+    total: Math.max(name?.total ?? 0, content?.total ?? 0),
+    totalCapped: name?.total_capped === true || content?.total_capped === true,
     tookMs: Math.max(name?.took_ms ?? 0, content?.took_ms ?? 0),
     indexFreshAt: primary?.index_fresh_at ?? null,
   };

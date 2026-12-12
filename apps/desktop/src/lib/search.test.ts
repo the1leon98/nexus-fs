@@ -3,6 +3,7 @@ import type { SearchHitDto } from "../generated/protocol";
 import {
   highlightParts,
   mergeSearchHits,
+  resultSummary,
   snippetFor,
   typeGroupCounts,
 } from "./search";
@@ -74,5 +75,19 @@ describe("snippetFor", () => {
 
   it("returns null when the term is not in the text", () => {
     expect(snippetFor("nothing here", "brand")).toBeNull();
+  });
+});
+
+describe("resultSummary", () => {
+  it("uses the total number and the singular for one result", () => {
+    expect(resultSummary(1, 1)).toBe("1 result across 1 storage area");
+  });
+
+  it("uses the total number and the plural across several storage areas", () => {
+    expect(resultSummary(12, 3)).toBe("12 results across 3 storage areas");
+  });
+
+  it("does not name a storage area when nothing matched", () => {
+    expect(resultSummary(0, 0)).toBe("0 results");
   });
 });

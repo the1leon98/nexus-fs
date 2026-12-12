@@ -119,6 +119,16 @@
       "minimum": 0,
       "type": "integer"
     },
+    "total": {
+      "description": "Number of all results, capped at 10,000 like `type_counts`.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "total_capped": {
+      "description": "Whether only the first 10,000 results were counted for `total`.",
+      "type": "boolean"
+    },
     "type_counts": {
       "additionalProperties": {
         "format": "uint64",
@@ -137,6 +147,8 @@
     "items",
     "type_counts",
     "type_counts_capped",
+    "total",
+    "total_capped",
     "took_ms"
   ],
   "title": "SearchResult",

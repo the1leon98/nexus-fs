@@ -129,6 +129,10 @@ export interface FileEntryDto {
    * Tags of the entry, when it is in the index.
    */
   tags?: TagDto[];
+  /**
+   * Stable identity from the index; `null` when the folder was read from disk.
+   */
+  uid?: FileId | null;
 }
 
 /**
@@ -1309,6 +1313,14 @@ export interface SearchResult {
    * Time that the search took, in milliseconds.
    */
   took_ms: number;
+  /**
+   * Number of all results, capped at 10,000 like `type_counts`.
+   */
+  total: number;
+  /**
+   * Whether only the first 10,000 results were counted for `total`.
+   */
+  total_capped: boolean;
   /**
    * Number of results per file extension, without the dot. Folders and entries without an
    * extension are not counted.

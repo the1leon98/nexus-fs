@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, UIEvent } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
@@ -11,6 +11,7 @@ import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
 import { summaryKey, useFolderSummaries } from "../data/useFolderSummaries";
+import { keepSelection, sameSelection } from "../lib/selection";
 import { FileTable, type FileTableSortKey } from "../components/FileTable";
 import { FileGrid } from "../components/FileGrid";
 import { DetailsPanel } from "../components/DetailsPanel";
@@ -74,6 +75,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  const previousFiles = useRef<readonly ExplorerFile[]>([]);
 
   const files = useMemo<ExplorerFile[]>(
     () => listing.items.filter((entry) => entry.kind !== "folder").map((entry) => toExplorerFile(entry)),
@@ -140,6 +142,32 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       reloadListing();
     }
   }, [reloadListing, ui.revision]);
+
+  // A rename outside NEXUS changes the path but keeps the stable `uid`. Move the selection to the
+  // new path instead of dropping it (S5-00).
+  useEffect(() => {
+    // A reload empties the listing for a moment; that is not a rename. Keep the previous rows so
+    // the comparison after the reload still knows their `uid`.
+    if (listing.loading) {
+      return;
+    }
+    const previous = previousFiles.current;
+    previousFiles.current = files;
+    const remap = (id: string | null): string | null =>
+      id === null ? null : (keepSelection(previous, files, [id])[0] ?? null);
+    setSelectedIds((current) => {
+      const next = keepSelection(previous, files, current);
+      return sameSelection(current, next) ? current : next;
+    });
+    setAnchorId((current) => {
+      const next = remap(current);
+      return next === current ? current : next;
+    });
+    setDetailFileId((current) => {
+      const next = remap(current);
+      return next === current ? current : next;
+    });
+  }, [files, listing.loading]);
 
   useEffect(() => {
     setSelection({ count: selectedFiles.length, sizeBytes: selectedSizeBytes });

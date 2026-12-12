@@ -56,6 +56,8 @@ impl EventSummary {
         self.moved += summary.moved;
         self.deleted += summary.deleted;
         self.errors += summary.errors;
+        self.pending_deletes
+            .extend(summary.pending_deletes.iter().cloned());
     }
 
     fn is_empty(&self) -> bool {
@@ -214,7 +216,17 @@ impl Indexer {
                         continue;
                     };
                     if existing.entry.kind == EntryKind::Dir {
-                        // Folders are still handled by the comparison of their parent (D-140).
+                        if supports_file_ids && existing.entry.fs_file_id.is_some() {
+                            // A missing folder with a stable file ID may have moved into another
+                            // parent; delete it only after the grace period (D-140).
+                            if self.delete_entry(existing.entry_id).await? {
+                                summary.deleted += 1;
+                                folders.insert(parent_of(&path));
+                            }
+                            continue;
+                        }
+                        // Folders without a stable ID are still handled by the comparison of
+                        // their parent (D-140).
                         fallback.insert(parent_of(&path));
                         continue;
                     }

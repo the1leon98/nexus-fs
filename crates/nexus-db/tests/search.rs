@@ -169,8 +169,9 @@ async fn an_empty_root_list_finds_nothing() {
             .entries
             .is_empty()
     );
-    let (counts, _) = search::type_counts(&mut conn, &request).await.unwrap();
+    let (counts, _, total) = search::type_counts(&mut conn, &request).await.unwrap();
     assert!(counts.is_empty());
+    assert_eq!(total, 0);
 
     let content = ContentRequest {
         match_expression: Some("\"alpha\""),
@@ -186,10 +187,11 @@ async fn an_empty_root_list_finds_nothing() {
             .entries
             .is_empty()
     );
-    let (counts, _) = search::content_type_counts(&mut conn, &content)
+    let (counts, _, total) = search::content_type_counts(&mut conn, &content)
         .await
         .unwrap();
     assert!(counts.is_empty());
+    assert_eq!(total, 0);
     drop(conn);
     common::close(seed.dir, seed.db).await;
 }
@@ -397,10 +399,11 @@ async fn type_counts_count_extensions_and_stop_after_ten_thousand() {
     let mut conn = seed.db.read().await.unwrap();
 
     let request = name_request("\"alpha\"", &roots, &EMPTY, SearchSort::Relevance, 10);
-    let (counts, capped) = search::type_counts(&mut conn, &request).await.unwrap();
+    let (counts, capped, total) = search::type_counts(&mut conn, &request).await.unwrap();
     assert_eq!(counts.get("txt"), Some(&1));
     assert_eq!(counts.get("md"), Some(&1));
     assert!(!capped);
+    assert_eq!(total, 3, "the folder counts towards the total");
     assert!(!counts.contains_key(""), "folders are not counted");
     drop(conn);
     common::close(seed.dir, seed.db).await;

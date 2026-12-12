@@ -206,6 +206,17 @@ export function formatTook(tookMs: number): string {
   return `${(Math.max(0, tookMs) / 1000).toFixed(2)} s`;
 }
 
+/** The line above the results: "1 result across 1 storage area", "12 results across 2 areas". */
+export function resultSummary(total: number, storageAreas: number): string {
+  const results = `${total} ${total === 1 ? "result" : "results"}`;
+  if (total === 0) {
+    return results;
+  }
+  return `${results} across ${storageAreas} storage ${
+    storageAreas === 1 ? "area" : "areas"
+  }`;
+}
+
 /**
  * The `root_ids` value for a set of selected storage areas.
  *

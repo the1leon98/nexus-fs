@@ -391,8 +391,9 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Bei jedem verschwundenen Eintrag den Elternordner abgleichen (langsam in sehr großen Ordnern, hilft nicht beim
   Verschieben zwischen Ordnern); Einträge nur als fehlend markieren statt löschen (größerer Eingriff in Schema und Abgleich).
 - **Nachteile:** Eine wirklich gelöschte Datei bleibt bis zu etwa 2 Sekunden in Liste und Suche sichtbar. Endet die App in diesem
-  Fenster, räumt der Abgleich beim nächsten Start auf. Ein **Ordner**, der unter Last in einen anderen Elternordner verschoben wird,
-  ist damit noch nicht abgedeckt (Kandidat für Sprint 5).
+  Fenster, räumt der Abgleich beim nächsten Start auf. Ein unter Last in einen anderen Elternordner verschobener **Ordner** ist seit
+  Sprint 5 ebenfalls abgedeckt: Fehlt er am alten Pfad, wird seine Löschung wie bei einer Datei aufgeschoben, und der Elternabgleich
+  verschiebt den Teilbaum nach der Frist über die `fs_file_id`.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-11.
 
 ---

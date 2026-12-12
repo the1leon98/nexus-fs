@@ -16,6 +16,7 @@ import {
   formatTook,
   highlightParts,
   hitKey,
+  resultSummary,
   rootIdsForSelection,
   snippetFor,
   typeGroupCounts,
@@ -148,13 +149,6 @@ function loadSnippet(
   return promise;
 }
 
-function storageCount(
-  roots: readonly { readonly root_id: string }[],
-  selected: readonly string[],
-): number {
-  return selected.length === roots.length ? roots.length : selected.length;
-}
-
 /** Search page with real `search.files`/`search.content` results (UI_SPEC.md 4.3). */
 export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
   const { roots, rootsLoading, rootsError } = useWorkspace();
@@ -204,6 +198,10 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
     [state.typeCounts],
   );
   const noRootSelected = roots.length > 0 && selectedRoots.length === 0;
+  const storageAreasWithHits = useMemo(
+    () => new Set(state.items.map((hit) => hit.root_id)).size,
+    [state.items],
+  );
 
   function toggleGroup(group: TypeGroup) {
     const allSelected = group.extensions.every((extension) =>
@@ -357,11 +355,14 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
             {noRootSelected
               ? "Select at least one storage area."
               : state.searched
-                ? `${state.items.length} results across ${storageCount(roots, selectedRoots)} storage ${
-                    storageCount(roots, selectedRoots) === 1 ? "area" : "areas"
-                  } · ${formatTook(state.tookMs)}`
+                ? `${resultSummary(state.total, storageAreasWithHits)} · ${formatTook(state.tookMs)}`
                 : "Search all storage areas by name and content."}
           </span>
+          {state.totalCapped ? (
+            <span className="text-sm text-text-faint">
+              Results cover the first 10,000 matches.
+            </span>
+          ) : null}
           {state.typeCountsCapped ? (
             <span className="text-sm text-text-faint">
               Counts cover the first 10,000 results.

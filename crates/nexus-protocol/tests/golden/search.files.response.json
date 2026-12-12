@@ -18,6 +18,8 @@
       "txt": 1
     },
     "type_counts_capped": false,
+    "total": 1,
+    "total_capped": false,
     "took_ms": 3,
     "index_fresh_at": 1764832950000
   }

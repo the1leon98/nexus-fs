@@ -374,6 +374,49 @@ async fn label_entry(fixture: &common::Fixture, rel_path: &str) -> nexus_protoco
     entry.entry.uid
 }
 
+/// Creates the tag that [`label_with_tag`] assigns, so several entries share one tag.
+async fn create_label_tag(fixture: &common::Fixture) -> String {
+    fixture
+        .db
+        .write(async |conn| nexus_db::repo::tags::create(conn, "Work", "work", None, 1).await)
+        .await
+        .unwrap()
+}
+
+/// Labels one entry with the prepared tag, a colour and a pin; returns its `uid`.
+async fn label_with_tag(
+    fixture: &common::Fixture,
+    rel_path: &str,
+    tag_id: &str,
+) -> nexus_protocol::FileId {
+    let entry = common::entry(fixture, rel_path)
+        .await
+        .expect("the entry is indexed");
+    fixture
+        .db
+        .write(async |conn| {
+            nexus_db::repo::tags::assign(conn, entry.entry_id, tag_id, "test", 1).await?;
+            nexus_db::repo::ui::set_color(
+                conn,
+                entry.entry_id,
+                nexus_db::repo::ui::AppearanceColor::Green,
+                1,
+            )
+            .await?;
+            nexus_db::repo::ui::pin(
+                conn,
+                entry.entry_id,
+                nexus_db::repo::ui::PinPlacement::Both,
+                1,
+            )
+            .await?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    entry.entry.uid
+}
+
 /// Asserts that the entry at `rel_path` still carries the `uid`, the tag, the colour and the pin.
 async fn assert_identity(fixture: &common::Fixture, rel_path: &str, uid: nexus_protocol::FileId) {
     let entry = common::entry(fixture, rel_path)
@@ -501,6 +544,93 @@ async fn a_move_in_separate_batches_keeps_tags_colour_and_pin() {
         .unwrap();
     assert_eq!(pending.deleted, 0);
     assert_identity(&fixture, r"other\b.txt", uid).await;
+
+    fixture.close().await;
+}
+
+/// A folder moved into another parent in two separate batches keeps its whole subtree (D-140).
+#[tokio::test]
+async fn a_folder_move_in_separate_batches_keeps_tags_colour_and_pin() {
+    let fixture = common::create(true).await;
+    fs::create_dir_all(fixture.dir.join(r"dir\sub")).unwrap();
+    fs::create_dir(fixture.dir.join("other")).unwrap();
+    fs::write(fixture.dir.join(r"dir\sub\a.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+    let tag_id = create_label_tag(&fixture).await;
+    let folder_uid = label_with_tag(&fixture, "dir", &tag_id).await;
+    let sub_uid = label_with_tag(&fixture, r"dir\sub", &tag_id).await;
+    let file_uid = label_with_tag(&fixture, r"dir\sub\a.txt", &tag_id).await;
+
+    fs::rename(fixture.dir.join("dir"), fixture.dir.join(r"other\dir")).unwrap();
+
+    // Batch 1 names only the old folder path. Its deletion must wait for the grace period.
+    let first = indexer
+        .apply_events(&fixture.root, &[FsEvent::Modified("dir".to_owned())], 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        first.deleted, 0,
+        "a missing folder with a stable file ID is not deleted at once"
+    );
+    assert_eq!(first.pending_deletes, ["dir".to_owned()]);
+    assert_identity(&fixture, "dir", folder_uid).await;
+    assert_identity(&fixture, r"dir\sub", sub_uid).await;
+    assert_identity(&fixture, r"dir\sub\a.txt", file_uid).await;
+
+    // Batch 2 names only the new folder path. The subtree must move with its file ID.
+    let second = indexer
+        .apply_events(
+            &fixture.root,
+            &[FsEvent::Created(r"other\dir".to_owned())],
+            3,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.moved, 1);
+    assert!(common::entry(&fixture, "dir").await.is_none());
+    assert_identity(&fixture, r"other\dir", folder_uid).await;
+    assert_identity(&fixture, r"other\dir\sub", sub_uid).await;
+    assert_identity(&fixture, r"other\dir\sub\a.txt", file_uid).await;
+
+    // The deferred check of the old path must not delete the moved folder.
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &first.pending_deletes, 4)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 0);
+    assert_identity(&fixture, r"other\dir", folder_uid).await;
+    assert_identity(&fixture, r"other\dir\sub", sub_uid).await;
+    assert_identity(&fixture, r"other\dir\sub\a.txt", file_uid).await;
+
+    fixture.close().await;
+}
+
+/// A folder that really disappeared is deleted with its subtree after the grace period (D-140).
+#[tokio::test]
+async fn a_real_folder_delete_is_removed_by_the_deferred_check() {
+    let fixture = common::create(true).await;
+    fs::create_dir_all(fixture.dir.join(r"gone\sub")).unwrap();
+    fs::write(fixture.dir.join(r"gone\sub\b.txt"), "text").unwrap();
+    let indexer = scan(&fixture).await;
+    let uid = label_entry(&fixture, "gone").await;
+
+    fs::remove_dir_all(fixture.dir.join("gone")).unwrap();
+    let events = indexer
+        .apply_events(&fixture.root, &[FsEvent::Removed("gone".to_owned())], 2)
+        .await
+        .unwrap();
+    assert_eq!(events.deleted, 0, "the deletion waits for the grace period");
+    assert_eq!(events.pending_deletes, ["gone".to_owned()]);
+    assert_identity(&fixture, "gone", uid).await;
+
+    let pending = indexer
+        .apply_pending_deletes(&fixture.root, &events.pending_deletes, 3)
+        .await
+        .unwrap();
+    assert_eq!(pending.deleted, 1);
+    assert!(common::entry(&fixture, "gone").await.is_none());
+    assert!(common::entry(&fixture, r"gone\sub").await.is_none());
+    assert!(common::entry(&fixture, r"gone\sub\b.txt").await.is_none());
 
     fixture.close().await;
 }

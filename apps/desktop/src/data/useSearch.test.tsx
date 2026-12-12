@@ -25,6 +25,8 @@ function result(names: string[], match: "name" | "content", tookMs = 40): Search
     next_cursor: null,
     type_counts: { txt: names.length },
     type_counts_capped: false,
+    total: names.length,
+    total_capped: false,
     took_ms: tookMs,
     index_fresh_at: 1,
   };

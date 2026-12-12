@@ -114,6 +114,9 @@ pub struct FileEntryDto {
     pub name: String,
     /// Path below the storage root.
     pub rel_path: String,
+    /// Stable identity from the index; `null` when the folder was read from disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<FileId>,
     /// What the entry is.
     pub kind: FileKind,
     /// Size in bytes, or `null` for everything but files.

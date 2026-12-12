@@ -7,6 +7,8 @@ import { tagsToFileTags } from "./tags";
 export interface ExplorerFile extends FileEntry {
   /** What the core reported for the entry (`folder`, `file` or `link`). */
   readonly protocolKind: ProtocolFileKind;
+  /** Stable identity from the index; keeps the selection through an external rename. */
+  readonly uid: string | null;
 }
 
 /** Visual family and icon for a file extension. */
@@ -124,6 +126,7 @@ export function toExplorerFile(entry: FileEntryDto, now = new Date()): ExplorerF
     sizeLabel: size === null ? "—" : formatBytes(size),
     tags: tagsToFileTags(entry.tags),
     protocolKind: entry.kind,
+    uid: entry.uid ?? null,
   };
 }
 

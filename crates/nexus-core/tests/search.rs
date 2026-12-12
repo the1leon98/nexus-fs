@@ -228,6 +228,8 @@ async fn names_are_found_with_ranks_and_prefixes() {
     assert_eq!(result.items[0].kind, FileKind::File);
     assert!(result.index_fresh_at.is_some());
     assert_eq!(result.type_counts.get("txt"), Some(&3));
+    assert_eq!(result.total, 4, "total counts every hit, not only the page");
+    assert!(!result.total_capped);
 
     // One-letter and two-letter prefixes both use the case-folded name key.
     let result = setup.search(setup.params("A")).await.unwrap();

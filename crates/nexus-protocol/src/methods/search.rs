@@ -144,6 +144,10 @@ pub struct SearchResult {
     pub type_counts: BTreeMap<String, u64>,
     /// Whether only the first 10,000 results were counted.
     pub type_counts_capped: bool,
+    /// Number of all results, capped at 10,000 like `type_counts`.
+    pub total: u64,
+    /// Whether only the first 10,000 results were counted for `total`.
+    pub total_capped: bool,
     /// Time that the search took, in milliseconds.
     pub took_ms: u64,
     /// Age of the oldest searched root if every searched root has a finished scan, else `null`.

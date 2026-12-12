@@ -99,27 +99,28 @@ pub(crate) async fn files(
         .collect();
     let repo_cursor = after.as_ref().map(CursorKey::as_repo);
 
-    let (entries, has_more, type_counts, type_counts_capped) = if permitted.is_empty() {
-        (Vec::new(), false, BTreeMap::new(), false)
-    } else {
-        let request = SearchRequest {
-            match_expression: expression.as_deref(),
-            prefix_key: prefix.as_deref(),
-            query_key,
-            roots: &root_ids,
-            filter: &filter,
-            sort,
-            order,
-            after: repo_cursor.as_ref(),
-            limit,
+    let (entries, has_more, type_counts, type_counts_capped, total, total_capped) =
+        if permitted.is_empty() {
+            (Vec::new(), false, BTreeMap::new(), false, 0, false)
+        } else {
+            let request = SearchRequest {
+                match_expression: expression.as_deref(),
+                prefix_key: prefix.as_deref(),
+                query_key,
+                roots: &root_ids,
+                filter: &filter,
+                sort,
+                order,
+                after: repo_cursor.as_ref(),
+                limit,
+            };
+            let mut conn = core.db.read().await.map_err(db_error)?;
+            let page = repo::by_name(&mut conn, &request).await.map_err(db_error)?;
+            let (counts, capped, total) = repo::type_counts(&mut conn, &request)
+                .await
+                .map_err(db_error)?;
+            (page.entries, page.has_more, counts, capped, total, capped)
         };
-        let mut conn = core.db.read().await.map_err(db_error)?;
-        let page = repo::by_name(&mut conn, &request).await.map_err(db_error)?;
-        let (counts, capped) = repo::type_counts(&mut conn, &request)
-            .await
-            .map_err(db_error)?;
-        (page.entries, page.has_more, counts, capped)
-    };
 
     let next_cursor = match entries.last() {
         Some(last) if has_more => Some(write_cursor(&Cursor {
@@ -148,6 +149,8 @@ pub(crate) async fn files(
         next_cursor,
         type_counts,
         type_counts_capped,
+        total,
+        total_capped,
         took_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         index_fresh_at: oldest_finished_scan(core, &permitted).await?,
     })
@@ -194,25 +197,26 @@ pub(crate) async fn content(
 
     // A query of only punctuation has no searchable word; it must not reach FTS5.
     let unusable = !query.is_empty() && expression.is_none();
-    let (hits, has_more, type_counts, type_counts_capped) = if permitted.is_empty() || unusable {
-        (Vec::new(), false, BTreeMap::new(), false)
-    } else {
-        let request = ContentRequest {
-            match_expression: expression.as_deref(),
-            roots: &root_ids,
-            filter: &filter,
-            after: repo_cursor.as_ref(),
-            limit,
+    let (hits, has_more, type_counts, type_counts_capped, total, total_capped) =
+        if permitted.is_empty() || unusable {
+            (Vec::new(), false, BTreeMap::new(), false, 0, false)
+        } else {
+            let request = ContentRequest {
+                match_expression: expression.as_deref(),
+                roots: &root_ids,
+                filter: &filter,
+                after: repo_cursor.as_ref(),
+                limit,
+            };
+            let mut conn = core.db.read().await.map_err(db_error)?;
+            let page = repo::by_content(&mut conn, &request)
+                .await
+                .map_err(db_error)?;
+            let (counts, capped, total) = repo::content_type_counts(&mut conn, &request)
+                .await
+                .map_err(db_error)?;
+            (page.entries, page.has_more, counts, capped, total, capped)
         };
-        let mut conn = core.db.read().await.map_err(db_error)?;
-        let page = repo::by_content(&mut conn, &request)
-            .await
-            .map_err(db_error)?;
-        let (counts, capped) = repo::content_type_counts(&mut conn, &request)
-            .await
-            .map_err(db_error)?;
-        (page.entries, page.has_more, counts, capped)
-    };
 
     let next_cursor = match hits.last() {
         Some(last) if has_more => Some(write_content_cursor(&ContentCursorDoc {
@@ -243,6 +247,8 @@ pub(crate) async fn content(
         next_cursor,
         type_counts,
         type_counts_capped,
+        total,
+        total_capped,
         took_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         index_fresh_at: oldest_finished_scan(core, &permitted).await?,
     })

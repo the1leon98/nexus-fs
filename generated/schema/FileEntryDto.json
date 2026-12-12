@@ -1,5 +1,9 @@
 {
   "$defs": {
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
     "FileKind": {
       "description": "What an entry is.",
       "oneOf": [
@@ -135,6 +139,17 @@
         "$ref": "#/$defs/TagDto"
       },
       "type": "array"
+    },
+    "uid": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Stable identity from the index; `null` when the folder was read from disk."
     }
   },
   "required": [

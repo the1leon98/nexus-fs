@@ -84,6 +84,17 @@
             "$ref": "#/$defs/TagDto"
           },
           "type": "array"
+        },
+        "uid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stable identity from the index; `null` when the folder was read from disk."
         }
       },
       "required": [
@@ -96,6 +107,10 @@
         "read_only"
       ],
       "type": "object"
+    },
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
     },
     "FileKind": {
       "description": "What an entry is.",
@@ -649,6 +664,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "total": {
+          "description": "Number of all results, capped at 10,000 like `type_counts`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_capped": {
+          "description": "Whether only the first 10,000 results were counted for `total`.",
+          "type": "boolean"
+        },
         "type_counts": {
           "additionalProperties": {
             "format": "uint64",
@@ -667,6 +692,8 @@
         "items",
         "type_counts",
         "type_counts_capped",
+        "total",
+        "total_capped",
         "took_ms"
       ],
       "type": "object"

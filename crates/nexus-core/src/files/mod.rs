@@ -95,6 +95,7 @@ pub(crate) async fn list(
             .into_iter()
             .map(|row| {
                 let entry = row.entry;
+                let uid = entry.uid;
                 let attributes = u32::try_from(entry.attributes).unwrap_or(u32::MAX);
                 let (tags, color) = ui.get(&row.entry_id).cloned().unwrap_or_default();
                 FileEntryDto {
@@ -103,6 +104,7 @@ pub(crate) async fn list(
                     } else {
                         format!("{folder_rel}\\{}", entry.name)
                     },
+                    uid: Some(uid),
                     name: entry.name,
                     kind: list::stored_file_kind(entry.kind),
                     size: entry.size.and_then(|size| u64::try_from(size).ok()),
@@ -161,6 +163,7 @@ pub(crate) async fn list(
             } else {
                 format!("{parent}\\{}", entry.name)
             },
+            uid: None,
             name: entry.name,
             kind: list::file_kind(entry.kind),
             size: entry.size,
@@ -292,6 +295,7 @@ pub(crate) async fn get_metadata(
             entry: FileEntryDto {
                 name: name.to_owned(),
                 rel_path: relative(&root, &file)?,
+                uid: None,
                 kind: list::file_kind(metadata.kind),
                 size: metadata.size,
                 created_at: metadata.created_at,
