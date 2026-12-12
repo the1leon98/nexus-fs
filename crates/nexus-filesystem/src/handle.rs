@@ -23,11 +23,11 @@ use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_TAG_INFO, FILE_BASIC_INFO, FILE_DISPOSITION_FLAG_DELETE,
     FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO,
-    FILE_INFO_BY_HANDLE_CLASS, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
-    FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileAttributeTagInfo,
-    FileBasicInfo, FileDispositionInfoEx, FileIdInfo, FileStandardInfo, FlushFileBuffers,
-    GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
-    SYNCHRONIZE, SetFileInformationByHandle,
+    FILE_INFO_BY_HANDLE_CLASS, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
+    FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO,
+    FileAttributeTagInfo, FileBasicInfo, FileDispositionInfoEx, FileIdInfo, FileStandardInfo,
+    FlushFileBuffers, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx,
+    GetFinalPathNameByHandleW, SYNCHRONIZE, SetFileInformationByHandle,
 };
 use windows::Win32::System::IO::{DeviceIoControl, IO_STATUS_BLOCK};
 use windows::Win32::System::Ioctl::FSCTL_GET_REPARSE_POINT;
@@ -78,13 +78,33 @@ impl Attributes {
 
 /// Opens a folder by its absolute path, only to obtain the starting point for relative opens.
 pub(crate) fn open_absolute_dir(path: &NormalizedPath, follow_links: bool) -> io::Result<File> {
+    open_absolute_dir_with(path, follow_links, SHARE_ALL, FILE_READ_ATTRIBUTES)
+}
+
+/// Opens a folder whose handle must block renames (SECURITY.md 6).
+///
+/// `FILE_LIST_DIRECTORY` is not used to read the folder; without a data access right the sharing
+/// check does not apply and the folder could still be renamed. Together with [`SHARE_PINNED`]
+/// Windows refuses a concurrent open with delete access, so neither this folder nor one of its
+/// ancestors can be renamed or replaced while the handle is open.
+pub(crate) fn open_pinned_dir(path: &NormalizedPath) -> io::Result<File> {
+    open_absolute_dir_with(path, false, SHARE_PINNED, FILE_LIST_DIRECTORY)
+}
+
+/// Opens a folder by its absolute path with an explicit share mode and access.
+fn open_absolute_dir_with(
+    path: &NormalizedPath,
+    follow_links: bool,
+    share: FILE_SHARE_MODE,
+    access: FILE_ACCESS_RIGHTS,
+) -> io::Result<File> {
     let mut flags = FILE_FLAG_BACKUP_SEMANTICS;
     if !follow_links {
         flags |= FILE_FLAG_OPEN_REPARSE_POINT;
     }
     std::fs::OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0)
-        .share_mode(SHARE_ALL.0)
+        .access_mode((access | FILE_READ_ATTRIBUTES | SYNCHRONIZE).0)
+        .share_mode(share.0)
         .custom_flags(flags.0)
         .open(path.to_win32_long())
 }

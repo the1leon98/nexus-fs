@@ -6,6 +6,7 @@
 //! is aborted (or reported as a failure afterwards). On a volume without a recycle bin the call is
 //! refused with [`FsError::NoRecycleBin`] before anything is handed to the shell.
 
+use std::fs::File;
 use std::mem::size_of;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +44,9 @@ pub fn recycle(path: &ScopedPath) -> Result<(), FsError> {
     // the shell needs a text; the decision and the link check happened on the handle.
     let current = path.current_path()?;
     ensure_recycle_bin(&current)?;
+    // SECURITY.md 6: keep the parent open without `FILE_SHARE_DELETE` while the shell works, so
+    // neither the parent nor one of its ancestors can be renamed or replaced under the path text.
+    let _pinned_parent = pin_parent(&current)?;
 
     struct Com(bool);
     impl Drop for Com {
@@ -270,6 +274,26 @@ fn deleted_permanently(succeeded: bool, recycled_copy_exists: bool) -> bool {
     succeeded && !recycled_copy_exists
 }
 
+/// Opens the folder that contains `path` without `FILE_SHARE_DELETE` (SECURITY.md 6).
+///
+/// The handle blocks renaming and replacing that folder and its ancestors until it is dropped.
+fn pin_parent(path: &crate::NormalizedPath) -> Result<File, FsError> {
+    let parent = parent_path(path)?;
+    Ok(handle::open_pinned_dir(&parent)?)
+}
+
+/// Returns the folder above a path; a drive root is its own parent.
+fn parent_path(path: &crate::NormalizedPath) -> Result<crate::NormalizedPath, FsError> {
+    let text = path.as_str();
+    let (parent, _) = text.rsplit_once('\\').ok_or(FsError::NotADirectory)?;
+    let parent = if parent.len() == 2 {
+        format!("{parent}\\")
+    } else {
+        parent.to_owned()
+    };
+    Ok(crate::NormalizedPath::parse(&parent)?)
+}
+
 /// Refuses the operation when the volume has no recycle bin (D-142).
 fn ensure_recycle_bin(path: &crate::NormalizedPath) -> Result<(), FsError> {
     let volume = volume_for_path(path)?;
@@ -307,5 +331,27 @@ mod tests {
         assert!(!deleted_permanently(true, true));
         assert!(!deleted_permanently(false, false));
         assert!(!deleted_permanently(false, true));
+    }
+
+    #[test]
+    fn the_pinned_parent_cannot_be_renamed() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("file.txt"), "CONTENT").unwrap();
+        let element =
+            crate::NormalizedPath::parse(folder.join("file.txt").to_str().unwrap()).unwrap();
+
+        let pinned = pin_parent(&element).unwrap();
+        let renamed = temp.path().join("renamed");
+        let error = std::fs::rename(&folder, &renamed).unwrap_err();
+        assert!(
+            matches!(error.raw_os_error(), Some(5 | 32)),
+            "unexpected error: {error:?}"
+        );
+        drop(pinned);
+        // Without the pinned handle the rename works, so the handle itself was the reason.
+        std::fs::rename(&folder, &renamed).unwrap();
+        assert!(renamed.join("file.txt").exists());
     }
 }

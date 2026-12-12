@@ -155,6 +155,7 @@ in der Freigabe erwähnt.
 - Vor der Ausführung einer **freigegebenen** Operation wird der Ist-Zustand erneut gegen den Zustand
   bei der Freigabe geprüft. Abweichung → `CONFLICT`, neue Freigabe nötig.
 - Undo prüft, dass der aktuelle Zustand dem `post_*`-Zustand entspricht. Sonst `UNDO_NOT_POSSIBLE`.
+- `recycle` hält den Elternordner des Elements ohne `FILE_SHARE_DELETE` offen, damit dieser Ordner und seine Vorfahren während des Shell-Aufrufs nicht umbenannt oder ersetzt werden können; Restrisiko: Zwischen dem Lesen des Handle-Pfads und dem Öffnen des Elternordners bleibt ein kurzes Fenster, in dem ein Vorfahr ausgetauscht werden kann.
 - Externe Programme können jederzeit ändern – NEXUS garantiert nur Konsistenz der **eigenen** Schritte
   und erkennt Abweichungen.
 
