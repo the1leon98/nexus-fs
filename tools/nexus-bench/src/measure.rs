@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext};
 use nexus_protocol::{
-    Event, FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, PathRef, Request,
-    Response, RootDto, RootId, RootsAddParams, SearchContentParams, SearchFilesParams,
-    SearchFilter, SearchSort, SessionId, SortOrder, SystemStatusParams,
+    ConflictPolicy, Event, FileSort, FilesEditParams, FilesGetMetadataParams, FilesListParams,
+    FilesListResult, FilesMoveParams, FilesRenameParams, OperationResultDto, OperationStatusDto,
+    OpsUndoParams, PathRef, Request, Response, RootDto, RootId, RootsAddParams,
+    SearchContentParams, SearchFilesParams, SearchFilter, SearchSort, SessionId, SortOrder,
+    SystemStatusParams,
 };
 use tokio::sync::broadcast;
 
@@ -24,6 +26,10 @@ const WATCH_TIMEOUT: Duration = Duration::from_secs(300);
 const PAGE_SIZE: u32 = 500;
 /// Word that the generator writes into every text file (see `generate::content_for`).
 const CONTENT_QUERY: &str = "benchmark";
+/// Files renamed and moved per measured batch (S5-12).
+const OPERATION_BATCH: usize = 100;
+/// Size of the text file whose edit with a snapshot and undo is measured (S5-12).
+const EDIT_FILE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Stats {
@@ -65,6 +71,14 @@ pub struct BenchResult {
     pub incremental: Stats,
     /// One changed file in the root folder, which is the large folder of DS-FLAT (S4-02).
     pub incremental_large: Stats,
+    /// Renaming 100 files in one batch (S5-12).
+    pub rename_batch: Stats,
+    /// Moving 100 files in one batch (S5-12).
+    pub move_batch: Stats,
+    /// Editing a 1 MiB text file, including its snapshot (S5-12).
+    pub edit_snapshot: Stats,
+    /// Undoing that edit (S5-12).
+    pub undo_edit: Stats,
     pub load: LoadResult,
 }
 
@@ -202,6 +216,10 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     )
     .await?;
 
+    // 4c. File actions (S5-12): rename 100 files, move 100 files, edit 1 MiB with a snapshot and
+    // undo that edit. They run after the content index so their scratch files are not extracted.
+    let operations = measure_operations(&core, &context, &absolute, root.root_id, runs).await?;
+
     // 5. Watcher under load: 10,000 new files, then wait until the index is complete.
     let load = measure_load(&core, &context, &absolute, root.root_id).await?;
 
@@ -229,6 +247,10 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
         content_search,
         incremental,
         incremental_large,
+        rename_batch: operations.rename,
+        move_batch: operations.moved,
+        edit_snapshot: operations.edit,
+        undo_edit: operations.undo,
         load,
     };
 
@@ -621,6 +643,236 @@ async fn wait_for_index_changed(
     }
 }
 
+/// Stats of the Sprint-5 file actions.
+struct OperationStats {
+    rename: Stats,
+    moved: Stats,
+    edit: Stats,
+    undo: Stats,
+}
+
+/// Measures renaming and moving 100 files, plus editing 1 MiB with a snapshot and undo.
+async fn measure_operations(
+    core: &Core,
+    context: &RequestContext,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+) -> Result<OperationStats> {
+    let rename = measure_rename(core, context, dataset, root_id, runs, OPERATION_BATCH).await?;
+    let moved = measure_move(core, context, dataset, root_id, runs, OPERATION_BATCH).await?;
+    let (edit, undo) = measure_edit_undo(core, context, dataset, root_id, runs).await?;
+    Ok(OperationStats {
+        rename,
+        moved,
+        edit,
+        undo,
+    })
+}
+
+/// Renames `batch` files in one measured call each; the run flips between two name schemes.
+async fn measure_rename(
+    core: &Core,
+    context: &RequestContext,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+    batch: usize,
+) -> Result<Stats> {
+    let dir = dataset.join("ops").join("rename");
+    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    for index in 0..batch {
+        let path = dir.join(format!("rename-{index:03}-a.txt"));
+        fs::write(&path, b"rename").with_context(|| format!("writing {}", path.display()))?;
+    }
+
+    let mut samples = Vec::with_capacity(runs);
+    for run in 0..runs {
+        let (from, to) = if run.is_multiple_of(2) {
+            ("a", "b")
+        } else {
+            ("b", "a")
+        };
+        let started = Instant::now();
+        for index in 0..batch {
+            let rel_path = format!("ops\\rename\\rename-{index:03}-{from}.txt");
+            let result = core
+                .handle(
+                    context,
+                    Request::FilesRename(FilesRenameParams {
+                        target: PathRef::Root { root_id, rel_path },
+                        new_name: format!("rename-{index:03}-{to}.txt"),
+                        dry_run: false,
+                    }),
+                )
+                .await?;
+            operation_result(result, "files.rename")?;
+        }
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// Moves `batch` files between two folders in one operation per run.
+async fn measure_move(
+    core: &Core,
+    context: &RequestContext,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+    batch: usize,
+) -> Result<Stats> {
+    let from = dataset.join("ops").join("move-from");
+    let to = dataset.join("ops").join("move-to");
+    fs::create_dir_all(&from).with_context(|| format!("creating {}", from.display()))?;
+    fs::create_dir_all(&to).with_context(|| format!("creating {}", to.display()))?;
+    for index in 0..batch {
+        let path = from.join(format!("move-{index:03}.txt"));
+        fs::write(&path, b"move").with_context(|| format!("writing {}", path.display()))?;
+    }
+
+    let mut samples = Vec::with_capacity(runs);
+    for run in 0..runs {
+        let (source, target) = if run.is_multiple_of(2) {
+            ("move-from", "move-to")
+        } else {
+            ("move-to", "move-from")
+        };
+        let targets = (0..batch)
+            .map(|index| PathRef::Root {
+                root_id,
+                rel_path: format!("ops\\{source}\\move-{index:03}.txt"),
+            })
+            .collect();
+        let started = Instant::now();
+        let result = core
+            .handle(
+                context,
+                Request::FilesMove(FilesMoveParams {
+                    targets,
+                    target_dir: PathRef::Root {
+                        root_id,
+                        rel_path: format!("ops\\{target}"),
+                    },
+                    conflict: ConflictPolicy::Fail,
+                    confirm_no_snapshot: false,
+                    dry_run: false,
+                }),
+            )
+            .await?;
+        operation_result(result, "files.move")?;
+        samples.push(started.elapsed());
+    }
+    Ok(stats(&samples))
+}
+
+/// Edits a 1 MiB text file (with its snapshot) and undoes that edit once per run.
+async fn measure_edit_undo(
+    core: &Core,
+    context: &RequestContext,
+    dataset: &Path,
+    root_id: RootId,
+    runs: usize,
+) -> Result<(Stats, Stats)> {
+    let dir = dataset.join("ops").join("edit");
+    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let name = "notes-1mib.txt";
+    let path = dir.join(name);
+    fs::write(&path, edit_content(0)).with_context(|| format!("writing {}", path.display()))?;
+    let rel_path = format!("ops\\edit\\{name}");
+
+    let mut edit_samples = Vec::with_capacity(runs);
+    let mut undo_samples = Vec::with_capacity(runs);
+    for run in 0..runs {
+        let expected_hash = content_hash(core, context, root_id, &rel_path).await?;
+        let started = Instant::now();
+        let result = core
+            .handle(
+                context,
+                Request::FilesEdit(FilesEditParams {
+                    target: PathRef::Root {
+                        root_id,
+                        rel_path: rel_path.clone(),
+                    },
+                    expected_hash,
+                    edits: Vec::new(),
+                    replace_all: Some(edit_content(run + 1)),
+                    confirm_no_snapshot: false,
+                    dry_run: false,
+                }),
+            )
+            .await?;
+        let operation = operation_result(result, "files.edit")?;
+        edit_samples.push(started.elapsed());
+
+        let started = Instant::now();
+        let result = core
+            .handle(
+                context,
+                Request::OpsUndo(OpsUndoParams {
+                    op_id: operation.op_id,
+                    dry_run: false,
+                }),
+            )
+            .await?;
+        operation_result(result, "ops.undo")?;
+        undo_samples.push(started.elapsed());
+    }
+    Ok((stats(&edit_samples), stats(&undo_samples)))
+}
+
+/// Content of the edited file: exactly 1 MiB of UTF-8 text that differs per run.
+fn edit_content(run: usize) -> String {
+    let header = format!("run {run}\n");
+    let mut content = String::with_capacity(EDIT_FILE_BYTES);
+    content.push_str(&header);
+    while content.len() < EDIT_FILE_BYTES {
+        content.push('x');
+    }
+    content.truncate(EDIT_FILE_BYTES);
+    content
+}
+
+async fn content_hash(
+    core: &Core,
+    context: &RequestContext,
+    root_id: RootId,
+    rel_path: &str,
+) -> Result<String> {
+    let response = core
+        .handle(
+            context,
+            Request::FilesGetMetadata(FilesGetMetadataParams {
+                target: PathRef::Root {
+                    root_id,
+                    rel_path: rel_path.to_owned(),
+                },
+                include_hash: true,
+            }),
+        )
+        .await?;
+    match response {
+        Response::FilesGetMetadata(metadata) => metadata
+            .content_hash
+            .context("the metadata has no content hash"),
+        other => bail!("unexpected response to files.get_metadata: {other:?}"),
+    }
+}
+
+fn operation_result(response: Response, method: &str) -> Result<OperationResultDto> {
+    let result = match response {
+        Response::FilesEdit(result)
+        | Response::FilesRename(result)
+        | Response::FilesMove(result)
+        | Response::OpsUndo(result) => result,
+        other => bail!("unexpected response to {method}: {other:?}"),
+    };
+    if result.status != OperationStatusDto::Succeeded {
+        bail!("{method} ended with status {:?}", result.status);
+    }
+    Ok(result)
+}
+
 async fn measure_load(
     core: &Core,
     context: &RequestContext,
@@ -750,5 +1002,33 @@ mod tests {
     #[test]
     fn empty_samples_are_zero() {
         assert_eq!(stats(&[]).runs, 0);
+    }
+
+    #[tokio::test]
+    async fn file_actions_are_measured_on_a_small_folder() {
+        let dataset = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        fs::write(dataset.path().join("seed.txt"), "seed").unwrap();
+        let core = Core::start(CoreConfig::new("0.1.0-bench-test", data.path()))
+            .await
+            .unwrap();
+        let context = context();
+        let root = add_root(&core, &context, dataset.path()).await.unwrap();
+
+        let rename = measure_rename(&core, &context, dataset.path(), root.root_id, 1, 3)
+            .await
+            .unwrap();
+        assert_eq!(rename.runs, 1);
+        let moved = measure_move(&core, &context, dataset.path(), root.root_id, 1, 3)
+            .await
+            .unwrap();
+        assert_eq!(moved.runs, 1);
+        let (edit, undo) = measure_edit_undo(&core, &context, dataset.path(), root.root_id, 1)
+            .await
+            .unwrap();
+        assert_eq!(edit.runs, 1);
+        assert_eq!(undo.runs, 1);
+
+        core.shutdown().await;
     }
 }

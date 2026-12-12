@@ -27,6 +27,18 @@ const screenshotSizeBudgets: Readonly<Record<string, number>> = {
 
 const outputDir = path.resolve(import.meta.dirname, "../../../docs/screenshots");
 
+/**
+ * Fixed local time for every capture. The status bar shows the end of the last index run as a
+ * clock time, so a real clock would change every image on every run. Timers still run normally.
+ */
+const FIXED_TIME = new Date(2026, 11, 11, 15, 0, 0);
+
+/** Opens the app at the demo data with a fixed clock so two runs produce the same pixels. */
+async function openApp(page: Page): Promise<void> {
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.goto("/?mock-events=1");
+}
+
 /** Waits until fonts and images are fully loaded so the capture is not taken mid-render. */
 async function waitForAssets(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -63,7 +75,7 @@ async function capture(page: Page, name: string): Promise<void> {
 }
 
 test("capture the explorer", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
 
   // The Explorer shows the fixture storage area; the status bar proves that the mock core answered.
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
@@ -85,7 +97,7 @@ test("capture the explorer", async ({ page }) => {
 });
 
 test("capture the explorer grid", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Grid" }).click();
@@ -103,7 +115,7 @@ test("capture the explorer grid", async ({ page }) => {
 });
 
 test("capture the search view", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.getByRole("searchbox", { name: "Search query" }).fill("brand");
@@ -120,7 +132,7 @@ test("capture the search view", async ({ page }) => {
 });
 
 test("capture the home view", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await page
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Home" })
@@ -137,7 +149,7 @@ test("capture the home view", async ({ page }) => {
 });
 
 test("capture the folder context menu", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
   await page.getByRole("main").getByRole("button", { name: /^Photography/ }).click({ button: "right" });
@@ -150,7 +162,7 @@ test("capture the folder context menu", async ({ page }) => {
 });
 
 test("capture the activity view", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Activity" }).click();
   await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeAttached();
   const statusBar = page.getByRole("contentinfo");
@@ -165,7 +177,7 @@ test("capture the activity view", async ({ page }) => {
 });
 
 test("capture the file context menu", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
   await page.getByTitle("Campaign Brief Q1.pdf").click({ button: "right" });
@@ -179,7 +191,7 @@ test("capture the file context menu", async ({ page }) => {
 });
 
 test("capture the conflict dialog", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
   await page.getByTitle("Campaign Brief Q1.pdf").click();
@@ -195,7 +207,7 @@ test("capture the conflict dialog", async ({ page }) => {
 });
 
 test("capture the details preview", async ({ page }) => {
-  await page.goto("/?mock-events=1");
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
 
   await page.getByTitle("color-tokens.json").click();

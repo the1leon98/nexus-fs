@@ -216,6 +216,26 @@ Der Wurzelordner enthält {root_files} Einträge.
 - Inkrementelle Änderung im großen Ordner: p95 {incremental_large_p95} (max {incremental_large_max})
 - {large_folder_note}
 
+## 6. Dateiaktionen über den Core (Sprint 5)
+
+Alle Werte laufen durch dieselbe Operation-Pipeline wie in der App: Write-Ahead-Protokoll,
+Pfadsperren, Index-Aktualisierung. Für sie gibt es noch keine Vorgabe in TESTING.md 6.1; sie sind
+der Ausgangspunkt für die nächste Runde.
+
+| Messung | Vorgabe | p50 | p95 | max | Läufe |
+|---|---|---|---|---|---|
+{rename_row}
+{move_row}
+{edit_row}
+{undo_row}
+
+- „Umbenennen“ und „Verschieben“ messen jeweils eine Aktion über 100 Dateien (ein `files.move`
+  beziehungsweise 100 einzelne `files.rename`).
+- „Bearbeiten“ ersetzt den ganzen Inhalt einer 1-MiB-Textdatei; NEXUS legt dabei vorher einen
+  Snapshot an. „Undo“ spielt diesen Snapshot zurück.
+- Die Scratch-Dateien liegen unter `ops/` im Datensatz und entstehen erst nach der Inhaltssuche,
+  damit sie deren Messung nicht verändern.
+
 ## Hinweise
 
 - Die Datensätze liegen nicht im Repository; `nexus-bench generate` erzeugt sie reproduzierbar.
@@ -281,5 +301,25 @@ Der Wurzelordner enthält {root_files} Einträge.
         incremental_large_p95 = millis(result.incremental_large.p95_ms),
         incremental_large_max = millis(result.incremental_large.max_ms),
         large_folder_note = large_folder_note,
+        rename_row = table_row(
+            "Umbenennen von 100 Dateien",
+            "keine Vorgabe",
+            result.rename_batch
+        ),
+        move_row = table_row(
+            "Verschieben von 100 Dateien",
+            "keine Vorgabe",
+            result.move_batch
+        ),
+        edit_row = table_row(
+            "Bearbeiten einer 1-MiB-Datei mit Snapshot",
+            "keine Vorgabe",
+            result.edit_snapshot
+        ),
+        undo_row = table_row(
+            "Rückgängig (Undo) der Bearbeitung",
+            "keine Vorgabe",
+            result.undo_edit
+        ),
     )
 }
