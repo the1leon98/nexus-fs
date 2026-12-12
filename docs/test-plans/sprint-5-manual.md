@@ -25,9 +25,11 @@ der Abschnitt „CLI“ am Ende wird von der Entwicklung ausgeführt.
     (`Ziel`, `Archiv`); hier laufen alle Dateiaktionen.
   - `D:\NEXUS-Test\Sprint5\Papierkorb` – enthält `klein.txt` (wenige Kilobyte) und `gross.bin`
     (5 MB) für den Papierkorb-Test auf `G:`.
-  - `D:\NEXUS-Test\Sprint5\Crash\quelle` – 1000 Dateien mit je etwa 1 MB.
+  - `D:\NEXUS-Test\Sprint5\Crash\quelle` – 900 Dateien mit je 1 MB (mit dem Ordner selbst unter
+    der Grenze von 1000 Einträgen je Operation).
   - `D:\NEXUS-Test\Sprint5\Crash\ziel` – leer.
-  - Stick `G:` (NTFS) mit dem Ordner `G:\Papierkorb-Test` und der Datei `gross.bin` (5 MB).
+  - Stick `G:` (NTFS): Vor T-10 im Windows-Explorer den Ordner `G:\Papierkorb-Test` anlegen und
+    `D:\NEXUS-Test\Sprint5\Papierkorb\gross.bin` (5 MB) dorthin **kopieren**.
   - Ein zweiter Wechseldatenträger ohne Papierkorb (z. B. `H:`, FAT32) mit einer Datei
     `ohne-papierkorb.txt`.
 - Für den Absturztest ist der Task-Manager vorbereitet (siehe T-16).
@@ -352,7 +354,7 @@ gefunden hat.
 **Vorbereitung:** Öffnen Sie den Task-Manager (**Strg+Shift+Esc**) und lassen Sie ihn geöffnet.
 
 1. Fügen Sie `D:\NEXUS-Test\Sprint5\Crash` als Speicherbereich hinzu und warten Sie auf **Indexed**.
-2. Wählen Sie den Ordner `quelle` (1000 Dateien) und drücken Sie **Strg+C**.
+2. Wählen Sie den Ordner `quelle` (900 Dateien) und drücken Sie **Strg+C**.
 3. Öffnen Sie `ziel` und drücken Sie **Strg+V**.
 4. Beenden Sie die App sofort über den Task-Manager (**NEXUS FS** bzw. `nexus-desktop` →
    **Task beenden**), während die Operation noch läuft.
