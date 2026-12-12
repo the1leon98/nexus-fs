@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Undo2 } from "lucide-react";
-import type { OperationDetailDto, OperationSummaryDto } from "../generated/protocol";
+import type {
+  OperationDetailDto,
+  OperationSummaryDto,
+} from "../generated/protocol";
 import type { HistoryFilter } from "../components/HistoryList";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Toast } from "../components/Toast";
 import { useOperations } from "../data/useOperations";
-import { nexusCall } from "../lib/nexus";import {
+import { nexusCall } from "../lib/nexus";
+import {
   describeOperationError,
   isUndoable,
   itemErrorText,
@@ -37,7 +41,15 @@ function isUser(principal: string): boolean {
   return principal.startsWith("user:");
 }
 
-function filterMatches(entry: OperationSummaryDto, filter: HistoryFilter): boolean {
+/** The name people read for a principal: "You" for every user client, else the agent's id. */
+function principalLabel(principal: string): string {
+  return isUser(principal) ? "You" : principal.replace(/^agent:/, "");
+}
+
+function filterMatches(
+  entry: OperationSummaryDto,
+  filter: HistoryFilter,
+): boolean {
   if (filter === "all") {
     return true;
   }
@@ -77,7 +89,9 @@ export function ActivityPage() {
   const operations = useOperations();
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [details, setDetails] = useState<Readonly<Record<string, OperationDetailDto>>>({});
+  const [details, setDetails] = useState<
+    Readonly<Record<string, OperationDetailDto>>
+  >({});
   const [expanded, setExpanded] = useState<readonly string[]>([]);
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirmState | null>(null);
 
@@ -94,7 +108,10 @@ export function ActivityPage() {
       return;
     }
     try {
-      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      const result = await nexusCall({
+        method: "ops.get",
+        params: { op_id: opId },
+      });
       setDetails((current) => ({ ...current, [opId]: result.operation }));
     } catch (reason) {
       setToast({ message: describeOperationError(reason), tone: "info" });
@@ -113,7 +130,10 @@ export function ActivityPage() {
 
   async function requestUndo(opId: string, summary: string) {
     try {
-      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      const result = await nexusCall({
+        method: "ops.get",
+        params: { op_id: opId },
+      });
       if (await operationTouchesFolder(result.operation)) {
         setUndoConfirm({ opId, summary });
         return;
@@ -139,7 +159,11 @@ export function ActivityPage() {
       if (isEditableTarget(event.target) || undoConfirm !== null) {
         return;
       }
-      if (isPlainControl(event) && !event.shiftKey && event.key.toLowerCase() === "z") {
+      if (
+        isPlainControl(event) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z"
+      ) {
         event.preventDefault();
         undoLast();
       }
@@ -167,7 +191,8 @@ export function ActivityPage() {
             Activity
           </h1>
           <p className="m-0 mt-1 text-base text-text-subtle">
-            Every change by you and your agents. Each one can be undone where NEXUS still can.
+            Every change by you and your agents. Each one can be undone where
+            NEXUS still can.
           </p>
         </div>
         <button
@@ -184,7 +209,9 @@ export function ActivityPage() {
       </div>
 
       <div className="mb-3 mt-6 flex items-center gap-2">
-        <h2 className="m-0 text-lg font-semibold text-text-primary">Waiting for your approval</h2>
+        <h2 className="m-0 text-lg font-semibold text-text-primary">
+          Waiting for your approval
+        </h2>
         <span
           aria-label="0 pending approvals"
           className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint"
@@ -249,7 +276,10 @@ export function ActivityPage() {
               {group.entries.map((entry) => {
                 const open = expanded.includes(entry.op_id);
                 const detail = details[entry.op_id];
-                const outcome = operationOutcomeText(entry.status, entry.error_code);
+                const outcome = operationOutcomeText(
+                  entry.status,
+                  entry.error_code,
+                );
                 return (
                   <div
                     key={entry.op_id}
@@ -269,10 +299,12 @@ export function ActivityPage() {
                           {entry.summary}
                         </span>
                         <span className="truncate text-sm text-text-faint">
-                          {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${entry.principal}`}
+                          {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${principalLabel(entry.principal)}`}
                         </span>
                         {outcome === null ? null : (
-                          <span className="text-sm text-text-secondary">{outcome}</span>
+                          <span className="text-sm text-text-secondary">
+                            {outcome}
+                          </span>
                         )}
                         {entry.kind === "delete" ? (
                           <span className="text-sm text-text-faint">
@@ -287,9 +319,17 @@ export function ActivityPage() {
                         className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-sm text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
                       >
                         {open ? (
-                          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+                          <ChevronDown
+                            size={12}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
                         ) : (
-                          <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />
+                          <ChevronRight
+                            size={12}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
                         )}
                         Details
                       </button>
@@ -297,7 +337,9 @@ export function ActivityPage() {
                         <button
                           type="button"
                           aria-label={`Undo ${entry.summary}`}
-                          onClick={() => void requestUndo(entry.op_id, entry.summary)}
+                          onClick={() =>
+                            void requestUndo(entry.op_id, entry.summary)
+                          }
                           className="flex h-7 flex-none items-center gap-1.5 rounded-md border border-border-strong bg-surface-input px-2 text-sm text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
                         >
                           <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
@@ -327,13 +369,19 @@ export function ActivityPage() {
                                 <span className="text-sm text-text-secondary">
                                   {`${item.seq + 1}. ${item.action} · ${item.status}`}
                                 </span>
-                                <span className="truncate text-sm text-text-faint" title={item.dst_path ?? item.src_path ?? ""}>
-                                  {item.src_path !== null && item.src_path !== undefined
+                                <span
+                                  className="truncate text-sm text-text-faint"
+                                  title={item.dst_path ?? item.src_path ?? ""}
+                                >
+                                  {item.src_path !== null &&
+                                  item.src_path !== undefined
                                     ? `${item.src_path}${item.dst_path ? ` → ${item.dst_path}` : ""}`
                                     : (item.dst_path ?? "—")}
                                 </span>
                                 {problem === null ? null : (
-                                  <span className="text-sm text-text-secondary">{problem}</span>
+                                  <span className="text-sm text-text-secondary">
+                                    {problem}
+                                  </span>
                                 )}
                               </div>
                             );

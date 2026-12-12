@@ -17,7 +17,9 @@ describe("ActivityPage", () => {
     renderWithWorkspace(<ActivityPage />);
 
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Waiting for your approval" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Waiting for your approval" }),
+    ).toBeTruthy();
     expect(screen.queryAllByRole("article")).toHaveLength(0);
     expect(screen.getByLabelText("0 pending approvals")).toBeTruthy();
     expect(screen.getByText(/Nothing waiting for your approval/)).toBeTruthy();
@@ -35,7 +37,9 @@ describe("ActivityPage", () => {
     ).toBeTruthy();
     expect(
       screen.getByText("Restore deleted files in the Windows recycle bin."),
-    ).toBeTruthy();
+    ).toBeTruthy(); // People read "You", not the internal principal name (UI_SPEC Activity).
+    expect(screen.queryByText(/user:desktop/)).toBeNull();
+    expect(screen.getByText("Done · Rename · You")).toBeTruthy();
   });
 
   it("reports that this session has nothing to undo", async () => {
