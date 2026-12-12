@@ -29,12 +29,17 @@ export function ConfirmDialog({
       onClose={onCancel}
       footer={
         <>
-          <button type="button" onClick={onCancel} className={dialogSecondaryClass}>
+          <button
+            type="button"
+            autoFocus={tone === "danger"}
+            onClick={onCancel}
+            className={dialogSecondaryClass}
+          >
             {cancelLabel}
           </button>
           <button
             type="button"
-            autoFocus
+            autoFocus={tone !== "danger"}
             onClick={onConfirm}
             className={dialogPrimaryClass}
           >
