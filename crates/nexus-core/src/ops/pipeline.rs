@@ -866,6 +866,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn writes_in_different_folders_of_one_drive_run_in_parallel() {
+        let (db, _temp) = test_db().await;
+        let operations = Arc::new(Operations::new());
+        let action = Arc::new(FakeAction {
+            delay: Some(Duration::from_millis(120)),
+            ..FakeAction::default()
+        });
+        // Both share the ancestors `C:\data` and `C:\`, but only as readers; the folders that
+        // change (`a` and `b`) differ, so neither has to wait.
+        let left = OperationPlan::new(OperationKind::Edit, "left", Value::Null)
+            .step(PlannedStep::new(OperationAction::Write).target(r"C:\data\a\one.txt"));
+        let right = OperationPlan::new(OperationKind::Edit, "right", Value::Null)
+            .step(PlannedStep::new(OperationAction::Write).target(r"C:\data\b\two.txt"));
+        let run = |plan: OperationPlan| {
+            let operations = Arc::clone(&operations);
+            let action = Arc::clone(&action);
+            let db = db.clone();
+            async move {
+                operations
+                    .execute(
+                        &db,
+                        &context(),
+                        &plan,
+                        action.as_ref(),
+                        &ExecuteOptions::new(),
+                    )
+                    .await
+                    .unwrap()
+            }
+        };
+        let (one, two) = tokio::join!(run(left), run(right));
+        assert_eq!(one.status, OperationStatus::Succeeded);
+        assert_eq!(two.status, OperationStatus::Succeeded);
+        let runs = action.runs.lock().unwrap().clone();
+        assert_eq!(runs.len(), 2);
+        assert!(
+            runs[1].duration_since(runs[0]) < Duration::from_millis(100),
+            "writes in different folders must not wait for each other: {runs:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn operations_on_different_paths_run_in_parallel() {
         let (db, _temp) = test_db().await;
         let operations = Arc::new(Operations::new());

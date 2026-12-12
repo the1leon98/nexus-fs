@@ -6,6 +6,8 @@
 
 use nexus_db::repo::operations::{OperationAction, OperationKind};
 use nexus_filesystem::PathKey;
+
+use super::locks::LockMode;
 use nexus_protocol::{FileId, RootId};
 use serde_json::Value;
 
@@ -46,8 +48,8 @@ pub struct PlannedStep {
     pub dst_path: Option<String>,
     /// State this step expects before it runs.
     pub expected: Option<ExpectedState>,
-    /// Path keys this step needs locked, in no particular order.
-    pub locks: Vec<String>,
+    /// Path keys this step needs locked and how, in no particular order.
+    pub locks: Vec<(String, LockMode)>,
 }
 
 impl PlannedStep {
@@ -144,9 +146,9 @@ impl OperationPlan {
         self
     }
 
-    /// Returns every path key the whole operation needs.
+    /// Returns every path key the whole operation needs, with its lock mode.
     #[must_use]
-    pub fn lock_keys(&self) -> Vec<String> {
+    pub fn lock_keys(&self) -> Vec<(String, LockMode)> {
         self.steps
             .iter()
             .flat_map(|step| step.locks.iter().cloned())
@@ -157,11 +159,12 @@ impl OperationPlan {
 /// Returns the key of a path and of every folder above it, up to the drive root.
 ///
 /// The ancestors are included because creating, renaming, moving or deleting an entry changes the
-/// listing of all folders above it. Locking them makes an operation on a folder and an operation
-/// below that folder wait for each other instead of running at the same time (S5-04). The pipeline
-/// sorts and deduplicates the keys, so the order here does not matter.
+/// listing of all folders above it. The path and its folder are locked exclusively, every folder
+/// further up shared: an operation on a folder and one below it wait for each other, while
+/// operations in unrelated folders run in parallel (S5-04). The pipeline sorts and merges the
+/// keys, so the order here does not matter.
 #[must_use]
-pub fn path_and_parent(path: &str) -> Vec<String> {
+pub fn path_and_parent(path: &str) -> Vec<(String, LockMode)> {
     let mut keys = Vec::new();
     let trimmed = path.trim_end_matches('\\');
     let mut current = if trimmed.len() == 2 && trimmed.ends_with(':') {
@@ -171,8 +174,13 @@ pub fn path_and_parent(path: &str) -> Vec<String> {
     };
     loop {
         let key = PathKey::of(&current).as_str().to_owned();
-        if !keys.contains(&key) {
-            keys.push(key);
+        if !keys.iter().any(|(known, _)| *known == key) {
+            let mode = if keys.len() < 2 {
+                LockMode::Exclusive
+            } else {
+                LockMode::Shared
+            };
+            keys.push((key, mode));
         }
         let Some((parent, _)) = current.rsplit_once('\\') else {
             break;
@@ -196,20 +204,32 @@ mod tests {
 
     #[test]
     fn a_path_locks_itself_and_its_ancestors() {
+        let owned = |values: &[(&str, LockMode)]| -> Vec<(String, LockMode)> {
+            values
+                .iter()
+                .map(|(key, mode)| ((*key).to_owned(), *mode))
+                .collect()
+        };
         let keys = path_and_parent(r"C:\Users\Test\file.txt");
         assert_eq!(
             keys,
-            [
-                r"C:\USERS\TEST\FILE.TXT",
-                r"C:\USERS\TEST",
-                r"C:\USERS",
-                r"C:\"
-            ]
+            owned(&[
+                (r"C:\USERS\TEST\FILE.TXT", LockMode::Exclusive),
+                (r"C:\USERS\TEST", LockMode::Exclusive),
+                (r"C:\USERS", LockMode::Shared),
+                (r"C:\", LockMode::Shared),
+            ])
         );
         let root = path_and_parent(r"C:\file.txt");
-        assert_eq!(root, [r"C:\FILE.TXT", r"C:\"]);
+        assert_eq!(
+            root,
+            owned(&[
+                (r"C:\FILE.TXT", LockMode::Exclusive),
+                (r"C:\", LockMode::Exclusive)
+            ])
+        );
         let drive = path_and_parent(r"C:\");
-        assert_eq!(drive, [r"C:\"]);
+        assert_eq!(drive, owned(&[(r"C:\", LockMode::Exclusive)]));
     }
 
     #[test]
@@ -225,7 +245,7 @@ mod tests {
                     .source(r"C:\a\two")
                     .target(r"D:\b\two"),
             );
-        let keys = plan.lock_keys();
+        let keys: Vec<String> = plan.lock_keys().into_iter().map(|(key, _)| key).collect();
         assert!(keys.contains(&r"C:\A\ONE".to_owned()));
         assert!(keys.contains(&r"D:\B\TWO".to_owned()));
         assert!(keys.contains(&r"C:\A".to_owned()));

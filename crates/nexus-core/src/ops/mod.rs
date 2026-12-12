@@ -8,7 +8,7 @@ mod locks;
 mod pipeline;
 mod plan;
 
-pub use locks::{LOCK_TIMEOUT, LockError, PathLocks};
+pub use locks::{LOCK_TIMEOUT, LockError, LockMode, PathGuard, PathLocks};
 pub use pipeline::{
     ExecuteOptions, MAX_PARALLEL, MAX_STEPS, OperationError, OperationResult, Operations,
     ResultItem, StepAction, StepCall, StepFuture, StepState,

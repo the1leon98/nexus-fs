@@ -1,14 +1,16 @@
 //! Path locks for changing operations (ARCHITECTURE.md 5, SECURITY.md 6).
 //!
-//! An operation locks every path it touches, including the parent folders of a move, before it
-//! changes anything. Locks are taken in the same order for every operation: the sorted keys. That
-//! order removes the classic deadlock of two moves that swap their targets.
+//! An operation locks every path it touches before it changes anything: the path and its folder
+//! exclusively, every folder further up shared. So an operation on a folder waits for one below
+//! it, while operations in unrelated folders of the same drive still run in parallel. Locks are
+//! taken in the same order for every operation: the sorted keys. That order removes the classic
+//! deadlock of two moves that swap their targets.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tokio::time::{Instant, timeout_at};
 
 /// How long an operation waits for a path before it reports `BUSY`.
@@ -22,10 +24,28 @@ pub enum LockError {
     Busy,
 }
 
+/// How an operation uses a locked path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LockMode {
+    /// The path lies above a change; others may also work below it.
+    Shared,
+    /// The path itself or its listing changes; nobody else may use it.
+    Exclusive,
+}
+
+/// A held lock; dropping it releases the path.
+#[derive(Debug)]
+pub enum PathGuard {
+    /// A shared lock.
+    Shared(OwnedRwLockReadGuard<()>),
+    /// An exclusive lock.
+    Exclusive(OwnedRwLockWriteGuard<()>),
+}
+
 /// Pointers to locks, one per path key.
 #[derive(Debug, Default)]
 pub struct PathLocks {
-    inner: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
+    inner: Mutex<HashMap<String, Arc<RwLock<()>>>>,
 }
 
 impl PathLocks {
@@ -35,28 +55,47 @@ impl PathLocks {
         Self::default()
     }
 
-    /// Locks every key and returns the guards in the order the caller passed.
+    /// Locks every key and returns the guards in sorted key order.
     ///
     /// The keys are sorted internally, so two operations that touch the same paths always take
-    /// their locks in the same global order. Duplicate keys are locked once. If the timeout
-    /// expires, everything acquired so far is released by dropping the guards.
+    /// their locks in the same global order. A key that appears twice is locked once, exclusively
+    /// if any of its uses is exclusive. If the timeout expires, everything acquired so far is
+    /// released by dropping the guards.
     ///
     /// # Errors
     /// Returns [`LockError::Busy`] when a key stays locked for longer than `timeout`.
     pub async fn acquire(
         &self,
-        keys: &[String],
+        keys: &[(String, LockMode)],
         timeout: Duration,
-    ) -> Result<Vec<OwnedMutexGuard<()>>, LockError> {
-        let mut unique: Vec<&str> = keys.iter().map(String::as_str).collect();
+    ) -> Result<Vec<PathGuard>, LockError> {
+        let mut unique: Vec<(&str, LockMode)> = keys
+            .iter()
+            .map(|(key, mode)| (key.as_str(), *mode))
+            .collect();
+        // Exclusive sorts after shared, so the last entry of each key has the strongest mode.
         unique.sort_unstable();
-        unique.dedup();
+        let mut merged: Vec<(&str, LockMode)> = Vec::with_capacity(unique.len());
+        for (key, mode) in unique {
+            match merged.last_mut() {
+                Some(last) if last.0 == key => last.1 = last.1.max(mode),
+                _ => merged.push((key, mode)),
+            }
+        }
 
         let deadline = Instant::now() + timeout;
-        let mut guards = Vec::with_capacity(unique.len());
-        for key in unique {
+        let mut guards = Vec::with_capacity(merged.len());
+        for (key, mode) in merged {
             let lock = self.lock_for(key);
-            match timeout_at(deadline, lock.lock_owned()).await {
+            let guard = match mode {
+                LockMode::Shared => timeout_at(deadline, lock.read_owned())
+                    .await
+                    .map(PathGuard::Shared),
+                LockMode::Exclusive => timeout_at(deadline, lock.write_owned())
+                    .await
+                    .map(PathGuard::Exclusive),
+            };
+            match guard {
                 Ok(guard) => guards.push(guard),
                 Err(_) => return Err(LockError::Busy),
             }
@@ -64,7 +103,7 @@ impl PathLocks {
         Ok(guards)
     }
 
-    fn lock_for(&self, key: &str) -> Arc<AsyncMutex<()>> {
+    fn lock_for(&self, key: &str) -> Arc<RwLock<()>> {
         let mut inner = self
             .inner
             .lock()
@@ -82,8 +121,44 @@ mod tests {
 
     use super::*;
 
-    fn keys(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
+    fn keys(values: &[&str]) -> Vec<(String, LockMode)> {
+        values
+            .iter()
+            .map(|value| ((*value).to_owned(), LockMode::Exclusive))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn shared_locks_coexist_and_block_an_exclusive_one() {
+        let locks = PathLocks::new();
+        let shared = vec![(r"c:\a".to_owned(), LockMode::Shared)];
+        let first = locks
+            .acquire(&shared, Duration::from_secs(1))
+            .await
+            .unwrap();
+        assert!(
+            locks
+                .acquire(&shared, Duration::from_millis(50))
+                .await
+                .is_ok()
+        );
+        let exclusive = locks
+            .acquire(&keys(&[r"c:\a"]), Duration::from_millis(20))
+            .await;
+        assert_eq!(exclusive.unwrap_err(), LockError::Busy);
+        drop(first);
+    }
+
+    #[tokio::test]
+    async fn a_key_used_shared_and_exclusive_is_locked_exclusively() {
+        let locks = PathLocks::new();
+        let mixed = vec![
+            (r"c:\a".to_owned(), LockMode::Shared),
+            (r"c:\a".to_owned(), LockMode::Exclusive),
+        ];
+        let guards = locks.acquire(&mixed, Duration::from_secs(1)).await.unwrap();
+        assert_eq!(guards.len(), 1);
+        assert!(matches!(guards[0], PathGuard::Exclusive(_)));
     }
 
     #[tokio::test]
