@@ -799,9 +799,115 @@ export interface NexusErrorData {
 export type OperationActionDto = "mkdir" | "create" | "write" | "rename" | "move" | "copy" | "recycle";
 
 /**
+ * One operation with its steps.
+ */
+export interface OperationDetailDto {
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Stable error code of a failed operation.
+   */
+  error_code?: string | null;
+  /**
+   * End time in Unix milliseconds.
+   */
+  finished_at?: number | null;
+  /**
+   * Every step, in order.
+   */
+  items: OperationItemDetailDto[];
+  /**
+   * What the operation does.
+   */
+  kind: "create_file" | "create_dir" | "edit" | "write" | "rename" | "move" | "copy" | "delete" | "undo";
+  /**
+   * The recorded operation.
+   */
+  op_id: string;
+  /**
+   * Caller, for example `user:desktop`.
+   */
+  principal: string;
+  /**
+   * The storage root the operation worked in.
+   */
+  root_id?: RootId | null;
+  /**
+   * Start time in Unix milliseconds.
+   */
+  started_at?: number | null;
+  /**
+   * Its status.
+   */
+  status:
+    | "previewed"
+    | "pending_approval"
+    | "approved"
+    | "running"
+    | "succeeded"
+    | "failed"
+    | "partially_failed"
+    | "rejected"
+    | "expired"
+    | "undone";
+  /**
+   * Human-readable summary.
+   */
+  summary: string;
+  /**
+   * The operation that this one reverses.
+   */
+  undo_of?: OperationId | null;
+  /**
+   * The operation that reversed this one.
+   */
+  undone_by?: OperationId | null;
+}
+
+/**
  * Identifier of a recorded operation.
  */
 export type OperationId = string;
+
+/**
+ * One step of an operation as the caller sees it.
+ */
+export interface OperationItemDetailDto {
+  /**
+   * What the step does.
+   */
+  action: "mkdir" | "create" | "write" | "rename" | "move" | "copy" | "recycle";
+  /**
+   * Target path at the time of the operation.
+   */
+  dst_path?: string | null;
+  /**
+   * Stable identifier of the entry, when it had one.
+   */
+  entry_uid?: FileId | null;
+  /**
+   * Stable code of a failed step.
+   */
+  error_code?: string | null;
+  /**
+   * Position of the step, starting at 0.
+   */
+  seq: number;
+  /**
+   * Snapshot that allows an undo.
+   */
+  snapshot_id?: string | null;
+  /**
+   * Source path at the time of the operation.
+   */
+  src_path?: string | null;
+  /**
+   * Final status of the step.
+   */
+  status: "pending" | "done" | "failed" | "rolled_back" | "skipped";
+}
 
 /**
  * One step of an operation as the caller sees it.
@@ -829,6 +935,12 @@ export interface OperationItemDto {
  * Status of one step.
  */
 export type OperationItemStatusDto = "pending" | "done" | "failed" | "rolled_back" | "skipped";
+
+/**
+ * What an operation does.
+ */
+export type OperationKindDto =
+  "create_file" | "create_dir" | "edit" | "write" | "rename" | "move" | "copy" | "delete" | "undo";
 
 /**
  * Result of a changing `files.*` method (API.md 5).
@@ -876,6 +988,145 @@ export type OperationStatusDto =
   | "rejected"
   | "expired"
   | "undone";
+
+/**
+ * One operation in the history, without its steps.
+ */
+export interface OperationSummaryDto {
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Stable error code of a failed operation.
+   */
+  error_code?: string | null;
+  /**
+   * End time in Unix milliseconds.
+   */
+  finished_at?: number | null;
+  /**
+   * What the operation does.
+   */
+  kind: "create_file" | "create_dir" | "edit" | "write" | "rename" | "move" | "copy" | "delete" | "undo";
+  /**
+   * The recorded operation.
+   */
+  op_id: string;
+  /**
+   * Caller, for example `user:desktop`.
+   */
+  principal: string;
+  /**
+   * The storage root the operation worked in.
+   */
+  root_id?: RootId | null;
+  /**
+   * Start time in Unix milliseconds.
+   */
+  started_at?: number | null;
+  /**
+   * Its status.
+   */
+  status:
+    | "previewed"
+    | "pending_approval"
+    | "approved"
+    | "running"
+    | "succeeded"
+    | "failed"
+    | "partially_failed"
+    | "rejected"
+    | "expired"
+    | "undone";
+  /**
+   * Human-readable summary.
+   */
+  summary: string;
+  /**
+   * The operation that this one reverses.
+   */
+  undo_of?: OperationId | null;
+  /**
+   * The operation that reversed this one.
+   */
+  undone_by?: OperationId | null;
+}
+
+/**
+ * Parameters for `ops.get`.
+ */
+export interface OpsGetParams {
+  /**
+   * The operation.
+   */
+  op_id: string;
+}
+
+/**
+ * Result of `ops.get`.
+ */
+export interface OpsGetResult {
+  operation: OperationDetailDto;
+}
+
+/**
+ * Parameters for `ops.history`.
+ */
+export interface OpsHistoryParams {
+  /**
+   * Only operations created at or after this time.
+   */
+  created_after?: number | null;
+  /**
+   * Only operations created at or before this time.
+   */
+  created_before?: number | null;
+  /**
+   * `next_cursor` of the previous page. The other parameters must stay the same.
+   */
+  cursor?: string | null;
+  /**
+   * Maximum number of operations, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * Only operations of this caller. `user:*` may ask for any caller.
+   */
+  principal?: string | null;
+  /**
+   * Only operations in this status.
+   */
+  status?: OperationStatusDto | null;
+}
+
+/**
+ * Result of `ops.history`.
+ */
+export interface OpsHistoryResult {
+  /**
+   * Cursor for the next page, or `null` on the last page.
+   */
+  next_cursor?: string | null;
+  /**
+   * Operations, newest first.
+   */
+  operations: OperationSummaryDto[];
+}
+
+/**
+ * Parameters for `ops.undo`.
+ */
+export interface OpsUndoParams {
+  /**
+   * Only plan the undo without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * The operation to reverse.
+   */
+  op_id: string;
+}
 
 /**
  * Refers to a file or folder in exactly one of three ways.
@@ -1041,6 +1292,18 @@ export type Request =
       params: FilesDeleteParams;
     }
   | {
+      method: "ops.history";
+      params: OpsHistoryParams;
+    }
+  | {
+      method: "ops.get";
+      params: OpsGetParams;
+    }
+  | {
+      method: "ops.undo";
+      params: OpsUndoParams;
+    }
+  | {
       method: "search.files";
       params: SearchFilesParams;
     }
@@ -1178,6 +1441,18 @@ export type Response =
     }
   | {
       method: "files.delete";
+      result: OperationResultDto;
+    }
+  | {
+      method: "ops.history";
+      result: OpsHistoryResult;
+    }
+  | {
+      method: "ops.get";
+      result: OpsGetResult;
+    }
+  | {
+      method: "ops.undo";
       result: OperationResultDto;
     }
   | {
@@ -1492,6 +1767,18 @@ export type RpcRequest = {
   | {
       method: "files.delete";
       params: FilesDeleteParams;
+    }
+  | {
+      method: "ops.history";
+      params: OpsHistoryParams;
+    }
+  | {
+      method: "ops.get";
+      params: OpsGetParams;
+    }
+  | {
+      method: "ops.undo";
+      params: OpsUndoParams;
     }
   | {
       method: "search.files";

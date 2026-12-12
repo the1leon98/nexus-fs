@@ -6,14 +6,16 @@ use nexus_protocol::{
     FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
     FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
     FilesRenameParams, FsType, IndexStatusInfo, JsonRpcVersion, NexusError, OperationActionDto,
-    OperationId, OperationItemDto, OperationItemStatusDto, OperationResultDto, OperationStatusDto,
-    PathRef, PinPlacement, PinnedEntryDto, ReadEncoding, RecentEntryDto, Request, Response,
-    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
-    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId,
-    RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto,
-    SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue, SettingsGetParams,
-    SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo,
-    SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
+    OperationDetailDto, OperationId, OperationItemDetailDto, OperationItemDto,
+    OperationItemStatusDto, OperationKindDto, OperationResultDto, OperationStatusDto,
+    OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult,
+    OpsUndoParams, PathRef, PinPlacement, PinnedEntryDto, ReadEncoding, RecentEntryDto, Request,
+    Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsListParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
+    RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
+    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue,
+    SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder,
+    StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
     TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
     TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
     UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
@@ -605,6 +607,94 @@ fn files_delete_matches_golden() {
         NexusError::new(ErrorCode::NotSupported, "The volume has no recycle bin")
             .with_details(json!({ "reason": "no_recycle_bin" })),
         golden!("files.delete"),
+    );
+}
+
+fn operation_summary() -> OperationSummaryDto {
+    OperationSummaryDto {
+        op_id: operation_id(),
+        kind: OperationKindDto::Edit,
+        status: OperationStatusDto::Succeeded,
+        principal: "user:desktop".to_owned(),
+        root_id: Some(root_id(ROOT_ID)),
+        summary: r"Edit docs\Übersicht.txt".to_owned(),
+        created_at: 1_764_832_800_000,
+        started_at: Some(1_764_832_800_010),
+        finished_at: Some(1_764_832_800_020),
+        error_code: None,
+        undo_of: None,
+        undone_by: None,
+    }
+}
+
+#[test]
+fn ops_history_matches_golden() {
+    check_method(
+        Request::OpsHistory(OpsHistoryParams {
+            principal: Some("user:desktop".to_owned()),
+            status: Some(OperationStatusDto::Succeeded),
+            created_after: Some(1_764_832_800_000),
+            created_before: Some(1_764_832_900_000),
+            limit: Some(2),
+            cursor: Some("b3BhcXVl".to_owned()),
+        }),
+        Response::OpsHistory(OpsHistoryResult {
+            operations: vec![operation_summary()],
+            next_cursor: Some("b3BhcXVl".to_owned()),
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The limit must be between 1 and 1000",
+        ),
+        golden!("ops.history"),
+    );
+}
+
+#[test]
+fn ops_get_matches_golden() {
+    check_method(
+        Request::OpsGet(OpsGetParams {
+            op_id: operation_id(),
+        }),
+        Response::OpsGet(OpsGetResult {
+            operation: OperationDetailDto {
+                operation: operation_summary(),
+                items: vec![OperationItemDetailDto {
+                    seq: 0,
+                    action: OperationActionDto::Write,
+                    status: OperationItemStatusDto::Done,
+                    entry_uid: None,
+                    src_path: Some(r"D:\Projects\docs\Übersicht.txt".to_owned()),
+                    dst_path: Some(r"D:\Projects\docs\Übersicht.txt".to_owned()),
+                    error_code: None,
+                    snapshot_id: Some("01900000-0000-7000-8000-0000000000dd-0".to_owned()),
+                }],
+            },
+        }),
+        NexusError::new(ErrorCode::NotFound, "The operation does not exist"),
+        golden!("ops.get"),
+    );
+}
+
+#[test]
+fn ops_undo_matches_golden() {
+    check_method(
+        Request::OpsUndo(OpsUndoParams {
+            op_id: operation_id(),
+            dry_run: false,
+        }),
+        Response::OpsUndo(operation(
+            OperationStatusDto::Succeeded,
+            r"Undo Edit docs\Übersicht.txt",
+            OperationActionDto::Write,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(
+            ErrorCode::UndoNotPossible,
+            "The operation cannot be undone in its current state",
+        )
+        .with_details(json!({ "reason": "changed_since" })),
+        golden!("ops.undo"),
     );
 }
 

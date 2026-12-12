@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "OperationId": {
+      "description": "Identifier of a recorded operation.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ops.undo`.",
+  "properties": {
+    "dry_run": {
+      "default": false,
+      "description": "Only plan the undo without changing anything.",
+      "type": "boolean"
+    },
+    "op_id": {
+      "$ref": "#/$defs/OperationId",
+      "description": "The operation to reverse."
+    }
+  },
+  "required": [
+    "op_id"
+  ],
+  "title": "OpsUndoParams",
+  "type": "object"
+}

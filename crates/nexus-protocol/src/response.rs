@@ -7,6 +7,7 @@ use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
+use crate::methods::ops::{OpsGetResult, OpsHistoryResult};
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::search::{SearchContentResult, SearchFilesResult};
 use crate::methods::settings::{SettingsGetResult, SettingsSetResult};
@@ -77,6 +78,15 @@ pub enum Response {
     /// `files.delete`: the recorded operation.
     #[serde(rename = "files.delete")]
     FilesDelete(OperationResultDto),
+    /// `ops.history`: recorded operations, newest first.
+    #[serde(rename = "ops.history")]
+    OpsHistory(OpsHistoryResult),
+    /// `ops.get`: one operation with its steps.
+    #[serde(rename = "ops.get")]
+    OpsGet(OpsGetResult),
+    /// `ops.undo`: the recorded undo operation.
+    #[serde(rename = "ops.undo")]
+    OpsUndo(OperationResultDto),
     /// `search.files`: entries whose name matches.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesResult),

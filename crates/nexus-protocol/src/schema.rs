@@ -15,6 +15,10 @@ use crate::methods::files::{
     FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
     OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
+use crate::methods::ops::{
+    OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
+    OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
+};
 use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
@@ -115,6 +119,18 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ),
         ("OperationItemDto", schema_for!(OperationItemDto)),
         ("OperationResultDto", schema_for!(OperationResultDto)),
+        ("OperationKindDto", schema_for!(OperationKindDto)),
+        ("OperationSummaryDto", schema_for!(OperationSummaryDto)),
+        (
+            "OperationItemDetailDto",
+            schema_for!(OperationItemDetailDto),
+        ),
+        ("OperationDetailDto", schema_for!(OperationDetailDto)),
+        ("OpsHistoryParams", schema_for!(OpsHistoryParams)),
+        ("OpsHistoryResult", schema_for!(OpsHistoryResult)),
+        ("OpsGetParams", schema_for!(OpsGetParams)),
+        ("OpsGetResult", schema_for!(OpsGetResult)),
+        ("OpsUndoParams", schema_for!(OpsUndoParams)),
         ("SettingDto", schema_for!(SettingDto)),
         ("SettingValue", schema_for!(SettingValue)),
         ("SettingsGetParams", schema_for!(SettingsGetParams)),

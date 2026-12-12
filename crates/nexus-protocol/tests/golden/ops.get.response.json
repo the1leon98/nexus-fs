@@ -1,0 +1,27 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "operation": {
+      "op_id": "01900000-0000-7000-8000-0000000000dd",
+      "kind": "edit",
+      "status": "succeeded",
+      "principal": "user:desktop",
+      "root_id": "01900000-0000-7000-8000-000000000001",
+      "summary": "Edit docs\\Übersicht.txt",
+      "created_at": 1764832800000,
+      "started_at": 1764832800010,
+      "finished_at": 1764832800020,
+      "items": [
+        {
+          "seq": 0,
+          "action": "write",
+          "status": "done",
+          "src_path": "D:\\Projects\\docs\\Übersicht.txt",
+          "dst_path": "D:\\Projects\\docs\\Übersicht.txt",
+          "snapshot_id": "01900000-0000-7000-8000-0000000000dd-0"
+        }
+      ]
+    }
+  }
+}

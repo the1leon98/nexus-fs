@@ -6,6 +6,7 @@ use crate::methods::files::{
     FilesCopyParams, FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams,
     FilesListParams, FilesMoveParams, FilesOpenExternalParams, FilesReadParams, FilesRenameParams,
 };
+use crate::methods::ops::{OpsGetParams, OpsHistoryParams, OpsUndoParams};
 use crate::methods::roots::{
     RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
@@ -76,6 +77,15 @@ pub enum Request {
     /// `files.delete`: move entries into the recycle bin.
     #[serde(rename = "files.delete")]
     FilesDelete(FilesDeleteParams),
+    /// `ops.history`: recorded operations, newest first.
+    #[serde(rename = "ops.history")]
+    OpsHistory(OpsHistoryParams),
+    /// `ops.get`: one operation with its steps.
+    #[serde(rename = "ops.get")]
+    OpsGet(OpsGetParams),
+    /// `ops.undo`: reverse an earlier operation.
+    #[serde(rename = "ops.undo")]
+    OpsUndo(OpsUndoParams),
     /// `search.files`: find entries by their name.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesParams),

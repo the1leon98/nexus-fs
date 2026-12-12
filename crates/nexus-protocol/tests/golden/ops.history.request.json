@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ops.history",
+  "params": {
+    "principal": "user:desktop",
+    "status": "succeeded",
+    "created_after": 1764832800000,
+    "created_before": 1764832900000,
+    "limit": 2,
+    "cursor": "b3BhcXVl"
+  }
+}

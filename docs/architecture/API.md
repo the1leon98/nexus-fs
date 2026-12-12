@@ -167,6 +167,25 @@ Schreibende Dateimethoden (S5-04):
 - Sperren umfassen zusätzlich alle Vorfahren der betroffenen Pfade. Eine Operation auf einem Ordner und eine
   Operation in seinem Unterbaum laufen deshalb nacheinander und nicht gleichzeitig.
 
+Operationen (S5-06):
+- `ops.history { principal?, status?, created_after?, created_before?, limit?, cursor? }` liefert `operations[]`
+  (neueste zuerst) und `next_cursor`. `user:*` sieht alle Aufrufer, andere Principals nur ihre eigenen. Jeder Eintrag
+  enthält `op_id`, `kind`, `status`, `principal`, `root_id`, `summary`, `created_at`, optional `started_at`,
+  `finished_at`, `error_code`, `undo_of` und `undone_by`.
+- `ops.get { op_id }` liefert dieselben Felder plus `items[]` (jeder Schritt mit `seq`, `action`, `status`, optional
+  `entry_uid`, `src_path`, `dst_path`, `error_code`, `snapshot_id`). Ein fremder Aufrufer erhält `PERMISSION_DENIED`,
+  eine unbekannte Operation `NOT_FOUND`.
+- `ops.undo { op_id, dry_run? }` erzeugt eine **neue** Operation mit `kind = "undo"` und `undo_of`; die Antwort ist
+  `OperationResult`. Die ursprüngliche Operation wird bei Erfolg `undone` und erhält `undone_by`. Vor jeder Wirkung
+  wird der Ist-Zustand gegen die `post_*`-Werte geprüft. Ist er abweichend, ist das `UNDO_NOT_POSSIBLE` mit
+  `details.reason`:
+  `changed_since` (Datei extern geändert), `target_exists` (der alte Pfad ist wieder belegt), `snapshot_missing`
+  (Snapshot fehlt oder ist `purged`/`missing`), `already_undone` (bereits rückgängig) oder
+  `restore_from_recycle_bin` (Löschen lässt sich nur im Windows-Papierkorb zurückholen, D-141).
+- Umkehrungen: Anlegen/Kopieren → Papierkorb, Umbenennen/Verschieben → alter Pfad, Bearbeiten/Ersetzen → Snapshot
+  zurückspielen (vorher entsteht ein Snapshot des aktuellen Stands). Nie endgültig gelöscht. `ops.undo` ist nur für
+  `user:*` erreichbar.
+
 Suche (S4-03/S4-04):
 - `search.files` und `search.content` nehmen `query` (höchstens 200 Zeichen, getrimmt), `root_ids?`, `filter?`
   (`kind`, `ext[]`, `modified_after`/`modified_before` in Unix-ms, `min_size`/`max_size`, `tag_ids[]` – alle genannten

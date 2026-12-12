@@ -11,7 +11,7 @@ use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{
     EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, ScopedPath, copy_with,
     create_dir, hash_bytes, hash_file, move_entry_with, read_dir, read_range, recycle, rename,
-    stat, validate_new_name, write_atomic,
+    restore_snapshot_atomic, stat, validate_new_name, write_atomic,
 };
 use nexus_protocol::{
     ConflictPolicy, CreateKind, ErrorCode, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -984,6 +984,15 @@ pub(crate) enum Payload {
     None,
     /// New content for a create or write step.
     Bytes(Vec<u8>),
+    /// Restore the content of a snapshot (undo of a write).
+    Snapshot {
+        /// Base folder of the snapshot store.
+        base: NormalizedPath,
+        /// Path relative to the base folder.
+        relative: String,
+        /// Hash the restored content must have.
+        hash: Vec<u8>,
+    },
 }
 
 impl Payload {
@@ -991,6 +1000,7 @@ impl Payload {
         match self {
             Self::None => &[],
             Self::Bytes(bytes) => bytes,
+            Self::Snapshot { .. } => &[],
         }
     }
 }
@@ -1112,7 +1122,16 @@ fn execute_step(
             let relative = relative_of(root_path, step_path(step)?)?;
             let (folder, name) = split_step(&relative)?;
             let parent = root.scope(folder, Links::Deny).map_err(storage)?;
-            let outcome = write_atomic(&parent, name, payload.bytes()).map_err(storage)?;
+            let outcome = match payload {
+                Payload::Snapshot {
+                    base,
+                    relative,
+                    hash,
+                } => {
+                    restore_snapshot_atomic(base, relative, &parent, name, hash).map_err(storage)?
+                }
+                other => write_atomic(&parent, name, other.bytes()).map_err(storage)?,
+            };
             let scoped = root.scope(&relative, Links::Deny).map_err(storage)?;
             let metadata = stat(&scoped).map_err(storage)?;
             Ok(StepState {

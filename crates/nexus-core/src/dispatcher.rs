@@ -7,7 +7,7 @@ use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
 use crate::context::RequestContext;
 use crate::error::Result;
-use crate::{Core, files, roots, search, settings, tags, ui};
+use crate::{Core, files, ops, roots, search, settings, tags, ui};
 
 /// Routes one request to its implementation.
 pub(crate) async fn dispatch(
@@ -83,6 +83,18 @@ pub(crate) async fn dispatch(
             require_user(context)?;
             let result = files::write::delete(core, context, params).await?;
             Ok(Response::FilesDelete(result))
+        }
+        Request::OpsHistory(params) => ops::history::history(core, context, params)
+            .await
+            .map(Response::OpsHistory),
+        Request::OpsGet(params) => ops::history::get(core, context, params)
+            .await
+            .map(Response::OpsGet),
+        Request::OpsUndo(params) => {
+            require_user(context)?;
+            ops::undo::undo(core, context, params)
+                .await
+                .map(Response::OpsUndo)
         }
         Request::SearchFiles(params) => {
             let result = search::files(core, context, params).await?;

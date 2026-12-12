@@ -1,0 +1,212 @@
+{
+  "$defs": {
+    "OperationId": {
+      "description": "Identifier of a recorded operation.",
+      "type": "string"
+    },
+    "OperationKindDto": {
+      "description": "What an operation does.",
+      "oneOf": [
+        {
+          "const": "create_file",
+          "description": "A new file.",
+          "type": "string"
+        },
+        {
+          "const": "create_dir",
+          "description": "A new folder.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "New content for an existing file, with a snapshot.",
+          "type": "string"
+        },
+        {
+          "const": "write",
+          "description": "A new or changed file whose history is not kept.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "A new name in the same folder.",
+          "type": "string"
+        },
+        {
+          "const": "move",
+          "description": "Another folder.",
+          "type": "string"
+        },
+        {
+          "const": "copy",
+          "description": "A copy.",
+          "type": "string"
+        },
+        {
+          "const": "delete",
+          "description": "The recycle bin.",
+          "type": "string"
+        },
+        {
+          "const": "undo",
+          "description": "The reversal of an earlier operation.",
+          "type": "string"
+        }
+      ]
+    },
+    "OperationStatusDto": {
+      "description": "Lifecycle of an operation as the caller sees it (API.md 5).",
+      "oneOf": [
+        {
+          "const": "previewed",
+          "description": "A dry run that was never executed.",
+          "type": "string"
+        },
+        {
+          "const": "pending_approval",
+          "description": "Waits for a human decision.",
+          "type": "string"
+        },
+        {
+          "const": "approved",
+          "description": "Approved, not started yet.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The first step is running.",
+          "type": "string"
+        },
+        {
+          "const": "succeeded",
+          "description": "Every step succeeded.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "The operation failed before any step was completed.",
+          "type": "string"
+        },
+        {
+          "const": "partially_failed",
+          "description": "Some steps succeeded and some failed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "A human rejected the operation.",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "The approval expired.",
+          "type": "string"
+        },
+        {
+          "const": "undone",
+          "description": "A later operation reversed this one.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One operation in the history, without its steps.",
+  "properties": {
+    "created_at": {
+      "description": "Creation time in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "error_code": {
+      "description": "Stable error code of a failed operation.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "finished_at": {
+      "description": "End time in Unix milliseconds.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/OperationKindDto",
+      "description": "What the operation does."
+    },
+    "op_id": {
+      "$ref": "#/$defs/OperationId",
+      "description": "The recorded operation."
+    },
+    "principal": {
+      "description": "Caller, for example `user:desktop`.",
+      "type": "string"
+    },
+    "root_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RootId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The storage root the operation worked in."
+    },
+    "started_at": {
+      "description": "Start time in Unix milliseconds.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/OperationStatusDto",
+      "description": "Its status."
+    },
+    "summary": {
+      "description": "Human-readable summary.",
+      "type": "string"
+    },
+    "undo_of": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OperationId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The operation that this one reverses."
+    },
+    "undone_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OperationId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The operation that reversed this one."
+    }
+  },
+  "required": [
+    "op_id",
+    "kind",
+    "status",
+    "principal",
+    "summary",
+    "created_at"
+  ],
+  "title": "OperationSummaryDto",
+  "type": "object"
+}

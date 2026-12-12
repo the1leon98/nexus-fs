@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an operation does.",
+  "oneOf": [
+    {
+      "const": "create_file",
+      "description": "A new file.",
+      "type": "string"
+    },
+    {
+      "const": "create_dir",
+      "description": "A new folder.",
+      "type": "string"
+    },
+    {
+      "const": "edit",
+      "description": "New content for an existing file, with a snapshot.",
+      "type": "string"
+    },
+    {
+      "const": "write",
+      "description": "A new or changed file whose history is not kept.",
+      "type": "string"
+    },
+    {
+      "const": "rename",
+      "description": "A new name in the same folder.",
+      "type": "string"
+    },
+    {
+      "const": "move",
+      "description": "Another folder.",
+      "type": "string"
+    },
+    {
+      "const": "copy",
+      "description": "A copy.",
+      "type": "string"
+    },
+    {
+      "const": "delete",
+      "description": "The recycle bin.",
+      "type": "string"
+    },
+    {
+      "const": "undo",
+      "description": "The reversal of an earlier operation.",
+      "type": "string"
+    }
+  ],
+  "title": "OperationKindDto"
+}

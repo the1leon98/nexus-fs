@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ops.undo",
+  "params": {
+    "op_id": "01900000-0000-7000-8000-0000000000dd",
+    "dry_run": false
+  }
+}

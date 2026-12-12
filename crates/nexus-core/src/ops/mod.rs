@@ -4,10 +4,12 @@
 //! [`OperationPlan`], optionally preview it, and run it with a [`StepAction`] that performs the
 //! file system changes (S5-04).
 
+pub(crate) mod history;
 mod locks;
 mod pipeline;
 mod plan;
 mod snapshots;
+pub mod undo;
 
 pub use locks::{LOCK_TIMEOUT, LockError, LockMode, PathGuard, PathLocks};
 pub use pipeline::{

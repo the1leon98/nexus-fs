@@ -7,9 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `ops.history`, `ops.get` and `ops.undo` are available. An undo is a new operation with `undo_of`; it
+  checks the current state against `post_*` and answers `UNDO_NOT_POSSIBLE` with `changed_since`,
+  `target_exists`, `snapshot_missing`, `already_undone` or `restore_from_recycle_bin` when the reversal
+  is unsafe. An undo of a deletion points to the Windows recycle bin (D-141, S5-06).
 - Every content change takes a snapshot before the `pending` item: `files.edit`, and `replace` for
-  `files.create`, `files.copy` and `files.move`. The copy's BLAKE3 hash is checked against the source
-  (REC-05, S5-05).
+  `files.create`, `files.copy` and `files.move`. The copy's BLAKE3 hash is checked against the source;
+  the undo restores it atomically and verifies the old hash (REC-05, S5-05).
 - Snapshots live only below `<data folder>\safety\snapshots`, keep 30 days and at most 5 GiB (FIFO),
   and are marked `missing` when their file disappears. Files above 512 MiB need
   `confirm_no_snapshot: true`. `system.status` reports `snapshots { count, used_bytes, limit_bytes }`.

@@ -32,6 +32,10 @@ pub use methods::files::{
     FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
     OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
+pub use methods::ops::{
+    OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
+    OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
+};
 pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
     RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,

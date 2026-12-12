@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "OperationStatusDto": {
+      "description": "Lifecycle of an operation as the caller sees it (API.md 5).",
+      "oneOf": [
+        {
+          "const": "previewed",
+          "description": "A dry run that was never executed.",
+          "type": "string"
+        },
+        {
+          "const": "pending_approval",
+          "description": "Waits for a human decision.",
+          "type": "string"
+        },
+        {
+          "const": "approved",
+          "description": "Approved, not started yet.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The first step is running.",
+          "type": "string"
+        },
+        {
+          "const": "succeeded",
+          "description": "Every step succeeded.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "The operation failed before any step was completed.",
+          "type": "string"
+        },
+        {
+          "const": "partially_failed",
+          "description": "Some steps succeeded and some failed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "A human rejected the operation.",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "The approval expired.",
+          "type": "string"
+        },
+        {
+          "const": "undone",
+          "description": "A later operation reversed this one.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ops.history`.",
+  "properties": {
+    "created_after": {
+      "description": "Only operations created at or after this time.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_before": {
+      "description": "Only operations created at or before this time.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "cursor": {
+      "description": "`next_cursor` of the previous page. The other parameters must stay the same.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limit": {
+      "description": "Maximum number of operations, 1 to 1000. Defaults to 200.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "principal": {
+      "description": "Only operations of this caller. `user:*` may ask for any caller.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OperationStatusDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only operations in this status."
+    }
+  },
+  "title": "OpsHistoryParams",
+  "type": "object"
+}

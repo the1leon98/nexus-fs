@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "OperationId": {
+      "description": "Identifier of a recorded operation.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ops.get`.",
+  "properties": {
+    "op_id": {
+      "$ref": "#/$defs/OperationId",
+      "description": "The operation."
+    }
+  },
+  "required": [
+    "op_id"
+  ],
+  "title": "OpsGetParams",
+  "type": "object"
+}
