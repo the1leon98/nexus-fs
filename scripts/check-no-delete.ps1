@@ -44,12 +44,14 @@ $symbols = @(
     'handle::delete_entry'
 )
 
-# Functions that may delete: own temp files and snapshots only.
+# Functions that may delete: own temp files, snapshots and old database backups only.
 $allowedFunctions = @(
     'cleanup_temp',
     'write_temp',
     'write_atomic',
-    'copy_file_atomic'
+    'write_atomic_inner',
+    'copy_file_atomic',
+    'prune_daily_backups'
 )
 
 function Test-AllowedFunction {

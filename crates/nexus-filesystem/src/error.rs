@@ -59,6 +59,10 @@ pub enum FsError {
     /// Opening this kind of file could run a program.
     #[error("files of this type are not opened")]
     NotAllowed,
+    /// A deliberate abort of the `fault-injection` feature; the feature is never enabled in a
+    /// release build.
+    #[error("the write was stopped by fault injection")]
+    Injected,
     /// Any other operating system error.
     #[error(transparent)]
     Io(io::Error),

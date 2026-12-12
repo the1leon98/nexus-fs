@@ -13,7 +13,7 @@ use crate::error::FsError;
 use crate::handle;
 use crate::hash::hash_file;
 use crate::path::NormalizedPath;
-use crate::read::{EntryKind, open_for_reading, stat};
+use crate::read::{EntryKind, open_for_reading, read_dir, stat};
 use crate::scope::{Links, RootHandle, ScopedPath};
 use crate::write::{self, WriteOutcome};
 
@@ -55,6 +55,52 @@ pub fn delete_snapshot_file(base: &NormalizedPath, relative: &str) -> Result<(),
     let file = handle::reopen(snapshot.file(), DELETE, handle::SHARE_ALL)?;
     handle::delete_entry(&file)?;
     Ok(())
+}
+
+/// One file below the snapshot base folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotFile {
+    /// Path relative to the base folder, with `\` as separator.
+    pub relative: String,
+    /// Time of the last change in Unix milliseconds.
+    pub modified_at: i64,
+}
+
+/// Lists every file below the snapshot base folder without following a link.
+///
+/// The startup recovery compares the list with the `snapshots` table to find orphaned files and
+/// removes them after seven days (DATABASE.md 10). Folders and links are not returned.
+///
+/// # Errors
+/// Fails if the base folder cannot be opened or a folder cannot be listed.
+pub fn list_snapshot_files(base: &NormalizedPath) -> Result<Vec<SnapshotFile>, FsError> {
+    let root = RootHandle::open(base)?;
+    let start = root.scope("", Links::Deny)?;
+    let mut files = Vec::new();
+    let mut folders = vec![(String::new(), start)];
+    while let Some((prefix, folder)) = folders.pop() {
+        for entry in read_dir(&folder)? {
+            let entry = entry?;
+            let relative = if prefix.is_empty() {
+                entry.name.clone()
+            } else {
+                format!("{prefix}\\{}", entry.name)
+            };
+            match entry.kind {
+                EntryKind::Dir => {
+                    let child = root.child(&folder, &entry.name)?;
+                    folders.push((relative, child));
+                }
+                EntryKind::File => files.push(SnapshotFile {
+                    relative,
+                    modified_at: entry.modified_at,
+                }),
+                EntryKind::Symlink | EntryKind::Junction | EntryKind::ReparseOther => {}
+            }
+        }
+    }
+    files.sort_by(|left, right| left.relative.cmp(&right.relative));
+    Ok(files)
 }
 
 /// Restores a snapshot over `name` in `target_dir` atomically and verifies the result.

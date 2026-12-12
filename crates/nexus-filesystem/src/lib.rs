@@ -10,6 +10,11 @@
 //  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+// The crash tests need a deliberate abort point inside `write_atomic`. A release build must never
+// contain it (S5-07); `scripts/check.ps1` verifies both the guard and the absence from releases.
+#[cfg(all(feature = "fault-injection", not(debug_assertions)))]
+compile_error!("the fault-injection feature must not be enabled in a release build");
+
 mod error;
 mod handle;
 mod hash;
@@ -32,7 +37,12 @@ pub use path::{NormalizedPath, PathKey, natural_cmp, natural_sort_key, validate_
 pub use read::{EntryKind, RawEntry, RawMetadata, ReadDir, ReadResult, read_dir, read_range, stat};
 pub use recycle::recycle;
 pub use scope::{Links, RootHandle, ScopedPath, canonical_dir, ensure_dir_exists, reparse_target};
-pub use snapshot::{delete_snapshot_file, restore_snapshot_atomic, snapshot_file_exists};
+pub use snapshot::{
+    SnapshotFile, delete_snapshot_file, list_snapshot_files, restore_snapshot_atomic,
+    snapshot_file_exists,
+};
 pub use volume::{FsType, VolumeInfo, list_volumes, volume_by_id, volume_for_path};
 pub use watch::{DEBOUNCE, FsEvent, Watcher};
+#[cfg(feature = "fault-injection")]
+pub use write::write_atomic_with_crash;
 pub use write::{TEMP_MARKER, WriteOutcome, cleanup_temp, write_atomic};

@@ -33,3 +33,7 @@ windows = { version = "0.62", features = ["Win32_Globalization"] }
 
 [lints]
 workspace = true
+
+[features]
+# Deliberate abort point inside `write_atomic` for the crash tests of S5-07.
+fault-injection = []

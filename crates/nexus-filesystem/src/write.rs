@@ -48,11 +48,41 @@ pub struct WriteOutcome {
 /// [`FsError::NotAFile`] when the target is a folder, and [`FsError::AlreadyExists`] through the
 /// operating system when a temp file cannot be created.
 pub fn write_atomic(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<WriteOutcome, FsError> {
+    write_atomic_inner(dir, name, bytes, false)
+}
+
+/// Writes like [`write_atomic`] but stops after the temp file and before the rename.
+///
+/// Only compiled with the `fault-injection` feature and never in a release build. The original
+/// stays intact and the temp file remains for the startup cleanup (REC-03, S5-07).
+///
+/// # Errors
+/// Returns [`FsError::Injected`] after the temp file was written.
+#[cfg(feature = "fault-injection")]
+pub fn write_atomic_with_crash(
+    dir: &ScopedPath,
+    name: &str,
+    bytes: &[u8],
+) -> Result<WriteOutcome, FsError> {
+    write_atomic_inner(dir, name, bytes, true)
+}
+
+fn write_atomic_inner(
+    dir: &ScopedPath,
+    name: &str,
+    bytes: &[u8],
+    #[cfg(feature = "fault-injection")] crash: bool,
+    #[cfg(not(feature = "fault-injection"))] _crash: bool,
+) -> Result<WriteOutcome, FsError> {
     ensure_dir(dir)?;
     validate_new_name(name)?;
     let replaced = existing_target(dir, name)?.is_some();
     let parent = writable_dir(dir)?;
     let (temp, _) = write_temp(dir, name, bytes)?;
+    #[cfg(feature = "fault-injection")]
+    if crash {
+        return Err(FsError::Injected);
+    }
     if let Err(error) = handle::rename_entry(&temp, &parent, name, replaced) {
         // The temp file is ours: remove it on every ordinary error (D-109, D-142).
         let _ = handle::delete_entry(&temp);

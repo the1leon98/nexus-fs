@@ -49,6 +49,7 @@ impl IndexError {
             FsError::LinkLoop => "LINK_LOOP",
             FsError::NameNotUnicode => "NOT_UNICODE",
             FsError::NotAllowed => "NOT_ALLOWED",
+            FsError::Injected => "INJECTED",
             FsError::Path(_) => "PATH_INVALID",
             FsError::Io(_) => "IO_ERROR",
         }
