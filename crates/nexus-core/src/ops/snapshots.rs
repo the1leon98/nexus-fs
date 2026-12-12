@@ -746,6 +746,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_missing_file_behind_the_first_page_is_still_found() {
+        // The first page of available rows is complete; the missing file belongs to the last row.
+        // The old loop inspected only the 100 oldest rows and stopped (S5-05 review finding 1).
+        let fixture = fixture(SnapshotPolicy::default()).await;
+        let op_id = operation(&fixture.db).await;
+        let mut last = None;
+        for seq in 0..101 {
+            let name = format!("file-{seq}.txt");
+            std::fs::write(fixture.root.as_str().to_owned() + "\\" + &name, "DATA").unwrap();
+            last = fixture
+                .store
+                .create_file(
+                    &fixture.db,
+                    request(op_id, seq, &fixture.root, &name),
+                    false,
+                )
+                .await
+                .unwrap();
+        }
+        let last = last.expect("the 101st snapshot");
+        std::fs::remove_file(
+            fixture.store.base().as_str().to_owned() + "\\" + &last.store_rel_path,
+        )
+        .unwrap();
+
+        fixture.store.run_retention(&fixture.db).await.unwrap();
+        let state = {
+            let mut conn = fixture.db.read().await.unwrap();
+            snapshots::get(&mut conn, &last.snapshot_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .state
+        };
+        assert_eq!(state, SnapshotState::Missing);
+    }
+
+    #[tokio::test]
     async fn a_file_above_the_limit_through_the_pipeline_is_too_large() {
         let policy = SnapshotPolicy {
             max_file_bytes: 4,
