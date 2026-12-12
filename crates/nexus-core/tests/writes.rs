@@ -174,6 +174,7 @@ impl Setup {
             expected_hash: self.metadata(rel_path).await.content_hash.unwrap(),
             edits: Vec::new(),
             replace_all: Some(content.to_owned()),
+            confirm_no_snapshot: false,
             dry_run: false,
         }
     }
@@ -184,6 +185,7 @@ impl Setup {
             kind: CreateKind::File,
             content: content.map(str::to_owned),
             conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
             dry_run: false,
         }
     }
@@ -193,6 +195,7 @@ impl Setup {
             targets: vec![target],
             target_dir: self.target("dest"),
             conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
             dry_run: false,
         }
     }
@@ -202,6 +205,7 @@ impl Setup {
             targets: vec![target],
             target_dir: self.target("dest"),
             conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
             dry_run: false,
         }
     }
@@ -266,13 +270,18 @@ async fn create_has_a_dry_run_conflict_policy_and_checks_permissions() {
         "second"
     );
 
+    // S5-05 enables `replace` for a file over a file, with a snapshot of the old content.
     let mut replace = setup.create(setup.target("new.txt"), Some("third"));
     replace.conflict = ConflictPolicy::Replace;
-    let error = setup
+    let result = setup
         .operation(Request::FilesCreate(replace))
         .await
-        .unwrap_err();
-    assert_eq!(error.code, ErrorCode::NotSupported);
+        .unwrap();
+    assert_eq!(result.status, OperationStatusDto::Succeeded);
+    assert_eq!(
+        fs::read_to_string(setup.folder.join("new.txt")).unwrap(),
+        "third"
+    );
 
     let agent_error = setup
         .agent(Request::FilesCreate(
@@ -288,6 +297,7 @@ async fn create_has_a_dry_run_conflict_policy_and_checks_permissions() {
         kind: CreateKind::Folder,
         content: None,
         conflict: ConflictPolicy::Fail,
+        confirm_no_snapshot: false,
         dry_run: false,
     };
     let result = setup.operation(Request::FilesCreate(folder)).await.unwrap();
@@ -310,6 +320,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
             new_text: "omega".to_owned(),
         }],
         replace_all: None,
+        confirm_no_snapshot: false,
         dry_run: false,
     };
     let mut dry = params.clone();
@@ -363,6 +374,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
             new_text: "b".to_owned(),
         }],
         replace_all: None,
+        confirm_no_snapshot: false,
         dry_run: false,
     };
     let error = setup
@@ -393,6 +405,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
             expected_hash: setup.metadata(r"docs\a.txt").await.content_hash.unwrap(),
             edits: Vec::new(),
             replace_all: Some("no".to_owned()),
+            confirm_no_snapshot: false,
             dry_run: false,
         }))
         .await
@@ -601,13 +614,15 @@ async fn move_and_copy_honour_the_conflict_policy_and_a_dry_run() {
     assert_eq!(result.status, OperationStatusDto::Succeeded);
     assert!(setup.folder.join(r"dest\two (2).txt").exists());
 
+    // S5-05 enables `replace` for a file over a file, with a snapshot of the old content.
     let mut replace = setup.copy_params(setup.target(r"source\two.txt"));
     replace.conflict = ConflictPolicy::Replace;
-    let error = setup
-        .operation(Request::FilesCopy(replace))
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, ErrorCode::NotSupported);
+    let result = setup.operation(Request::FilesCopy(replace)).await.unwrap();
+    assert_eq!(result.status, OperationStatusDto::Succeeded);
+    assert_eq!(
+        fs::read_to_string(setup.folder.join(r"dest\two.txt")).unwrap(),
+        "two"
+    );
 
     let agent_error = setup
         .agent(Request::FilesCopy(
@@ -632,6 +647,7 @@ async fn a_folder_cannot_be_copied_or_moved_into_itself() {
                     targets: vec![setup.target("source")],
                     target_dir,
                     conflict: ConflictPolicy::Rename,
+                    confirm_no_snapshot: false,
                     dry_run: false,
                 }))
                 .await
@@ -642,6 +658,7 @@ async fn a_folder_cannot_be_copied_or_moved_into_itself() {
                     targets: vec![setup.target("source")],
                     target_dir,
                     conflict: ConflictPolicy::Rename,
+                    confirm_no_snapshot: false,
                     dry_run: false,
                 }))
                 .await
@@ -727,6 +744,7 @@ async fn a_failed_target_leaves_the_other_steps_visible() {
             ],
             target_dir: setup.target("dest"),
             conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
             dry_run: false,
         }))
         .await

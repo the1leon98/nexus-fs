@@ -7,10 +7,15 @@
 mod locks;
 mod pipeline;
 mod plan;
+mod snapshots;
 
 pub use locks::{LOCK_TIMEOUT, LockError, LockMode, PathGuard, PathLocks};
 pub use pipeline::{
     ExecuteOptions, MAX_PARALLEL, MAX_STEPS, OperationError, OperationResult, Operations,
-    ResultItem, StepAction, StepCall, StepFuture, StepState,
+    ResultItem, SnapshotCall, StepAction, StepCall, StepFuture, StepState,
 };
 pub use plan::{ExpectedState, OperationPlan, PlannedStep, path_and_parent};
+pub use snapshots::{
+    Clock, DEFAULT_MAX_FILE_BYTES, DEFAULT_RETENTION_MS, DEFAULT_TOTAL_BYTES, SnapshotInfo,
+    SnapshotPolicy, SnapshotRequest, SnapshotStore,
+};

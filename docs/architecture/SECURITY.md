@@ -139,8 +139,9 @@ in der Freigabe erwähnt.
 - **Atomar schreiben:** Inhalt in `<ziel>.nexus-tmp-<zufall>` im **selben Ordner** schreiben → `FlushFileBuffers`
   → `ReplaceFileW` (bestehend) bzw. `MoveFileExW(MOVEFILE_WRITE_THROUGH)` (neu). Nie direkt in die Zieldatei.
   Temp-Dateien, die beim Start älter als 1 h sind und zu keiner laufenden Operation gehören, werden entfernt.
-- **Überschreiben:** Standard-Konfliktstrategie `fail`. `replace` nur durch `user:*` und nur mit Snapshot.
-  Agenten können nicht `replace` wählen.
+- **Überschreiben:** Standard-Konfliktstrategie `fail`. `replace` nur durch `user:*`, nur **Datei über Datei** und nur
+  mit Snapshot der ersetzten Datei (S5-05). Ordner und Links ergeben `NOT_SUPPORTED`; Agenten können nicht `replace`
+  wählen.
 - **Löschen:** ausschließlich in den Windows-Papierkorb [D-109, D-141]. Kein endgültiges Löschen in v0.1.
   Datenträger ohne Papierkorb: Löschen wird abgelehnt (`NOT_SUPPORTED`, `reason = "no_recycle_bin"`) [D-142].
   Undo einer Löschung ist in v0.1 manuell über den Windows-Papierkorb [D-141].
@@ -155,7 +156,7 @@ in der Freigabe erwähnt.
 - Vor der Ausführung einer **freigegebenen** Operation wird der Ist-Zustand erneut gegen den Zustand
   bei der Freigabe geprüft. Abweichung → `CONFLICT`, neue Freigabe nötig.
 - Undo prüft, dass der aktuelle Zustand dem `post_*`-Zustand entspricht. Sonst `UNDO_NOT_POSSIBLE`.
-- `recycle` hält den Elternordner des Elements ohne `FILE_SHARE_DELETE` offen, damit dieser Ordner und seine Vorfahren während des Shell-Aufrufs nicht umbenannt oder ersetzt werden können; Restrisiko: Zwischen dem Lesen des Handle-Pfads und dem Öffnen des Elternordners bleibt ein kurzes Fenster, in dem ein Vorfahr ausgetauscht werden kann.
+- `recycle` hält den Elternordner des Elements ohne `FILE_SHARE_DELETE` offen, damit dieser Ordner und seine Vorfahren während des Shell-Aufrufs nicht umbenannt oder ersetzt werden können. Nach dem Festhalten wird der Pfad erneut aus dem Element-Handle gelesen; weicht er vom vorher gelesenen Pfad ab (das Element selbst wurde z. B. umbenannt), bricht NEXUS ab, ohne etwas an die Shell zu geben. Restrisiko: Zwischen dem ersten Lesen des Handle-Pfads und dem Öffnen des Elternordners bleibt ein kurzes Fenster, in dem ein Vorfahr ausgetauscht werden kann.
 - Externe Programme können jederzeit ändern – NEXUS garantiert nur Konsistenz der **eigenen** Schritte
   und erkennt Abweichungen.
 

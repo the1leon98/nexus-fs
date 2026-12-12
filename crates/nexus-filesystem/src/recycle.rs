@@ -37,6 +37,12 @@ use crate::volume::volume_for_path;
 /// no recycle bin or the shell would delete the item permanently instead of recycling it (D-142),
 /// and an I/O error when the shell refuses the operation.
 pub fn recycle(path: &ScopedPath) -> Result<(), FsError> {
+    recycle_checked(path, || {})
+}
+
+/// Runs the recycle operation and calls `after_pin` between pinning the parent and re-reading the
+/// path. Tests use the hook to swap the object at the worst possible moment (SECURITY.md 6).
+fn recycle_checked(path: &ScopedPath, after_pin: impl FnOnce()) -> Result<(), FsError> {
     if handle::attributes(path.file())?.is_link() {
         return Err(FsError::ReparsePointDenied);
     }
@@ -47,6 +53,15 @@ pub fn recycle(path: &ScopedPath) -> Result<(), FsError> {
     // SECURITY.md 6: keep the parent open without `FILE_SHARE_DELETE` while the shell works, so
     // neither the parent nor one of its ancestors can be renamed or replaced under the path text.
     let _pinned_parent = pin_parent(&current)?;
+    after_pin();
+    // The object itself can still be renamed through a different share mode. Read the path from the
+    // handle again; if it moved, the text handed to the shell no longer describes this object.
+    let checked = path.current_path()?;
+    if checked != current {
+        return Err(FsError::Io(std::io::Error::other(
+            "the item moved while its parent was pinned",
+        )));
+    }
 
     struct Com(bool);
     impl Drop for Com {
@@ -331,6 +346,27 @@ mod tests {
         assert!(!deleted_permanently(true, true));
         assert!(!deleted_permanently(false, false));
         assert!(!deleted_permanently(false, true));
+    }
+
+    #[test]
+    fn an_item_that_moved_after_pinning_is_not_recycled() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("file.txt"), "CONTENT").unwrap();
+        let root = crate::RootHandle::open(
+            &crate::NormalizedPath::parse(folder.to_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let file = root.scope("file.txt", crate::Links::Deny).unwrap();
+        let moved = folder.join("moved.txt");
+
+        let result = recycle_checked(&file, || {
+            std::fs::rename(folder.join("file.txt"), &moved).unwrap();
+        });
+        assert!(result.is_err(), "{result:?}");
+        assert!(moved.exists(), "the file must still be there");
+        assert!(!folder.join("file.txt").exists());
     }
 
     #[test]

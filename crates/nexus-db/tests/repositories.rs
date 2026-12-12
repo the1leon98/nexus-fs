@@ -177,6 +177,7 @@ async fn audit_events_are_listed_newest_first_in_pages() {
                 summary: "audit fixture".to_owned(),
                 request: json!({}),
                 created_at: 1_000,
+                undo_of: None,
             },
         )
         .await?;

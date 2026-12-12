@@ -245,6 +245,19 @@ pub fn canonical_dir(path: &NormalizedPath) -> Result<NormalizedPath, FsError> {
     current_path(&dir)
 }
 
+/// Creates an absolute folder (and its parents) if it does not exist and opens it without links.
+///
+/// The caller uses this for folders that NEXUS owns, such as the snapshot store. The returned
+/// handle is checked like a storage root: no component may be a link.
+///
+/// # Errors
+/// Fails if a component is a file or a link, or if the folder cannot be created.
+pub fn ensure_dir_exists(path: &NormalizedPath) -> Result<ScopedPath, FsError> {
+    std::fs::create_dir_all(path.to_win32_long())?;
+    let root = RootHandle::open(path)?;
+    root.scope("", Links::Deny)
+}
+
 fn current_path(file: &File) -> Result<NormalizedPath, FsError> {
     let path = handle::final_path(file, VOLUME_NAME_DOS)?;
     Ok(NormalizedPath::parse(

@@ -75,10 +75,12 @@ pub(crate) fn copy_file_atomic(
     source: &File,
     dir: &ScopedPath,
     name: &str,
+    replace: bool,
 ) -> Result<u64, FsError> {
     ensure_dir(dir)?;
     validate_new_name(name)?;
-    if existing_target(dir, name)?.is_some() {
+    let taken = existing_target(dir, name)?.is_some();
+    if taken && !replace {
         return Err(FsError::AlreadyExists);
     }
     let parent = writable_dir(dir)?;
@@ -91,7 +93,7 @@ pub(crate) fn copy_file_atomic(
             return Err(error.into());
         }
     };
-    if let Err(error) = handle::rename_entry(&temp, &parent, name, false) {
+    if let Err(error) = handle::rename_entry(&temp, &parent, name, taken) {
         let _ = handle::delete_entry(&temp);
         return Err(error.into());
     }

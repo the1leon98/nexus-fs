@@ -5,10 +5,10 @@
 //! so the pipeline can lock all of them before the first effect.
 
 use nexus_db::repo::operations::{OperationAction, OperationKind};
-use nexus_filesystem::PathKey;
+use nexus_filesystem::{EntryKind, PathKey};
 
 use super::locks::LockMode;
-use nexus_protocol::{FileId, RootId};
+use nexus_protocol::{FileId, OperationId, RootId};
 use serde_json::Value;
 
 /// State that a step expects before it runs.
@@ -22,6 +22,8 @@ pub struct ExpectedState {
     pub size: Option<i64>,
     /// Expected modification time in Unix milliseconds.
     pub mtime: Option<i64>,
+    /// Expected kind of the entry.
+    pub kind: Option<EntryKind>,
 }
 
 impl ExpectedState {
@@ -48,6 +50,10 @@ pub struct PlannedStep {
     pub dst_path: Option<String>,
     /// State this step expects before it runs.
     pub expected: Option<ExpectedState>,
+    /// Whether a snapshot of the target is taken before the step runs (S5-05).
+    pub snapshot: bool,
+    /// Whether an existing target file may be replaced (only file over file).
+    pub replace: bool,
     /// Path keys this step needs locked and how, in no particular order.
     pub locks: Vec<(String, LockMode)>,
 }
@@ -62,6 +68,8 @@ impl PlannedStep {
             src_path: None,
             dst_path: None,
             expected: None,
+            snapshot: false,
+            replace: false,
             locks: Vec::new(),
         }
     }
@@ -102,6 +110,20 @@ impl PlannedStep {
         self.expected = Some(expected);
         self
     }
+
+    /// Takes a snapshot of an existing target before the step runs.
+    #[must_use]
+    pub fn with_snapshot(mut self) -> Self {
+        self.snapshot = true;
+        self
+    }
+
+    /// Allows an existing target file to be replaced.
+    #[must_use]
+    pub fn replace_target(mut self) -> Self {
+        self.replace = true;
+        self
+    }
 }
 
 /// Everything the pipeline needs to run one operation.
@@ -115,6 +137,8 @@ pub struct OperationPlan {
     pub summary: String,
     /// Parameters without file content (DATABASE.md 6.8).
     pub request: Value,
+    /// The operation that this one reverses, for an undo operation.
+    pub undo_of: Option<OperationId>,
     /// Ordered steps.
     pub steps: Vec<PlannedStep>,
 }
@@ -128,6 +152,7 @@ impl OperationPlan {
             root_id: None,
             summary: summary.into(),
             request,
+            undo_of: None,
             steps: Vec::new(),
         }
     }
@@ -136,6 +161,13 @@ impl OperationPlan {
     #[must_use]
     pub fn root(mut self, root_id: RootId) -> Self {
         self.root_id = Some(root_id);
+        self
+    }
+
+    /// Marks the operation as the reversal of an earlier one.
+    #[must_use]
+    pub fn undo_of(mut self, op_id: OperationId) -> Self {
+        self.undo_of = Some(op_id);
         self
     }
 

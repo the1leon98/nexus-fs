@@ -25,6 +25,7 @@ fn new_operation(op_id: OperationId, status: OperationStatus, created_at: i64) -
         summary: "Three files into the archive".to_owned(),
         request: json!({ "files": 3 }),
         created_at,
+        undo_of: None,
     }
 }
 

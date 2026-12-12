@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, OperationId, RootId};
 
+/// Leaves a default `false` flag out of the wire format, so older golden files stay valid.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Refers to a file or folder in exactly one of three ways.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
@@ -300,6 +305,9 @@ pub struct FilesCreateParams {
     /// What to do when the name is taken.
     #[serde(default)]
     pub conflict: ConflictPolicy,
+    /// Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub confirm_no_snapshot: bool,
     /// Only plan the operation without changing anything.
     #[serde(default)]
     pub dry_run: bool,
@@ -329,6 +337,9 @@ pub struct FilesEditParams {
     /// Replace the whole content instead of using `edits`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace_all: Option<String>,
+    /// Allow changing a file larger than the snapshot limit without a snapshot (D-108).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub confirm_no_snapshot: bool,
     /// Only plan the operation without changing anything.
     #[serde(default)]
     pub dry_run: bool,
@@ -358,6 +369,9 @@ pub struct FilesMoveParams {
     /// What to do when a name is taken.
     #[serde(default)]
     pub conflict: ConflictPolicy,
+    /// Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub confirm_no_snapshot: bool,
     /// Only plan the operation without changing anything.
     #[serde(default)]
     pub dry_run: bool,
@@ -374,6 +388,9 @@ pub struct FilesCopyParams {
     /// What to do when a name is taken.
     #[serde(default)]
     pub conflict: ConflictPolicy,
+    /// Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub confirm_no_snapshot: bool,
     /// Only plan the operation without changing anything.
     #[serde(default)]
     pub dry_run: bool,

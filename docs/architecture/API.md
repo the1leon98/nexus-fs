@@ -121,7 +121,8 @@ Gemeinsame Typen:
 `system.status` enthält das optionale Feld `index` mit `scanning` und den Zählern `folders` und `files` über alle Roots.
 `index.last_finished_at` (Unix-ms) ist das Ende des letzten erfolgreichen Laufs über alle Roots aus `scan_runs`; es fehlt,
 solange kein Lauf abgeschlossen ist. Das Feld fehlt insgesamt, solange kein Root eingerichtet ist; die Erweiterung ist
-additiv (Protokoll bleibt 1.x).
+additiv (Protokoll bleibt 1.x). `snapshots` (optional) meldet `count`, `used_bytes` und `limit_bytes` der Snapshots;
+das Feld ist additiv.
 
 Lesende Dateimethoden (S2-07):
 - Alle außer `files.list` haben ein Feld `target` vom Typ `PathRef`. `file_id` braucht den Index und ergibt bis dahin
@@ -148,8 +149,14 @@ Schreibende Dateimethoden (S5-04):
   kopiert (Grenze 1000 Elemente). Verschieben über Volumes hinweg ist `INVALID_ARGUMENT` (`reason = "cross_volume"`).
 - `files.delete { targets[], dry_run? }` legt ausschließlich in den Windows-Papierkorb. Ein Datenträger ohne Papierkorb
   ergibt `NOT_SUPPORTED` mit `details.reason = "no_recycle_bin"`; endgültig gelöscht wird nie (D-109, D-142).
-- `conflict`: `"fail"` (Standard) → `ALREADY_EXISTS`, `"rename"` → `name (2).ext`, `"replace"` → bis S5-05
-  `NOT_SUPPORTED` (Snapshots fehlen noch).
+- `conflict`: `"fail"` (Standard) → `ALREADY_EXISTS`, `"rename"` → `name (2).ext`, `"replace"` → nur **Datei über
+  Datei**. Vor dem Ersetzen entsteht ein Snapshot der alten Datei (S5-05). Ein Ordner oder Link als Quelle oder Ziel
+  ergibt `NOT_SUPPORTED`.
+- Vor jeder Inhaltsänderung (`files.edit`, `create` mit `replace`, `copy`/`move` mit `replace`) kopiert NEXUS die alte
+  Datei nach `<Datenordner>\safety\snapshots\<op_id>\<snapshot_id>` und prüft den Hash der Kopie. Der Snapshot entsteht
+  **vor** dem `pending`-Item. Dateien über 512 MiB bekommen nur mit `confirm_no_snapshot: true` (nur `user:*`) keinen
+  Snapshot, sonst `TOO_LARGE`. Aufbewahrung: 30 Tage und 5 GiB (FIFO); abgelaufene Einträge werden `purged`, fehlende
+  Dateien `missing`.
 - Alle sechs Methoden haben `dry_run`. `dry_run = true` speichert nur eine Operation mit Status `previewed` und
   ändert keine Datei. Sonst läuft die Operation durch die Write-Ahead-Pipeline (S5-02); die Antwort ist
   `OperationResult { op_id, status, summary, items[] }`. Ein einzelner fehlgeschlagener Schritt wird zusätzlich als

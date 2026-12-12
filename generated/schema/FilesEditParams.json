@@ -84,6 +84,10 @@
   "additionalProperties": false,
   "description": "Parameters for `files.edit`.",
   "properties": {
+    "confirm_no_snapshot": {
+      "description": "Allow changing a file larger than the snapshot limit without a snapshot (D-108).",
+      "type": "boolean"
+    },
     "dry_run": {
       "default": false,
       "description": "Only plan the operation without changing anything.",

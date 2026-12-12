@@ -7,9 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Every content change takes a snapshot before the `pending` item: `files.edit`, and `replace` for
+  `files.create`, `files.copy` and `files.move`. The copy's BLAKE3 hash is checked against the source
+  (REC-05, S5-05).
+- Snapshots live only below `<data folder>\safety\snapshots`, keep 30 days and at most 5 GiB (FIFO),
+  and are marked `missing` when their file disappears. Files above 512 MiB need
+  `confirm_no_snapshot: true`. `system.status` reports `snapshots { count, used_bytes, limit_bytes }`.
+  `conflict = "replace"` is now enabled for a file over a file; folders and links are `NOT_SUPPORTED`.
 - `files.create`, `files.edit`, `files.rename`, `files.move`, `files.copy` and `files.delete` work for
   the user through the operation pipeline. A dry run only records a `previewed` operation. The conflict
-  policy is `fail` by default, `rename` appends ` (2)`, and `replace` waits for snapshots (S5-04).
+  policy is `fail` by default, `rename` appends ` (2)`, and `replace` replaces a file with a snapshot
+  (S5-04, S5-05).
 - `files.edit` requires the current `expected_hash`. A stale hash is `CONFLICT` and leaves the file
   unchanged. The protection list also covers write targets, and agents stay denied (SEC-19, S5-04).
 - A successful write updates the index for exactly the changed paths at once, so `uid`, tags, colour
@@ -41,6 +49,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- The recycle bin re-reads the item's path from its handle after pinning the parent. If the item moved
+  in between, NEXUS aborts without handing anything to the shell (S5-03 review, SECURITY.md 6).
 - Deleting through the recycle bin refuses an operation that would delete permanently: a progress
   sink aborts the shell when `TSF_DELETE_RECYCLE_IF_POSSIBLE` is missing and reports a successful
   delete without an item in the recycle bin as an error, so a file larger than the recycle bin limit

@@ -954,8 +954,37 @@
       ],
       "type": "object"
     },
+    "SnapshotStatusInfo": {
+      "description": "Storage used by snapshots (D-108, S5-05).",
+      "properties": {
+        "count": {
+          "description": "Number of available snapshots.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit_bytes": {
+          "description": "The configured limit in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used_bytes": {
+          "description": "Their size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count",
+        "used_bytes",
+        "limit_bytes"
+      ],
+      "type": "object"
+    },
     "StatusInfo": {
-      "description": "Result of `system.status`: version, uptime, root availability, and index progress.",
+      "description": "Result of `system.status`: version, uptime, root availability, index progress and snapshots.",
       "properties": {
         "index": {
           "anyOf": [
@@ -987,6 +1016,17 @@
         "server_version": {
           "description": "Version of the running NEXUS server.",
           "type": "string"
+        },
+        "snapshots": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotStatusInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Snapshot usage. Optional so that the protocol stays 1.x."
         },
         "uptime_ms": {
           "description": "Server uptime in milliseconds.",

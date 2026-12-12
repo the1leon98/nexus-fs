@@ -25,7 +25,18 @@ pub struct IndexStatusInfo {
     pub last_finished_at: Option<i64>,
 }
 
-/// Result of `system.status`: version, uptime, root availability, and index progress.
+/// Storage used by snapshots (D-108, S5-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SnapshotStatusInfo {
+    /// Number of available snapshots.
+    pub count: u64,
+    /// Their size in bytes.
+    pub used_bytes: u64,
+    /// The configured limit in bytes.
+    pub limit_bytes: u64,
+}
+
+/// Result of `system.status`: version, uptime, root availability, index progress and snapshots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StatusInfo {
     /// Version of the running NEXUS server.
@@ -41,4 +52,7 @@ pub struct StatusInfo {
     /// Index progress, if roots are configured. Optional so that the protocol stays 1.x.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<IndexStatusInfo>,
+    /// Snapshot usage. Optional so that the protocol stays 1.x.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshots: Option<SnapshotStatusInfo>,
 }

@@ -183,3 +183,33 @@ pub async fn by_size(conn: &mut SqliteConnection, limit: u32) -> Result<Vec<Snap
     .fetch_all(conn)
     .await?)
 }
+
+/// Returns snapshots that are still available, oldest first (FIFO order for the size limit).
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn oldest_available(conn: &mut SqliteConnection, limit: u32) -> Result<Vec<Snapshot>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM snapshots WHERE state = 'available' \
+         ORDER BY created_at, snapshot_id LIMIT ?1",
+    )
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns the number of available snapshots and their size in bytes.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn usage(conn: &mut SqliteConnection) -> Result<(u64, u64)> {
+    let (count, size): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), coalesce(sum(size), 0) FROM snapshots WHERE state = 'available'",
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok((
+        u64::try_from(count).unwrap_or(0),
+        u64::try_from(size).unwrap_or(0),
+    ))
+}

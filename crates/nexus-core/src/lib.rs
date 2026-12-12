@@ -29,8 +29,8 @@ mod ui;
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use nexus_protocol::{
-    Event, IndexStatusInfo, NexusError, Request, Response, SessionId, StatusInfo,
-    SystemStatusParams,
+    Event, IndexStatusInfo, NexusError, Request, Response, SessionId, SnapshotStatusInfo,
+    StatusInfo, SystemStatusParams,
 };
 use tokio::sync::broadcast;
 
@@ -43,7 +43,7 @@ use nexus_protocol::protocol_version_string;
 use crate::error::{blocking, db_error};
 use crate::events::EventBus;
 use crate::index::IndexService;
-use crate::ops::Operations;
+use crate::ops::{Operations, SnapshotPolicy, SnapshotStore};
 use crate::roots::ProtectedFolders;
 
 /// The NEXUS FS core.
@@ -59,6 +59,8 @@ pub struct Core {
     events: EventBus,
     index: IndexService,
     operations: Operations,
+    snapshots: SnapshotStore,
+    retention: tokio::task::AbortHandle,
 }
 
 impl Core {
@@ -76,6 +78,8 @@ impl Core {
         let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
         let events = EventBus::new();
         let index = IndexService::new(db.clone(), events.clone());
+        let snapshots = SnapshotStore::open(&config.data_dir, SnapshotPolicy::default()).await?;
+        let retention = spawn_snapshot_retention(db.clone(), snapshots.clone());
         let core = Self {
             config,
             started_at: Instant::now(),
@@ -84,6 +88,8 @@ impl Core {
             events,
             index,
             operations: Operations::new(),
+            snapshots,
+            retention,
         };
         core.index.spawn();
         Ok(core)
@@ -111,6 +117,16 @@ impl Core {
             let mut conn = self.db.read().await.map_err(db_error)?;
             scans::last_finished_at(&mut conn).await.map_err(db_error)?
         };
+        let snapshots = self
+            .snapshots
+            .usage(&self.db)
+            .await
+            .ok()
+            .map(|(count, used_bytes)| SnapshotStatusInfo {
+                count,
+                used_bytes,
+                limit_bytes: self.snapshots.policy().total_bytes,
+            });
         Ok(StatusInfo {
             server_version: self.config.server_version.clone(),
             protocol_version: protocol_version_string(),
@@ -118,6 +134,7 @@ impl Core {
             roots_online,
             roots_total,
             index: self.index.status(last_finished_at),
+            snapshots,
         })
     }
 
@@ -137,7 +154,21 @@ impl Core {
 
     /// Stops all background tasks and closes the database. Later requests fail.
     pub async fn shutdown(&self) {
+        self.retention.abort();
         self.index.shutdown().await;
         self.db.close().await;
     }
+}
+
+fn spawn_snapshot_retention(db: Db, snapshots: SnapshotStore) -> tokio::task::AbortHandle {
+    let handle = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            interval.tick().await;
+            if let Err(error) = snapshots.run_retention(&db).await {
+                tracing::warn!(?error, "snapshot retention failed");
+            }
+        }
+    });
+    handle.abort_handle()
 }

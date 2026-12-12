@@ -203,6 +203,10 @@ export type FileSort = "name" | "modified" | "size" | "kind";
  */
 export interface FilesCopyParams {
   /**
+   * Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+   */
+  confirm_no_snapshot?: boolean;
+  /**
    * What to do when a name is taken.
    */
   conflict?: "fail" | "rename" | "replace";
@@ -246,6 +250,10 @@ export interface FilesCopyParams {
  * Parameters for `files.create`.
  */
 export interface FilesCreateParams {
+  /**
+   * Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+   */
+  confirm_no_snapshot?: boolean;
   /**
    * What to do when the name is taken.
    */
@@ -308,6 +316,10 @@ export interface FilesDeleteParams {
  * Parameters for `files.edit`.
  */
 export interface FilesEditParams {
+  /**
+   * Allow changing a file larger than the snapshot limit without a snapshot (D-108).
+   */
+  confirm_no_snapshot?: boolean;
   /**
    * Only plan the operation without changing anything.
    */
@@ -453,6 +465,10 @@ export interface FilesListResult {
  * Parameters for `files.move`.
  */
 export interface FilesMoveParams {
+  /**
+   * Allow replacing a file larger than the snapshot limit without a snapshot (D-108).
+   */
+  confirm_no_snapshot?: boolean;
   /**
    * What to do when a name is taken.
    */
@@ -1807,12 +1823,30 @@ export interface SettingsSetResult {
 }
 
 /**
+ * Storage used by snapshots (D-108, S5-05).
+ */
+export interface SnapshotStatusInfo {
+  /**
+   * Number of available snapshots.
+   */
+  count: number;
+  /**
+   * The configured limit in bytes.
+   */
+  limit_bytes: number;
+  /**
+   * Their size in bytes.
+   */
+  used_bytes: number;
+}
+
+/**
  * Direction of sorting.
  */
 export type SortOrder = "asc" | "desc";
 
 /**
- * Result of `system.status`: version, uptime, root availability, and index progress.
+ * Result of `system.status`: version, uptime, root availability, index progress and snapshots.
  */
 export interface StatusInfo {
   /**
@@ -1835,6 +1869,10 @@ export interface StatusInfo {
    * Version of the running NEXUS server.
    */
   server_version: string;
+  /**
+   * Snapshot usage. Optional so that the protocol stays 1.x.
+   */
+  snapshots?: SnapshotStatusInfo | null;
   /**
    * Server uptime in milliseconds.
    */

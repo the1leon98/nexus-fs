@@ -155,6 +155,8 @@ pub struct NewOperation {
     pub request: Value,
     /// Creation time in Unix milliseconds.
     pub created_at: i64,
+    /// The operation that this one reverses, for `kind = 'undo'`.
+    pub undo_of: Option<OperationId>,
 }
 
 /// A row of `operations`.
@@ -231,7 +233,8 @@ impl<'r> FromRow<'r, SqliteRow> for Operation {
 pub async fn create(conn: &mut SqliteConnection, operation: &NewOperation) -> Result<()> {
     sqlx::query(
         "INSERT INTO operations (op_id, kind, status, principal, session_id, root_id, summary, \
-         request_json, created_at, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         request_json, created_at, started_at, undo_of) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )
     .bind(operation.op_id.to_string())
     .bind(operation.kind)
@@ -243,8 +246,28 @@ pub async fn create(conn: &mut SqliteConnection, operation: &NewOperation) -> Re
     .bind(operation.request.to_string())
     .bind(operation.created_at)
     .bind((operation.status == OperationStatus::Running).then_some(operation.created_at))
+    .bind(operation.undo_of.map(|id| id.to_string()))
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Records which later operation reversed this one.
+///
+/// The caller moves the row to `undone` with [`transition`] in the same transaction.
+///
+/// # Errors
+/// Fails if the operation does not exist or the statement cannot be executed.
+pub async fn set_undone_by(
+    conn: &mut SqliteConnection,
+    op_id: OperationId,
+    undo_op_id: OperationId,
+) -> Result<()> {
+    sqlx::query("UPDATE operations SET undone_by = ?2 WHERE op_id = ?1")
+        .bind(op_id.to_string())
+        .bind(undo_op_id.to_string())
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

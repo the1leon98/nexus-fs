@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Storage used by snapshots (D-108, S5-05).",
+  "properties": {
+    "count": {
+      "description": "Number of available snapshots.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "limit_bytes": {
+      "description": "The configured limit in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "used_bytes": {
+      "description": "Their size in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "count",
+    "used_bytes",
+    "limit_bytes"
+  ],
+  "title": "SnapshotStatusInfo",
+  "type": "object"
+}

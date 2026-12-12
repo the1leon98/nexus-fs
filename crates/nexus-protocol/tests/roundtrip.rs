@@ -32,6 +32,7 @@ fn status_info() -> StatusInfo {
         roots_online: 2,
         roots_total: 3,
         index: None,
+        snapshots: None,
     }
 }
 

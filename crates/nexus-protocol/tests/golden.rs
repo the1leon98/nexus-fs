@@ -38,6 +38,7 @@ fn status_info() -> StatusInfo {
         roots_online: 2,
         roots_total: 3,
         index: None,
+        snapshots: None,
     }
 }
 
@@ -488,6 +489,7 @@ fn files_create_matches_golden() {
             kind: CreateKind::File,
             content: Some("hello".to_owned()),
             conflict: ConflictPolicy::Rename,
+            confirm_no_snapshot: false,
             dry_run: true,
         }),
         Response::FilesCreate(operation(
@@ -512,6 +514,7 @@ fn files_edit_matches_golden() {
                 new_text: "omega".to_owned(),
             }],
             replace_all: None,
+            confirm_no_snapshot: false,
             dry_run: false,
         }),
         Response::FilesEdit(operation(
@@ -551,6 +554,7 @@ fn files_move_matches_golden() {
             targets: vec![file_target()],
             target_dir: folder_target(),
             conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
             dry_run: false,
         }),
         Response::FilesMove(operation(
@@ -571,6 +575,7 @@ fn files_copy_matches_golden() {
             targets: vec![file_target()],
             target_dir: folder_target(),
             conflict: ConflictPolicy::Rename,
+            confirm_no_snapshot: false,
             dry_run: false,
         }),
         Response::FilesCopy(operation(

@@ -113,6 +113,10 @@
       "additionalProperties": false,
       "description": "Parameters for `files.copy`.",
       "properties": {
+        "confirm_no_snapshot": {
+          "description": "Allow replacing a file larger than the snapshot limit without a snapshot (D-108).",
+          "type": "boolean"
+        },
         "conflict": {
           "$ref": "#/$defs/ConflictPolicy",
           "default": "fail",
@@ -145,6 +149,10 @@
       "additionalProperties": false,
       "description": "Parameters for `files.create`.",
       "properties": {
+        "confirm_no_snapshot": {
+          "description": "Allow replacing a file larger than the snapshot limit without a snapshot (D-108).",
+          "type": "boolean"
+        },
         "conflict": {
           "$ref": "#/$defs/ConflictPolicy",
           "default": "fail",
@@ -203,6 +211,10 @@
       "additionalProperties": false,
       "description": "Parameters for `files.edit`.",
       "properties": {
+        "confirm_no_snapshot": {
+          "description": "Allow changing a file larger than the snapshot limit without a snapshot (D-108).",
+          "type": "boolean"
+        },
         "dry_run": {
           "default": false,
           "description": "Only plan the operation without changing anything.",
@@ -310,6 +322,10 @@
       "additionalProperties": false,
       "description": "Parameters for `files.move`.",
       "properties": {
+        "confirm_no_snapshot": {
+          "description": "Allow replacing a file larger than the snapshot limit without a snapshot (D-108).",
+          "type": "boolean"
+        },
         "conflict": {
           "$ref": "#/$defs/ConflictPolicy",
           "default": "fail",

@@ -9,9 +9,9 @@
 use nexus_db::repo::operations::{ItemStatus, OperationAction, OperationKind, OperationStatus};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{
-    EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, ScopedPath, copy,
-    create_dir, hash_bytes, hash_file, move_entry, read_dir, read_range, recycle, rename, stat,
-    validate_new_name, write_atomic,
+    EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, ScopedPath, copy_with,
+    create_dir, hash_bytes, hash_file, move_entry_with, read_dir, read_range, recycle, rename,
+    stat, validate_new_name, write_atomic,
 };
 use nexus_protocol::{
     ConflictPolicy, CreateKind, ErrorCode, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -25,8 +25,8 @@ use crate::context::RequestContext;
 use crate::error::{Result, blocking, fs_error};
 use crate::files;
 use crate::ops::{
-    ExecuteOptions, ExpectedState, OperationError, OperationPlan, PlannedStep, StepAction,
-    StepCall, StepFuture, StepState,
+    ExecuteOptions, ExpectedState, OperationError, OperationPlan, PlannedStep, SnapshotCall,
+    SnapshotRequest, SnapshotStore, StepAction, StepCall, StepFuture, StepState,
 };
 use crate::{Core, roots};
 
@@ -94,11 +94,20 @@ pub(crate) async fn create(
         "kind": if is_dir { "folder" } else { "file" },
         "conflict": policy_name(params.conflict),
     });
+    let mut step = PlannedStep::new(action).target(final_path.as_str());
+    if params.conflict == ConflictPolicy::Replace {
+        step = step.replace_target().with_snapshot();
+    }
     let plan = OperationPlan::new(kind, summary, request)
         .root(root.root_id)
-        .step(PlannedStep::new(action).target(final_path.as_str()));
+        .step(step);
     let payload = bytes.map_or(Payload::None, Payload::Bytes);
-    let action = FileAction::new(root_path, vec![payload]);
+    let action = FileAction::new(
+        root_path,
+        vec![payload],
+        core.snapshots.clone(),
+        params.confirm_no_snapshot,
+    );
     run(core, context, &root, plan, &action, params.dry_run).await
 }
 
@@ -147,9 +156,15 @@ pub(crate) async fn edit(
     .step(
         PlannedStep::new(OperationAction::Write)
             .target(path.as_str())
-            .expect(ExpectedState::hash(expected)),
+            .expect(ExpectedState::hash(expected))
+            .with_snapshot(),
     );
-    let action = FileAction::new(root_path, vec![Payload::Bytes(bytes)]);
+    let action = FileAction::new(
+        root_path,
+        vec![Payload::Bytes(bytes)],
+        core.snapshots.clone(),
+        params.confirm_no_snapshot,
+    );
     run(core, context, &root, plan, &action, params.dry_run).await
 }
 
@@ -189,7 +204,12 @@ pub(crate) async fn rename_entry(
             .source(path.as_str())
             .target(final_path.as_str()),
     );
-    let action = FileAction::new(root_path, vec![Payload::None]);
+    let action = FileAction::new(
+        root_path,
+        vec![Payload::None],
+        core.snapshots.clone(),
+        false,
+    );
     run(core, context, &root, plan, &action, params.dry_run).await
 }
 
@@ -215,6 +235,7 @@ pub(crate) async fn copy_entries(
             targets: params.targets,
             target_dir: params.target_dir,
             conflict: params.conflict,
+            confirm_no_snapshot: params.confirm_no_snapshot,
             dry_run: params.dry_run,
         },
         true,
@@ -261,6 +282,11 @@ async fn move_or_copy(
         if kind == EntryKind::Dir && is_same_or_below(&dest_rel, &source_rel) {
             return Err(invalid("A folder cannot be copied or moved into itself"));
         }
+        if params.conflict == ConflictPolicy::Replace && kind == EntryKind::Dir {
+            return Err(not_supported(
+                "A folder cannot replace another entry; only a file over a file is supported",
+            ));
+        }
         if copying {
             // Count the whole tree before anything is created, so an oversized copy leaves no
             // half-finished folder behind (SECURITY.md 5).
@@ -286,11 +312,13 @@ async fn move_or_copy(
         } else {
             OperationAction::Move
         };
-        steps.push(
-            PlannedStep::new(action)
-                .source(source_path.as_str())
-                .target(final_path.as_str()),
-        );
+        let mut step = PlannedStep::new(action)
+            .source(source_path.as_str())
+            .target(final_path.as_str());
+        if params.conflict == ConflictPolicy::Replace {
+            step = step.replace_target().with_snapshot();
+        }
+        steps.push(step);
     }
 
     let (kind, verb) = if copying {
@@ -322,7 +350,12 @@ async fn move_or_copy(
         plan = plan.step(step);
     }
     let payloads = vec![Payload::None; plan.steps.len()];
-    let action = FileAction::new(root_path, payloads);
+    let action = FileAction::new(
+        root_path,
+        payloads,
+        core.snapshots.clone(),
+        params.confirm_no_snapshot,
+    );
     run(core, context, &root, plan, &action, params.dry_run).await
 }
 
@@ -387,13 +420,23 @@ async fn delete_with(
     let action = {
         #[cfg(test)]
         {
-            let mut action = FileAction::new(root_path, vec![Payload::None; plan.steps.len()]);
+            let mut action = FileAction::new(
+                root_path,
+                vec![Payload::None; plan.steps.len()],
+                core.snapshots.clone(),
+                false,
+            );
             action.no_recycle_bin = no_recycle_bin;
             action
         }
         #[cfg(not(test))]
         {
-            FileAction::new(root_path, vec![Payload::None; plan.steps.len()])
+            FileAction::new(
+                root_path,
+                vec![Payload::None; plan.steps.len()],
+                core.snapshots.clone(),
+                false,
+            )
         }
     };
     run(core, context, &root, plan, &action, params.dry_run).await
@@ -638,29 +681,24 @@ fn choose_name(
     policy: ConflictPolicy,
     used: &[String],
 ) -> Result<String> {
-    if policy == ConflictPolicy::Replace {
-        return Err(not_supported(
-            "Replacing needs a snapshot; conflict = \"replace\" is not available yet",
-        ));
-    }
     let root = RootHandle::open(root_path).map_err(fs_error)?;
     let parent = root.scope(folder, Links::Deny).map_err(fs_error)?;
-    let taken = |candidate: &str| -> Result<bool> {
+    let existing = |candidate: &str| -> Result<Option<EntryKind>> {
         if used
             .iter()
             .any(|other| PathKey::of(other) == PathKey::of(candidate))
         {
-            return Ok(true);
+            return Ok(Some(EntryKind::File));
         }
         match root.child(&parent, candidate) {
-            Ok(_) => Ok(true),
-            Err(FsError::NotFound) => Ok(false),
+            Ok(scoped) => Ok(Some(stat(&scoped).map_err(fs_error)?.kind)),
+            Err(FsError::NotFound) => Ok(None),
             Err(error) => Err(fs_error(error)),
         }
     };
-    if !taken(name)? {
+    let Some(kind) = existing(name)? else {
         return Ok(name.to_owned());
-    }
+    };
     match policy {
         ConflictPolicy::Fail => Err(NexusError::new(
             ErrorCode::AlreadyExists,
@@ -669,7 +707,7 @@ fn choose_name(
         ConflictPolicy::Rename => {
             for number in 2..=MAX_RENAMES {
                 let candidate = numbered_name(name, number, is_dir);
-                if !taken(&candidate)? {
+                if existing(&candidate)?.is_none() {
                     return Ok(candidate);
                 }
             }
@@ -678,7 +716,16 @@ fn choose_name(
                 "No free name was found",
             ))
         }
-        ConflictPolicy::Replace => unreachable!("checked above"),
+        ConflictPolicy::Replace => {
+            // A snapshot makes a file-over-file replacement safe. Folders and links are refused.
+            if is_dir || kind != EntryKind::File {
+                Err(not_supported(
+                    "Only a file can replace another file; a folder is not supported",
+                ))
+            } else {
+                Ok(name.to_owned())
+            }
+        }
     }
 }
 
@@ -742,7 +789,7 @@ fn not_supported(message: &str) -> NexusError {
     NexusError::new(ErrorCode::NotSupported, message)
 }
 
-fn operation_error(error: OperationError) -> NexusError {
+pub(crate) fn operation_error(error: OperationError) -> NexusError {
     match error {
         OperationError::PermissionDenied => NexusError::new(
             ErrorCode::PermissionDenied,
@@ -764,7 +811,7 @@ fn operation_error(error: OperationError) -> NexusError {
     }
 }
 
-fn code_error(code: &str, message: &str) -> NexusError {
+pub(crate) fn code_error(code: &str, message: &str) -> NexusError {
     let message = if message.is_empty() { code } else { message };
     match code {
         "ALREADY_EXISTS" => NexusError::new(ErrorCode::AlreadyExists, message),
@@ -803,7 +850,7 @@ fn status_dto(status: OperationStatus) -> OperationStatusDto {
     }
 }
 
-fn action_dto(action: OperationAction) -> OperationActionDto {
+pub(crate) fn action_dto(action: OperationAction) -> OperationActionDto {
     match action {
         OperationAction::Mkdir => OperationActionDto::Mkdir,
         OperationAction::Create => OperationActionDto::Create,
@@ -815,7 +862,7 @@ fn action_dto(action: OperationAction) -> OperationActionDto {
     }
 }
 
-fn item_status_dto(status: ItemStatus) -> OperationItemStatusDto {
+pub(crate) fn item_status_dto(status: ItemStatus) -> OperationItemStatusDto {
     match status {
         ItemStatus::Pending => OperationItemStatusDto::Pending,
         ItemStatus::Done => OperationItemStatusDto::Done,
@@ -825,7 +872,7 @@ fn item_status_dto(status: ItemStatus) -> OperationItemStatusDto {
     }
 }
 
-fn result_dto(result: crate::ops::OperationResult) -> OperationResultDto {
+pub(crate) fn result_dto(result: crate::ops::OperationResult) -> OperationResultDto {
     OperationResultDto {
         op_id: result.op_id,
         status: status_dto(result.status),
@@ -881,7 +928,7 @@ async fn run(
 }
 
 /// Sends the changed paths of a finished operation to the index straight away (D-137).
-async fn update_index(
+pub(crate) async fn update_index(
     core: &Core,
     root: &StorageRoot,
     plan: &OperationPlan,
@@ -931,7 +978,7 @@ async fn update_index(
 
 /// Content that the action writes for one step.
 #[derive(Debug, Clone, Default)]
-enum Payload {
+pub(crate) enum Payload {
     /// The step needs no content.
     #[default]
     None,
@@ -952,16 +999,25 @@ impl Payload {
 pub(crate) struct FileAction {
     root_path: NormalizedPath,
     payloads: Vec<Payload>,
+    snapshots: SnapshotStore,
+    confirm_no_snapshot: bool,
     /// Test hook: pretend the volume has no recycle bin (the shell cannot remove one in a test).
     #[cfg(test)]
     no_recycle_bin: bool,
 }
 
 impl FileAction {
-    fn new(root_path: NormalizedPath, payloads: Vec<Payload>) -> Self {
+    pub(crate) fn new(
+        root_path: NormalizedPath,
+        payloads: Vec<Payload>,
+        snapshots: SnapshotStore,
+        confirm_no_snapshot: bool,
+    ) -> Self {
         Self {
             root_path,
             payloads,
+            snapshots,
+            confirm_no_snapshot,
             #[cfg(test)]
             no_recycle_bin: false,
         }
@@ -1033,6 +1089,7 @@ fn state_of(
         hash,
         size: metadata.size.and_then(|size| i64::try_from(size).ok()),
         mtime: Some(metadata.modified_at),
+        kind: Some(metadata.kind),
     })
 }
 
@@ -1062,6 +1119,7 @@ fn execute_step(
                 hash: Some(outcome.hash.as_bytes().to_vec()),
                 size: Some(i64::try_from(outcome.size).unwrap_or(i64::MAX)),
                 mtime: Some(metadata.modified_at),
+                kind: Some(metadata.kind),
             })
         }
         OperationAction::Rename => {
@@ -1092,7 +1150,8 @@ fn execute_step(
             let from_parent = root.scope(from_folder, Links::Deny).map_err(storage)?;
             let entry = root.child(&from_parent, from_name).map_err(storage)?;
             let to_parent = root.scope(to_folder, Links::Deny).map_err(storage)?;
-            move_entry(&from_parent, &entry, &to_parent, to_name).map_err(storage)?;
+            move_entry_with(&from_parent, &entry, &to_parent, to_name, step.replace)
+                .map_err(storage)?;
             state_of(&root, &destination, false)
         }
         OperationAction::Copy => {
@@ -1106,7 +1165,8 @@ fn execute_step(
             let (to_folder, to_name) = split_step(&destination)?;
             let source = root.scope(&source, Links::Deny).map_err(storage)?;
             let to_parent = root.scope(to_folder, Links::Deny).map_err(storage)?;
-            copy(&root, &source, &to_parent, to_name, MAX_ITEMS).map_err(storage)?;
+            copy_with(&root, &source, &to_parent, to_name, MAX_ITEMS, step.replace)
+                .map_err(storage)?;
             state_of(&root, &destination, false)
         }
         OperationAction::Recycle => {
@@ -1130,6 +1190,76 @@ impl StepAction for FileAction {
             tokio::task::spawn_blocking(move || pre_step(&root_path, &step))
                 .await
                 .map_err(join_error)?
+        })
+    }
+
+    fn snapshot<'a>(&'a self, call: SnapshotCall<'a>) -> StepFuture<'a, Option<String>> {
+        if !call.step.snapshot {
+            return Box::pin(async { Ok(None) });
+        }
+        let root_path = self.root_path.clone();
+        let step = call.step.clone();
+        let snapshots = self.snapshots.clone();
+        let db = call.db.clone();
+        let confirm = self.confirm_no_snapshot;
+        let op_id = call.op_id;
+        let seq = call.seq;
+        Box::pin(async move {
+            // Only a file that exists right now gets a snapshot. A free target name (create,
+            // copy or move without a conflict) needs none.
+            let target = match step.action {
+                OperationAction::Mkdir
+                | OperationAction::Create
+                | OperationAction::Write
+                | OperationAction::Copy
+                | OperationAction::Move => step.dst_path.clone(),
+                OperationAction::Rename | OperationAction::Recycle => None,
+            };
+            let Some(target) = target else {
+                return Ok(None);
+            };
+            let relative = relative_of(&root_path, &target)?;
+            let exists = {
+                let root_path = root_path.clone();
+                let relative = relative.clone();
+                tokio::task::spawn_blocking(move || -> std::result::Result<bool, OperationError> {
+                    let root = RootHandle::open(&root_path).map_err(storage)?;
+                    match root.scope(&relative, Links::Deny) {
+                        Ok(scoped) => {
+                            let metadata = stat(&scoped).map_err(storage)?;
+                            if metadata.kind != EntryKind::File {
+                                return Err(OperationError::action(
+                                    "NOT_SUPPORTED",
+                                    "Only a file can be replaced with a snapshot",
+                                ));
+                            }
+                            Ok(true)
+                        }
+                        Err(FsError::NotFound) => Ok(false),
+                        Err(error) => Err(storage(error)),
+                    }
+                })
+                .await
+                .map_err(join_error)??
+            };
+            if !exists {
+                return Ok(None);
+            }
+            let info = snapshots
+                .create_file(
+                    &db,
+                    SnapshotRequest {
+                        op_id,
+                        seq,
+                        entry_uid: step.entry_uid.map(|id| id.to_string()),
+                        original_path: target.clone(),
+                        source_root: root_path,
+                        source_relative: relative,
+                    },
+                    confirm,
+                )
+                .await?;
+            Ok(info.map(|info| info.snapshot_id))
         })
     }
 
@@ -1170,10 +1300,22 @@ fn pre_step(
             let (folder, name) = split_step(&relative)?;
             let parent = root.scope(folder, Links::Deny).map_err(storage)?;
             match root.child(&parent, name) {
-                Ok(_) => Err(OperationError::action(
-                    "ALREADY_EXISTS",
-                    "The target exists",
-                )),
+                Ok(entry) => {
+                    if !step.replace {
+                        return Err(OperationError::action(
+                            "ALREADY_EXISTS",
+                            "The target exists",
+                        ));
+                    }
+                    let metadata = stat(&entry).map_err(storage)?;
+                    if metadata.kind != EntryKind::File {
+                        return Err(OperationError::action(
+                            "NOT_SUPPORTED",
+                            "Only a file can replace another file",
+                        ));
+                    }
+                    state_of(&root, &relative, true)
+                }
                 Err(FsError::NotFound) => Ok(StepState::default()),
                 Err(error) => Err(storage(error)),
             }
@@ -1209,6 +1351,7 @@ fn pre_step(
                 hash,
                 size: metadata.size.and_then(|size| i64::try_from(size).ok()),
                 mtime: Some(metadata.modified_at),
+                kind: Some(metadata.kind),
             })
         }
     }
@@ -1316,6 +1459,7 @@ mod tests {
                 kind: CreateKind::File,
                 content: Some("keep me".to_owned()),
                 conflict: ConflictPolicy::Fail,
+                confirm_no_snapshot: false,
                 dry_run: false,
             },
         )

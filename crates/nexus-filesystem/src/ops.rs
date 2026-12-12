@@ -62,6 +62,23 @@ pub fn move_entry(
     dst_dir: &ScopedPath,
     new_name: &str,
 ) -> Result<ScopedPath, FsError> {
+    move_entry_with(src_dir, entry, dst_dir, new_name, false)
+}
+
+/// Moves `entry` and optionally replaces an existing file `new_name` in `dst_dir`.
+///
+/// `replace` is only allowed for a file over a file; the caller takes a snapshot of the replaced
+/// file before this runs (D-108, S5-05).
+///
+/// # Errors
+/// Same as [`move_entry`].
+pub fn move_entry_with(
+    src_dir: &ScopedPath,
+    entry: &ScopedPath,
+    dst_dir: &ScopedPath,
+    new_name: &str,
+    replace: bool,
+) -> Result<ScopedPath, FsError> {
     ensure_dir(src_dir)?;
     ensure_dir(dst_dir)?;
     ensure_not_link(entry)?;
@@ -70,10 +87,14 @@ pub fn move_entry(
     if handle::volume_serial(entry.file())? != handle::volume_serial(dst_dir.file())? {
         return Err(FsError::CrossVolume);
     }
-    ensure_free(dst_dir, new_name)?;
+    if replace {
+        existing_target(dst_dir, new_name)?;
+    } else {
+        ensure_free(dst_dir, new_name)?;
+    }
     let parent = writable_dir(dst_dir)?;
     let entry = handle::reopen(entry.file(), DELETE, handle::SHARE_ALL)?;
-    handle::rename_entry(&entry, &parent, new_name, false)?;
+    handle::rename_entry(&entry, &parent, new_name, replace)?;
     child(dst_dir, new_name, entry)
 }
 
@@ -92,10 +113,28 @@ pub fn copy(
     name: &str,
     max_items: usize,
 ) -> Result<ScopedPath, FsError> {
+    copy_with(root, src, dst_dir, name, max_items, false)
+}
+
+/// Copies `src` and optionally replaces an existing file `name` in `dst_dir`.
+///
+/// `replace` is only allowed for a file over a file; the caller takes a snapshot of the replaced
+/// file before this runs (D-108, S5-05).
+///
+/// # Errors
+/// Same as [`copy`].
+pub fn copy_with(
+    root: &RootHandle,
+    src: &ScopedPath,
+    dst_dir: &ScopedPath,
+    name: &str,
+    max_items: usize,
+    replace: bool,
+) -> Result<ScopedPath, FsError> {
     ensure_dir(dst_dir)?;
     validate_new_name(name)?;
     let mut count = 0;
-    copy_entry(root, src, dst_dir, name, max_items, &mut count)
+    copy_entry(root, src, dst_dir, name, max_items, &mut count, replace)
 }
 
 fn copy_entry(
@@ -105,6 +144,7 @@ fn copy_entry(
     name: &str,
     max_items: usize,
     count: &mut usize,
+    replace: bool,
 ) -> Result<ScopedPath, FsError> {
     if *count >= max_items {
         return Err(FsError::TooLarge);
@@ -113,9 +153,13 @@ fn copy_entry(
     match metadata.kind {
         EntryKind::File => {
             *count += 1;
-            ensure_free(dst_dir, name)?;
+            if replace {
+                existing_target(dst_dir, name)?;
+            } else {
+                ensure_free(dst_dir, name)?;
+            }
             let (source, _) = open_for_reading(src)?;
-            write::copy_file_atomic(&source, dst_dir, name)?;
+            write::copy_file_atomic(&source, dst_dir, name, replace)?;
             let created = handle::open_child(dst_dir.file(), name)?;
             child(dst_dir, name, created)
         }
@@ -138,6 +182,7 @@ fn copy_entry(
                     &entry.name,
                     max_items,
                     count,
+                    false,
                 )?;
             }
             Ok(created_dir)

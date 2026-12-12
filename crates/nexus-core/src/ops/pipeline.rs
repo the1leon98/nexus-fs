@@ -20,7 +20,7 @@ use nexus_db::repo::operations::{
     self, ItemCompletion, ItemStatus, NewOperation, NewOperationItem, OperationAction,
     OperationCompletion, OperationStatus,
 };
-use nexus_filesystem::FsError;
+use nexus_filesystem::{EntryKind, FsError};
 use nexus_protocol::{NexusError, OperationId};
 use serde_json::json;
 
@@ -48,6 +48,8 @@ pub struct StepState {
     pub size: Option<i64>,
     /// Modification time in Unix milliseconds.
     pub mtime: Option<i64>,
+    /// Kind of the entry.
+    pub kind: Option<EntryKind>,
 }
 
 /// Everything a [`StepAction`] may use while it runs.
@@ -63,12 +65,33 @@ pub struct StepCall<'a> {
     pub step: &'a PlannedStep,
 }
 
+/// Everything a [`StepAction`] may use while it takes a snapshot.
+#[derive(Debug, Clone, Copy)]
+pub struct SnapshotCall<'a> {
+    /// Database that receives the snapshot row.
+    pub db: &'a Db,
+    /// The operation.
+    pub op_id: OperationId,
+    /// Position of the step, starting at 0.
+    pub seq: i64,
+    /// The planned step.
+    pub step: &'a PlannedStep,
+}
+
 /// What the pipeline can do with a step.
 ///
 /// S5-04 implements it with the functions of `nexus-filesystem`; tests use a fake action.
 pub trait StepAction: Send + Sync {
     /// Reads the current state without changing anything (step 3 of the pipeline).
     fn pre<'a>(&'a self, step: &'a PlannedStep) -> StepFuture<'a, StepState>;
+
+    /// Takes a snapshot of the target before the item is stored (S5-05).
+    ///
+    /// Returns the snapshot identifier, or `None` when the step needs no snapshot. A failure stops
+    /// the operation before the file system action runs.
+    fn snapshot<'a>(&'a self, _call: SnapshotCall<'a>) -> StepFuture<'a, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
 
     /// Changes the file system (step 5). The pending item is already committed when this runs.
     fn execute<'a>(&'a self, call: StepCall<'a>) -> StepFuture<'a, StepState>;
@@ -276,6 +299,7 @@ impl Operations {
                     summary: plan.summary.clone(),
                     request: plan.request.clone(),
                     created_at: now_ms(),
+                    undo_of: plan.undo_of,
                 },
             )
             .await
@@ -343,6 +367,7 @@ impl Operations {
                     summary: plan.summary.clone(),
                     request: plan.request.clone(),
                     created_at: now_ms(),
+                    undo_of: plan.undo_of,
                 },
             )
             .await
@@ -369,6 +394,16 @@ impl Operations {
                 step_error = Some(OperationError::Conflict);
             }
 
+            // The snapshot is taken before the pending item is committed, so a failure leaves the
+            // file unchanged and no item claims to have started the change (S5-05).
+            let mut snapshot_id = None;
+            if step_error.is_none() && step.snapshot {
+                match take_snapshot(action, db, op_id, seq, step).await {
+                    Ok(id) => snapshot_id = id,
+                    Err(error) => step_error = Some(error),
+                }
+            }
+
             let pre_values = (step_error.is_none()).then_some(&pre);
             let item_id = db
                 .write(async |conn| {
@@ -384,7 +419,7 @@ impl Operations {
                             pre_hash: pre_values.and_then(|value| value.hash.as_deref()),
                             pre_size: pre_values.and_then(|value| value.size),
                             pre_mtime: pre_values.and_then(|value| value.mtime),
-                            snapshot_id: None,
+                            snapshot_id: snapshot_id.as_deref(),
                         },
                     )
                     .await
@@ -537,6 +572,23 @@ impl Default for Operations {
     }
 }
 
+async fn take_snapshot(
+    action: &dyn StepAction,
+    db: &Db,
+    op_id: OperationId,
+    seq: i64,
+    step: &PlannedStep,
+) -> Result<Option<String>, OperationError> {
+    action
+        .snapshot(SnapshotCall {
+            db,
+            op_id,
+            seq,
+            step,
+        })
+        .await
+}
+
 fn expected_matches(expected: &super::plan::ExpectedState, state: &StepState) -> bool {
     expected
         .hash
@@ -546,6 +598,7 @@ fn expected_matches(expected: &super::plan::ExpectedState, state: &StepState) ->
         && expected
             .mtime
             .is_none_or(|mtime| state.mtime == Some(mtime))
+        && expected.kind.is_none_or(|kind| state.kind == Some(kind))
 }
 
 async fn finish_step(
@@ -668,6 +721,7 @@ mod tests {
                     hash: Some(vec![u8::try_from(call.seq).unwrap_or(0)]),
                     size: Some(1),
                     mtime: Some(1),
+                    kind: None,
                 })
             })
         }
@@ -1041,6 +1095,7 @@ mod tests {
                 hash: Some(vec![1, 2]),
                 size: Some(2),
                 mtime: Some(2),
+                kind: None,
             }],
             ..FakeAction::default()
         };
