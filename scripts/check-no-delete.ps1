@@ -36,12 +36,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 # Calls that remove a name from the file system. `delete_entry` is NEXUS's own handle-based helper.
+# Each name is matched as a whole identifier, with or without a following parenthesis, so a delete
+# function passed as a value (`try_for_each(std::fs::remove_file)`) is found, while a longer name
+# such as the database function `remove_files` is not.
 $symbols = @(
     'DeleteFileW',
     'RemoveDirectoryW',
-    'remove_file(',
-    'remove_dir(',
-    'remove_dir_all(',
+    'remove_file',
+    'remove_dir',
+    'remove_dir_all',
+    # Qualified: index repositories have their own `delete_entry` for database rows.
     'handle::delete_entry'
 )
 
@@ -96,7 +100,7 @@ function Find-Violations {
         }
 
         foreach ($symbol in $symbols) {
-            if ($line.Contains($symbol, [System.StringComparison]::Ordinal)) {
+            if ($line -cmatch ('(?<![A-Za-z0-9_]){0}(?![A-Za-z0-9_])' -f [regex]::Escape($symbol))) {
                 if (-not (Test-AllowedFunction -Name $function)) {
                     $violations.Add(('{0}:{1}: {2}: {3}' -f $Path, $lineNumber, $function, $symbol))
                 }
@@ -146,6 +150,21 @@ if ($SelfTest) {
         [pscustomobject]@{
             Path  = 'sample/decl.rs'
             Text  = "pub async fn remove_file() {`n    sql(x);`n}"
+            Valid = $true
+        },
+        [pscustomobject]@{
+            Path  = 'sample/value.rs'
+            Text  = "fn delete_all(paths: &[PathBuf]) {`n    paths.iter().try_for_each(std::fs::remove_file);`n}"
+            Valid = $false
+        },
+        [pscustomobject]@{
+            Path  = 'sample/spaced.rs'
+            Text  = "fn delete_tree() {`n    std::fs::remove_dir_all (p);`n}"
+            Valid = $false
+        },
+        [pscustomobject]@{
+            Path  = 'sample/projects.rs'
+            Text  = "fn remove_from_project() {`n    projects::remove_files(conn, id, items);`n}"
             Valid = $true
         },
         [pscustomobject]@{

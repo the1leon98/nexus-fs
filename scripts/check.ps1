@@ -209,7 +209,13 @@ try {
         }
         [pscustomobject]@{
             Name   = 'destructive calls'
-            Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'check-no-delete.ps1') }
+            Action = {
+                & (Join-Path $PSScriptRoot 'check-no-delete.ps1') -SelfTest
+                if ($LASTEXITCODE -ne 0) {
+                    throw 'check-no-delete self-test failed.'
+                }
+                Invoke-Native -FilePath (Join-Path $PSScriptRoot 'check-no-delete.ps1')
+            }
         }
         [pscustomobject]@{
             Name   = 'generated design tokens and icons'
