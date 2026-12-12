@@ -2,6 +2,7 @@
 
 pub(crate) mod list;
 mod text;
+pub(crate) mod write;
 
 use std::collections::HashMap;
 
@@ -434,18 +435,28 @@ pub(crate) async fn locate(
     context: &RequestContext,
     target: PathRef,
 ) -> Result<(StorageRoot, String)> {
+    locate_with(core, context, target, Permission::Read).await
+}
+
+/// Finds the storage root of a reference and checks one permission in it.
+pub(crate) async fn locate_with(
+    core: &Core,
+    context: &RequestContext,
+    target: PathRef,
+    permission: Permission,
+) -> Result<(StorageRoot, String)> {
     match target {
         PathRef::FileId { .. } => Err(invalid(
             "References by file_id are not available yet; use path or root_id",
         )),
         PathRef::Root { root_id, rel_path } => {
-            authorize(context, root_id, Permission::Read)?;
+            authorize(context, root_id, permission)?;
             Ok((roots::find(core, root_id).await?, rel_path))
         }
         PathRef::Path { path } => {
             let path = NormalizedPath::parse(&path).map_err(|error| fs_error(error.into()))?;
             let mut roots = roots::all(core).await?;
-            roots.retain(|root| authorize(context, root.root_id, Permission::Read).is_ok());
+            roots.retain(|root| authorize(context, root.root_id, permission).is_ok());
             // Otherwise the error would tell which folders are storage roots.
             if roots.is_empty() && !context.principal.is_user() {
                 return Err(denied());

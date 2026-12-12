@@ -71,7 +71,7 @@ impl PlannedStep {
         self
     }
 
-    /// Sets the source path and locks it together with its folder.
+    /// Sets the source path and locks it together with all of its ancestors.
     #[must_use]
     pub fn source(mut self, path: &str) -> Self {
         self.src_path = Some(path.to_owned());
@@ -79,7 +79,7 @@ impl PlannedStep {
         self
     }
 
-    /// Sets the target path and locks it together with its folder.
+    /// Sets the target path and locks it together with all of its ancestors.
     #[must_use]
     pub fn target(mut self, path: &str) -> Self {
         self.dst_path = Some(path.to_owned());
@@ -154,26 +154,40 @@ impl OperationPlan {
     }
 }
 
-/// Returns the key of a path and of the folder that contains it.
+/// Returns the key of a path and of every folder above it, up to the drive root.
 ///
-/// The folder is included because creating, renaming or deleting a name changes the listing of
-/// that folder. For a drive root the parent is the root itself.
+/// The ancestors are included because creating, renaming, moving or deleting an entry changes the
+/// listing of all folders above it. Locking them makes an operation on a folder and an operation
+/// below that folder wait for each other instead of running at the same time (S5-04). The pipeline
+/// sorts and deduplicates the keys, so the order here does not matter.
 #[must_use]
 pub fn path_and_parent(path: &str) -> Vec<String> {
-    let mut paths = vec![PathKey::of(path.trim_end_matches('\\')).as_str().to_owned()];
+    let mut keys = Vec::new();
     let trimmed = path.trim_end_matches('\\');
-    if let Some((parent, _)) = trimmed.rsplit_once('\\') {
+    let mut current = if trimmed.len() == 2 && trimmed.ends_with(':') {
+        format!("{trimmed}\\")
+    } else {
+        trimmed.to_owned()
+    };
+    loop {
+        let key = PathKey::of(&current).as_str().to_owned();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+        let Some((parent, _)) = current.rsplit_once('\\') else {
+            break;
+        };
         let parent = if parent.len() == 2 && parent.ends_with(':') {
             format!("{parent}\\")
         } else {
             parent.to_owned()
         };
-        let parent = PathKey::of(&parent).as_str().to_owned();
-        if !paths.contains(&parent) {
-            paths.push(parent);
+        if parent == current {
+            break;
         }
+        current = parent;
     }
-    paths
+    keys
 }
 
 #[cfg(test)]
@@ -181,11 +195,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_path_locks_itself_and_its_folder() {
+    fn a_path_locks_itself_and_its_ancestors() {
         let keys = path_and_parent(r"C:\Users\Test\file.txt");
-        assert_eq!(keys, [r"C:\USERS\TEST\FILE.TXT", r"C:\USERS\TEST"]);
+        assert_eq!(
+            keys,
+            [
+                r"C:\USERS\TEST\FILE.TXT",
+                r"C:\USERS\TEST",
+                r"C:\USERS",
+                r"C:\"
+            ]
+        );
         let root = path_and_parent(r"C:\file.txt");
         assert_eq!(root, [r"C:\FILE.TXT", r"C:\"]);
+        let drive = path_and_parent(r"C:\");
+        assert_eq!(drive, [r"C:\"]);
     }
 
     #[test]
@@ -205,6 +229,7 @@ mod tests {
         assert!(keys.contains(&r"C:\A\ONE".to_owned()));
         assert!(keys.contains(&r"D:\B\TWO".to_owned()));
         assert!(keys.contains(&r"C:\A".to_owned()));
-        assert_eq!(keys.len(), 8);
+        // Two steps on C: and two on D:, each with path, folder and drive root.
+        assert_eq!(keys.len(), 12);
     }
 }

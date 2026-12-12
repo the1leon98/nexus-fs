@@ -821,6 +821,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn moving_a_folder_waits_for_a_write_below_it() {
+        let (db, _temp) = test_db().await;
+        let operations = Arc::new(Operations::new());
+        let action = Arc::new(FakeAction {
+            delay: Some(Duration::from_millis(120)),
+            ..FakeAction::default()
+        });
+        // The move locks the folder and all its ancestors; the write locks the file, its folder
+        // and the same ancestors. Both share the folder, so they must run one after the other.
+        let moving = OperationPlan::new(OperationKind::Move, "move the folder", Value::Null).step(
+            PlannedStep::new(OperationAction::Move)
+                .source(r"C:\a\folder")
+                .target(r"C:\a\renamed"),
+        );
+        let writing = OperationPlan::new(OperationKind::Edit, "write below it", Value::Null)
+            .step(PlannedStep::new(OperationAction::Write).target(r"C:\a\folder\sub\file.txt"));
+        let run = |plan: OperationPlan| {
+            let operations = Arc::clone(&operations);
+            let action = Arc::clone(&action);
+            let db = db.clone();
+            async move {
+                operations
+                    .execute(
+                        &db,
+                        &context(),
+                        &plan,
+                        action.as_ref(),
+                        &ExecuteOptions::new(),
+                    )
+                    .await
+                    .unwrap()
+            }
+        };
+        let (first, second) = tokio::join!(run(moving), run(writing));
+        assert_eq!(first.status, OperationStatus::Succeeded);
+        assert_eq!(second.status, OperationStatus::Succeeded);
+        let runs = action.runs.lock().unwrap().clone();
+        assert_eq!(runs.len(), 2);
+        assert!(
+            runs[1].duration_since(runs[0]) >= Duration::from_millis(100),
+            "the move and the write must not overlap: {runs:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn operations_on_different_paths_run_in_parallel() {
         let (db, _temp) = test_db().await;
         let operations = Arc::new(Operations::new());

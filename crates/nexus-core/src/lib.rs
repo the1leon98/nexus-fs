@@ -43,6 +43,7 @@ use nexus_protocol::protocol_version_string;
 use crate::error::{blocking, db_error};
 use crate::events::EventBus;
 use crate::index::IndexService;
+use crate::ops::Operations;
 use crate::roots::ProtectedFolders;
 
 /// The NEXUS FS core.
@@ -57,6 +58,7 @@ pub struct Core {
     protected: ProtectedFolders,
     events: EventBus,
     index: IndexService,
+    operations: Operations,
 }
 
 impl Core {
@@ -81,6 +83,7 @@ impl Core {
             protected,
             events,
             index,
+            operations: Operations::new(),
         };
         core.index.spawn();
         Ok(core)

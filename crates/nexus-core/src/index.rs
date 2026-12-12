@@ -789,6 +789,53 @@ impl IndexService {
         }
     }
 
+    /// Applies the changes of one finished operation immediately (D-137, S5-04).
+    ///
+    /// The synthetic events are read back from disk like watcher events, so a moved entry keeps
+    /// its `uid`, tags, colour and pin. Deletions that the watcher path would defer (D-140) are
+    /// applied at once because NEXUS itself performed them.
+    pub(crate) async fn apply_change(&self, root: &StorageRoot, events: &[FsEvent]) {
+        let generation = self.next_generation();
+        let mut summary = match self
+            .inner
+            .indexer
+            .apply_events(root, events, generation)
+            .await
+        {
+            Ok(summary) => summary,
+            Err(error) => {
+                tracing::warn!(root_id = %root.root_id, %error, "an operation change could not be indexed");
+                return;
+            }
+        };
+        if !summary.pending_deletes.is_empty() {
+            let paths = std::mem::take(&mut summary.pending_deletes);
+            match self
+                .inner
+                .indexer
+                .apply_pending_deletes(root, &paths, generation)
+                .await
+            {
+                Ok(applied) => {
+                    summary.inserted += applied.inserted;
+                    summary.updated += applied.updated;
+                    summary.moved += applied.moved;
+                    summary.deleted += applied.deleted;
+                    summary.errors += applied.errors;
+                    summary.content_reconcile |= applied.content_reconcile;
+                    summary.files.extend(applied.files);
+                    summary.folders.extend(applied.folders);
+                    summary.folders.sort();
+                    summary.folders.dedup();
+                }
+                Err(error) => {
+                    tracing::warn!(root_id = %root.root_id, %error, "a deletion could not be indexed");
+                }
+            }
+        }
+        self.report_changes(root, &summary);
+    }
+
     /// Sends the change events and queues the content work for an applied summary.
     fn report_changes(&self, root: &StorageRoot, summary: &EventSummary) {
         for folder in &summary.folders {

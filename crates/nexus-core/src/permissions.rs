@@ -12,6 +12,14 @@ pub(crate) enum Permission {
     Read,
     /// Search the index of the root.
     Search,
+    /// Create files and folders.
+    Create,
+    /// Change the content of existing files.
+    Modify,
+    /// Rename and move entries.
+    Move,
+    /// Move entries into the recycle bin.
+    Delete,
 }
 
 /// Checks whether the caller has a permission in a storage root.

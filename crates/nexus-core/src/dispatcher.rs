@@ -54,6 +54,36 @@ pub(crate) async fn dispatch(
             let result = files::open_external(core, context, params).await?;
             Ok(Response::FilesOpenExternal(result))
         }
+        Request::FilesCreate(params) => {
+            require_user(context)?;
+            let result = files::write::create(core, context, params).await?;
+            Ok(Response::FilesCreate(result))
+        }
+        Request::FilesEdit(params) => {
+            require_user(context)?;
+            let result = files::write::edit(core, context, params).await?;
+            Ok(Response::FilesEdit(result))
+        }
+        Request::FilesRename(params) => {
+            require_user(context)?;
+            let result = files::write::rename_entry(core, context, params).await?;
+            Ok(Response::FilesRename(result))
+        }
+        Request::FilesMove(params) => {
+            require_user(context)?;
+            let result = files::write::move_entries(core, context, params).await?;
+            Ok(Response::FilesMove(result))
+        }
+        Request::FilesCopy(params) => {
+            require_user(context)?;
+            let result = files::write::copy_entries(core, context, params).await?;
+            Ok(Response::FilesCopy(result))
+        }
+        Request::FilesDelete(params) => {
+            require_user(context)?;
+            let result = files::write::delete(core, context, params).await?;
+            Ok(Response::FilesDelete(result))
+        }
         Request::SearchFiles(params) => {
             let result = search::files(core, context, params).await?;
             Ok(Response::SearchFiles(result))
