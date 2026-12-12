@@ -6,7 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Added
+- Migration `0004_operations` adds `operations`, `operation_items`, `snapshots`, `projects` and
+  `project_files` with the CHECK, UNIQUE and foreign-key rules of the database specification (S5-01).
+  Typed repositories create operations and enforce the documented status transitions, write
+  operation items before a file system change, and cover snapshot retention and project files.
+- `audit_events` is rebuilt to reference `operations` and to accept the event types `tags_changed`
+  and `ui_changed`. Existing entries survive the migration unchanged (S5-01).
+- `settings.*` accepts text values. `user.display_name` stores a trimmed name of up to 40 characters;
+  the Home page greets with it and the Settings page can change it (S5-01).
+- `search.files` and `search.content` report `total` and `total_capped`; the result header shows the
+  total instead of the page size and counts only storage areas that have hits (S5-00).
+- `files.list` entries carry the stable `uid` when they come from the index, so the Explorer keeps a
+  selected file selected after it is renamed outside NEXUS (S5-00).
+
+### Fixed
+- A folder that is moved into another parent while the old and new path arrive in separate watcher
+  batches keeps its subtree, tags, colour and pin. Its deletion is deferred for two seconds like a
+  file's (S5-00, D-140).
 
 ## [0.1.0-dev.4] - 2026-12-12
 

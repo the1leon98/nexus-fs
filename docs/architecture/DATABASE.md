@@ -346,7 +346,7 @@ Validierung (Core): `agent:*` + `filesystem.delete` ist in v0.1 **nicht speicher
 | event_id | INTEGER | **PK** |
 | ts | INTEGER | NN |
 | principal | TEXT | NN |
-| event_type | TEXT | NN, CHECK IN ('tool_call','op_executed','op_failed','permission_denied','approval_decided','settings_changed','grant_changed','provider_used','cloud_transfer','root_changed','recovery') |
+| event_type | TEXT | NN, CHECK IN ('tool_call','op_executed','op_failed','permission_denied','approval_decided','settings_changed','tags_changed','ui_changed','grant_changed','provider_used','cloud_transfer','root_changed','recovery') |
 | op_id | TEXT | FK operations ON DELETE SET NULL |
 | target | TEXT | Pfad oder Objekt-ID |
 | details_json | TEXT | json_valid, **keine Dateiinhalte, keine Secrets** |
@@ -364,7 +364,8 @@ BEGIN SELECT RAISE(ABORT, 'audit_events younger than retention'); END;
 **Stand Migration 0001:** `op_id` hat noch keinen Fremdschlüssel, weil `operations` erst später angelegt
 wird. SQLite lehnt sonst jeden Schreibzugriff auf `audit_events` ab (`no such table: main.operations`),
 auch bei `op_id = NULL`. Die Migration, die `operations` anlegt, muss den Fremdschlüssel nachrüsten
-(Tabelle neu aufbauen, Daten, Indizes und beide Trigger übernehmen).
+(Tabelle neu aufbauen, Daten, Indizes und beide Trigger übernehmen). **Seit Migration 0004** ist das
+erledigt; `tags.*` schreibt `tags_changed`, `ui.*` schreibt `ui_changed`.
 
 ### 6.15 `settings`
 | Spalte | Typ | Regeln |
