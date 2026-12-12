@@ -198,6 +198,55 @@ pub async fn oldest_available(conn: &mut SqliteConnection, limit: u32) -> Result
     .await?)
 }
 
+/// Position of the last row of a page over all available snapshots.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotCursor {
+    /// Creation time of the last row.
+    pub created_at: i64,
+    /// Identifier of the last row.
+    pub snapshot_id: String,
+}
+
+/// Returns available snapshots after `cursor`, oldest first.
+///
+/// The keyset cursor walks **all** rows, so a missing file is found even when it lies behind the
+/// first page (S5-05 review finding 1).
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn available_after(
+    conn: &mut SqliteConnection,
+    cursor: Option<&SnapshotCursor>,
+    limit: u32,
+) -> Result<Vec<Snapshot>> {
+    let (created_at, snapshot_id) = cursor.map_or((None, None), |cursor| {
+        (Some(cursor.created_at), Some(cursor.snapshot_id.as_str()))
+    });
+    Ok(sqlx::query_as(
+        "SELECT * FROM snapshots WHERE state = 'available' \
+         AND (?1 IS NULL OR (created_at, snapshot_id) > (?1, ?2)) \
+         ORDER BY created_at, snapshot_id LIMIT ?3",
+    )
+    .bind(created_at)
+    .bind(snapshot_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns the `store_rel_path` of every snapshot row, whatever its state.
+///
+/// The startup recovery compares this list with the files in the snapshot folder to find orphaned
+/// files (DATABASE.md 10).
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn all_store_paths(conn: &mut SqliteConnection) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT store_rel_path FROM snapshots")
+        .fetch_all(conn)
+        .await?)
+}
+
 /// Returns the number of available snapshots and their size in bytes.
 ///
 /// # Errors

@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::fs;
 use std::io::{Seek, SeekFrom, Write};
 
 use nexus_db::repo::{roots, volumes};
@@ -42,6 +43,41 @@ async fn backup_never_overwrites_an_existing_file() {
     std::fs::write(&target, b"keep me").unwrap();
     db.backup_to(&target).await.unwrap_err();
     assert_eq!(std::fs::read(&target).unwrap(), b"keep me");
+
+    common::close(dir, db).await;
+}
+
+#[tokio::test]
+async fn daily_backup_runs_once_per_day_and_keeps_seven_copies() {
+    let (dir, db) = common::migrated_db().await;
+    let backups = dir.path().join("daily");
+    let day = 20_000_i64;
+
+    let first = db.daily_backup(&backups, day * 86_400_000).await.unwrap();
+    assert!(first.is_some(), "the first call writes today's copy");
+    let second = db.daily_backup(&backups, day * 86_400_000).await.unwrap();
+    assert!(
+        second.is_none(),
+        "a second call on the same day does nothing"
+    );
+    assert_eq!(fs::read_dir(&backups).unwrap().count(), 1);
+
+    for offset in 1..8 {
+        db.daily_backup(&backups, (day + offset) * 86_400_000)
+            .await
+            .unwrap();
+    }
+    let mut names: Vec<String> = fs::read_dir(&backups)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 7);
+    assert!(
+        !names.contains(&nexus_db::daily_backup_name(day * 86_400_000)),
+        "the oldest copy is removed: {names:?}"
+    );
 
     common::close(dir, db).await;
 }

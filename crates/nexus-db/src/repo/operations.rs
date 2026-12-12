@@ -282,6 +282,20 @@ pub async fn get(conn: &mut SqliteConnection, op_id: OperationId) -> Result<Opti
         .await?)
 }
 
+/// Returns every operation that a crash left in `running`, oldest first.
+///
+/// The startup recovery checks their pending items (DATABASE.md 10).
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn running(conn: &mut SqliteConnection) -> Result<Vec<Operation>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM operations WHERE status = 'running' ORDER BY created_at, op_id",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Moves an operation along the transitions of DATABASE.md 6.8.
 ///
 /// Sets `started_at` when the operation starts and `finished_at` when it ends.
@@ -587,6 +601,34 @@ pub async fn finish_item(
     .bind(completion.post_size)
     .bind(completion.post_mtime)
     .bind(completion.error_code)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Stores the observed state after the file system action while the item is still `pending`.
+///
+/// A crash between this write and the `done` transition leaves a row whose `post_*` values are
+/// known; the startup recovery uses them to recognise that the action did run (REC-02,
+/// DATABASE.md 10). Returns `false` if no step has this identifier.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn record_post(
+    conn: &mut SqliteConnection,
+    item_id: i64,
+    post_hash: Option<&[u8]>,
+    post_size: Option<i64>,
+    post_mtime: Option<i64>,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE operation_items SET post_hash = ?2, post_size = ?3, post_mtime = ?4 \
+         WHERE item_id = ?1",
+    )
+    .bind(item_id)
+    .bind(post_hash)
+    .bind(post_size)
+    .bind(post_mtime)
     .execute(conn)
     .await?;
     Ok(result.rows_affected() > 0)

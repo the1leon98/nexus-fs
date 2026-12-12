@@ -1,6 +1,6 @@
 //! Connections, PRAGMAs and migrations (DATABASE.md 2 and 8).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::migrate::Migrator;
@@ -214,6 +214,32 @@ impl Db {
     pub async fn backup_to(&self, path: impl AsRef<Path>) -> Result<()> {
         let mut conn = self.writer.acquire().await?;
         backup::vacuum_into(&mut conn, path.as_ref()).await
+    }
+
+    /// Writes at most one daily copy (DATABASE.md 10, REC-04).
+    ///
+    /// The file is named `daily-<day>.db`, so a second call on the same day finds it and does
+    /// nothing. Older daily copies are removed so that [`backup::DAILY_BACKUPS`] remain.
+    ///
+    /// # Errors
+    /// Fails if the copy cannot be written or an old copy cannot be listed.
+    pub async fn daily_backup(
+        &self,
+        backup_dir: impl AsRef<Path>,
+        now_ms: i64,
+    ) -> Result<Option<PathBuf>> {
+        let dir = backup_dir.as_ref();
+        std::fs::create_dir_all(dir).map_err(|source| DbError::CreateDir {
+            path: dir.to_path_buf(),
+            source,
+        })?;
+        let target = dir.join(backup::daily_backup_name(now_ms));
+        if target.exists() {
+            return Ok(None);
+        }
+        self.backup_to(&target).await?;
+        backup::prune_daily_backups(dir)?;
+        Ok(Some(target))
     }
 
     /// Runs `PRAGMA quick_check`, the first step of crash recovery (DATABASE.md 10).

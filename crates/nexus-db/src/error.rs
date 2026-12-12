@@ -30,6 +30,17 @@ pub enum DbError {
         source: std::io::Error,
     },
 
+    /// A file operation on NEXUS's own database files failed.
+    #[error("cannot {operation} {}", path.display())]
+    File {
+        /// What was attempted, for example "rename" or "copy".
+        operation: &'static str,
+        /// The file that could not be changed.
+        path: PathBuf,
+        /// The underlying operating system error.
+        source: std::io::Error,
+    },
+
     /// SQLite expects UTF-8 file names.
     #[error("path is not valid UTF-8: {}", .0.display())]
     NonUtf8Path(PathBuf),
@@ -57,5 +68,22 @@ impl DbError {
     #[must_use]
     pub fn is_unique_violation(&self) -> bool {
         matches!(self, Self::Sqlx(sqlx::Error::Database(error)) if error.is_unique_violation())
+    }
+
+    /// Whether the file is damaged rather than merely unreadable for another reason.
+    ///
+    /// SQLite reports damage either through [`DbError::Corrupt`] from `PRAGMA quick_check` or as
+    /// `SQLITE_CORRUPT` (11) / `SQLITE_NOTADB` (26) while opening the file.
+    #[must_use]
+    pub fn is_corrupt(&self) -> bool {
+        match self {
+            Self::Corrupt(_) => true,
+            Self::Sqlx(sqlx::Error::Database(error)) => {
+                matches!(error.code().as_deref(), Some("11" | "26"))
+                    || error.message().contains("file is not a database")
+                    || error.message().contains("database disk image is malformed")
+            }
+            _ => false,
+        }
     }
 }

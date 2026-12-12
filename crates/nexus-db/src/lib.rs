@@ -14,6 +14,7 @@ mod error;
 mod pool;
 pub mod repo;
 
+pub use backup::{daily_backup_name, recover_database};
 pub use error::{DbError, Result};
 pub use pool::{Db, ReadConn};
 pub use sqlx::SqliteConnection;
