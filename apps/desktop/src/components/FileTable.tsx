@@ -18,6 +18,7 @@ import {
   type SortDirection,
 } from "../lib/fileList";
 import { FileIcon } from "./FileIcon";
+import { RenameField } from "./RenameField";
 import { TagChip } from "./TagChip";
 
 /** Columns the core can sort by and the table shows (API.md 5). */
@@ -50,6 +51,10 @@ interface FileTableProps {
   readonly onLoadMore?: () => void;
   readonly loadingMore?: boolean;
   readonly emptyMessage?: string;
+  /** Row whose name is edited inline (F2). */
+  readonly renamingId?: string | null;
+  readonly onRenameSubmit?: (file: FileEntry, name: string) => void;
+  readonly onRenameCancel?: () => void;
 }
 
 /** Sortable, multi-selectable file table (UI_SPEC.md 3.6). */
@@ -66,6 +71,9 @@ export function FileTable({
   onLoadMore,
   loadingMore = false,
   emptyMessage,
+  renamingId = null,
+  onRenameSubmit,
+  onRenameCancel,
 }: FileTableProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -244,22 +252,32 @@ export function FileTable({
 
         <div role="gridcell" className="flex min-w-0 items-center gap-2">
           <FileIcon icon={file.icon} />
-          <span
-            className="min-w-0 truncate text-text-primary"
-            title={file.name}
-          >
-            {base}
-            <span className={fileTypeTextClass[file.kind]}>{extension}</span>
-          </span>
-          {file.approvalAgent ? (
-            <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
+          {renamingId === file.id && onRenameSubmit && onRenameCancel ? (
+            <RenameField
+              initialName={file.name}
+              onSubmit={(name) => onRenameSubmit(file, name)}
+              onCancel={onRenameCancel}
+            />
+          ) : (
+            <>
               <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-accent-default"
-              />
-              {`${file.approvalAgent} · needs approval`}
-            </span>
-          ) : null}
+                className="min-w-0 truncate text-text-primary"
+                title={file.name}
+              >
+                {base}
+                <span className={fileTypeTextClass[file.kind]}>{extension}</span>
+              </span>
+              {file.approvalAgent ? (
+                <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-accent-default"
+                  />
+                  {`${file.approvalAgent} · needs approval`}
+                </span>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div role="gridcell" className="truncate text-text-secondary">

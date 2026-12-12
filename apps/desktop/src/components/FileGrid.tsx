@@ -9,6 +9,7 @@ import {
   splitFileName,
 } from "../lib/fileList";
 import { FileIcon } from "./FileIcon";
+import { RenameField } from "./RenameField";
 
 const GRID_STYLE: CSSProperties = {
   gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
@@ -24,6 +25,9 @@ interface FileGridProps {
     file: FileEntry,
     position: { x: number; y: number },
   ) => void;
+  readonly renamingId?: string | null;
+  readonly onRenameSubmit?: (file: FileEntry, name: string) => void;
+  readonly onRenameCancel?: () => void;
 }
 
 /** Grid view of the file list (UI_SPEC.md 4.2, `explorer-grid.png`). */
@@ -34,6 +38,9 @@ export function FileGrid({
   onSelectionChange,
   onOpen,
   onContextMenu,
+  renamingId = null,
+  onRenameSubmit,
+  onRenameCancel,
 }: FileGridProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -236,15 +243,23 @@ export function FileGrid({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span
-                className="truncate text-base text-text-primary"
-                title={file.name}
-              >
-                {base}
-                <span className={fileTypeTextClass[file.kind]}>
-                  {extension}
+              {renamingId === file.id && onRenameSubmit && onRenameCancel ? (
+                <RenameField
+                  initialName={file.name}
+                  onSubmit={(name) => onRenameSubmit(file, name)}
+                  onCancel={onRenameCancel}
+                />
+              ) : (
+                <span
+                  className="truncate text-base text-text-primary"
+                  title={file.name}
+                >
+                  {base}
+                  <span className={fileTypeTextClass[file.kind]}>
+                    {extension}
+                  </span>
                 </span>
-              </span>
+              )}
               <span className="truncate text-sm text-text-faint">
                 {`${file.sizeLabel} · ${file.modifiedLabel}`}
               </span>

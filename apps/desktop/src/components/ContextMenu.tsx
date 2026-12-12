@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AppWindow,
   Bot,
@@ -25,12 +25,19 @@ interface ContextMenuProps {
   /** Called for actions that have no backend yet; the caller shows a toast. */
   readonly onAction: (label: string) => void;
   readonly onFolderColor?: (color: FolderColor) => void;
-  /** Opens the tag picker for the file (S4-07). */
   readonly onAddTag?: () => void;
-  /** Opens the folder (S4-07). */
   readonly onOpen?: () => void;
-  /** Pins the folder to Home and the sidebar (S4-07). */
   readonly onPin?: () => void;
+  /** Renames the file inline (F2). */
+  readonly onRename?: () => void;
+  /** Puts the file on the internal clipboard (Ctrl+C). */
+  readonly onCopy?: () => void;
+  /** Opens the folder picker (Ctrl+Shift+M). */
+  readonly onMove?: () => void;
+  /** Asks for confirmation before moving the file to the recycle bin (Del). */
+  readonly onDelete?: () => void;
+  /** Jumps to Activity with this entry in mind. */
+  readonly onShowHistory?: () => void;
 }
 
 interface MenuItem {
@@ -65,8 +72,8 @@ const folderColorOptions: readonly { color: FolderColor; label: string; tone: st
 /**
  * Context menu for files and folder cards (UI_SPEC.md 3.8).
  *
- * Actions that need the file engine only report "available in a later version" through the
- * caller; the folder color changes the local demo card immediately.
+ * Rename, Copy, Move to… and Delete run the real file actions (S5-10). Entries that belong to a
+ * later sprint still report “available in a later version” through the caller.
  */
 export function ContextMenu({
   kind,
@@ -79,7 +86,30 @@ export function ContextMenu({
   onAddTag,
   onPin,
   onOpen,
+  onRename,
+  onCopy,
+  onMove,
+  onDelete,
+  onShowHistory,
 }: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState({ left: x, top: y });
+
+  // Keep the whole menu inside the window. A menu opened near the bottom edge turns upwards,
+  // like the reference does (UI_SPEC.md 3.8).
+  useLayoutEffect(() => {
+    const element = menuRef.current;
+    if (element === null) {
+      return;
+    }
+    const rect = element.getBoundingClientRect();
+    const margin = 8;
+    setPosition({
+      left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
+      top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
+    });
+  }, [kind, x, y]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -90,6 +120,39 @@ export function ContextMenu({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  function handlerFor(label: string): (() => void) | undefined {
+    switch (label) {
+      case "Open":
+        return onOpen;
+      case "Rename":
+        return onRename;
+      case "Copy":
+        return onCopy;
+      case "Move to…":
+        return onMove;
+      case "Delete":
+        return onDelete;
+      case "Add tag":
+        return onAddTag;
+      case "Show history":
+        return onShowHistory;
+      default:
+        return undefined;
+    }
+  }
+
+  function renderItem(item: MenuItem) {
+    const handler = handlerFor(item.label);
+    return (
+      <MenuItemButton
+        key={item.label}
+        item={item}
+        onSelect={handler ?? (() => onAction(item.label))}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <>
@@ -103,30 +166,21 @@ export function ContextMenu({
         }}
       />
       <div
+        ref={menuRef}
         role="menu"
         aria-label={kind === "file" ? "File actions" : "Folder actions"}
-        style={{ left: x, top: y }}
+        style={{ left: position.left, top: position.top }}
         className="fixed z-50 w-60 rounded-xl border border-border-default bg-surface-panel p-1.5 shadow-popover"
       >
         {kind === "file" ? (
           <>
-            {fileItems.slice(0, 4).map((item) => (
-              <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
-            ))}
+            {fileItems.slice(0, 4).map(renderItem)}
             <div className="my-1 h-px bg-border-subtle" />
-            {fileItems.slice(4, 7).map((item) => (
-              <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
-            ))}
-            <MenuItemButton
-              item={fileItems[7]!}
-              onSelect={onAddTag ?? onAction}
-              onClose={onClose}
-            />
-            {fileItems.slice(8, 10).map((item) => (
-              <MenuItemButton key={item.label} item={item} onSelect={onAction} onClose={onClose} />
-            ))}
+            {fileItems.slice(4, 7).map(renderItem)}
+            {fileItems.slice(7, 8).map(renderItem)}
+            {fileItems.slice(8, 10).map(renderItem)}
             <div className="my-1 h-px bg-border-subtle" />
-            <MenuItemButton item={fileItems[10]!} onSelect={onAction} onClose={onClose} />
+            {fileItems.slice(10).map(renderItem)}
           </>
         ) : (
           <>
@@ -197,7 +251,7 @@ function MenuItemButton({
   onClose,
 }: {
   item: MenuItem;
-  onSelect: (label: string) => void;
+  onSelect: () => void;
   onClose: () => void;
 }) {
   const Icon = item.icon;
@@ -206,7 +260,7 @@ function MenuItemButton({
       type="button"
       role="menuitem"
       onClick={() => {
-        onSelect(item.label);
+        onSelect();
         onClose();
       }}
       className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-base ${
