@@ -145,28 +145,27 @@ test.describe("explorer keyboard", () => {
     ).toBeVisible();
   });
 
-  test("leaves the Sprint 5 keys without effect", async ({ page }) => {
-    await page.getByTitle("Campaign Brief Q1.pdf").click();
-    const grid = page.getByRole("grid", { name: "Files" });
-    await grid.focus();
+  test("ignores the file shortcuts while the search field has the focus", async ({
+    page,
+  }) => {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("searchbox", { name: "Search query" });
+    await search.fill("campaign");
 
+    // Delete, F2, Ctrl+C/V, Ctrl+Shift+M and Ctrl+Z belong to the text field, not to a file.
     for (const key of [
       "F2",
       "Delete",
       "Control+c",
+      "Control+v",
       "Control+Shift+M",
       "Control+z",
     ]) {
       await page.keyboard.press(key);
     }
 
-    const row = page
-      .getByTitle("Campaign Brief Q1.pdf")
-      .locator('xpath=ancestor::*[@role="row"]');
-    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect(search).toHaveValue("campaign");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveCount(0);
-    await expect(
-      page.getByRole("complementary", { name: "Details" }),
-    ).toContainText("Campaign Brief Q1.pdf");
   });
 });

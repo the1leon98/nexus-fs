@@ -1,0 +1,93 @@
+{
+  "operations": [
+    {
+      "op_id": "op-demo-0005",
+      "kind": "rename",
+      "status": "succeeded",
+      "summary": "Rename Invoice_HS-2026-014.pdf to Invoice_HS-2026-015.pdf",
+      "principal": "user:desktop",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 12,
+      "items": [
+        {
+          "seq": 0,
+          "action": "rename",
+          "src_path": "D:\\NEXUS Demo\\Projects\\Invoice_HS-2026-014.pdf",
+          "dst_path": "D:\\NEXUS Demo\\Projects\\Invoice_HS-2026-015.pdf",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "op_id": "op-demo-0004",
+      "kind": "create_dir",
+      "status": "succeeded",
+      "summary": "Create folder Brand Refresh 2026",
+      "principal": "user:desktop",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 47,
+      "items": [
+        {
+          "seq": 0,
+          "action": "mkdir",
+          "dst_path": "D:\\NEXUS Demo\\Projects\\Brand Refresh 2026",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "op_id": "op-demo-0003",
+      "kind": "edit",
+      "status": "succeeded",
+      "summary": "Edit Copy Deck Website.docx",
+      "principal": "user:desktop",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 120,
+      "items": [
+        {
+          "seq": 0,
+          "action": "write",
+          "dst_path": "D:\\NEXUS Demo\\Projects\\Copy Deck Website.docx",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "op_id": "op-demo-0002",
+      "kind": "delete",
+      "status": "succeeded",
+      "summary": "Delete 1 entry",
+      "principal": "user:desktop",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 180,
+      "items": [
+        {
+          "seq": 0,
+          "action": "recycle",
+          "src_path": "D:\\NEXUS Demo\\Projects\\old-export.zip",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "op_id": "op-demo-0001",
+      "kind": "move",
+      "status": "partially_failed",
+      "summary": "Move scan_0041.pdf to Finance",
+      "principal": "user:desktop",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 1440,
+      "error_code": "RECOVERY_UNCLEAR",
+      "items": [
+        {
+          "seq": 0,
+          "action": "move",
+          "src_path": "D:\\NEXUS Demo\\Downloads\\scan_0041.pdf",
+          "dst_path": "D:\\NEXUS Demo\\Projects\\Finance\\scan_0041.pdf",
+          "status": "failed",
+          "error_code": "RECOVERY_UNCLEAR"
+        }
+      ]
+    }
+  ]
+}

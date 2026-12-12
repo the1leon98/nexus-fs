@@ -156,8 +156,42 @@ test("capture the activity view", async ({ page }) => {
   const statusBar = page.getByRole("contentinfo");
   await expect(statusBar).toContainText("Protocol 1.0");
   await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
+  // The real history comes from `ops.history`; wait for it so the capture is complete.
+  await expect(
+    page.getByText("Rename Invoice_HS-2026-014.pdf to Invoice_HS-2026-015.pdf"),
+  ).toBeVisible();
 
   await capture(page, "s01-activity.png");
+});
+
+test("capture the file context menu", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  await page.getByTitle("Campaign Brief Q1.pdf").click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "File actions" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: "File actions" })).toContainText("Move to…");
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s08-context-menu-file.png");
+});
+
+test("capture the conflict dialog", async ({ page }) => {
+  await page.goto("/?mock-events=1");
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  await page.getByTitle("Campaign Brief Q1.pdf").click();
+  await page.getByRole("grid", { name: "Files" }).focus();
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  await expect(page.getByRole("dialog", { name: "Name already in use" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s09-conflict-dialog.png");
 });
 
 test("capture the details preview", async ({ page }) => {
