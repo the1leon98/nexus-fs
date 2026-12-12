@@ -8,9 +8,12 @@ use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::events::Event;
 use crate::ids::{FileId, OperationId, RootId, SessionId};
 use crate::methods::files::{
-    ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
-    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
-    FilesOpenExternalResult, FilesReadParams, FilesReadResult, PathRef, ReadEncoding, SortOrder,
+    ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
+    FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
+    FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
+    FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
+    FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
+    OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
 use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
@@ -94,6 +97,23 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ),
         ("FilesReadParams", schema_for!(FilesReadParams)),
         ("FilesReadResult", schema_for!(FilesReadResult)),
+        ("ConflictPolicy", schema_for!(ConflictPolicy)),
+        ("CreateKind", schema_for!(CreateKind)),
+        ("FilesCreateParams", schema_for!(FilesCreateParams)),
+        ("TextEdit", schema_for!(TextEdit)),
+        ("FilesEditParams", schema_for!(FilesEditParams)),
+        ("FilesRenameParams", schema_for!(FilesRenameParams)),
+        ("FilesMoveParams", schema_for!(FilesMoveParams)),
+        ("FilesCopyParams", schema_for!(FilesCopyParams)),
+        ("FilesDeleteParams", schema_for!(FilesDeleteParams)),
+        ("OperationStatusDto", schema_for!(OperationStatusDto)),
+        ("OperationActionDto", schema_for!(OperationActionDto)),
+        (
+            "OperationItemStatusDto",
+            schema_for!(OperationItemStatusDto),
+        ),
+        ("OperationItemDto", schema_for!(OperationItemDto)),
+        ("OperationResultDto", schema_for!(OperationResultDto)),
         ("SettingDto", schema_for!(SettingDto)),
         ("SettingValue", schema_for!(SettingValue)),
         ("SettingsGetParams", schema_for!(SettingsGetParams)),

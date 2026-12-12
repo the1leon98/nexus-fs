@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What happens when the target name is already taken (API.md 5).",
+  "oneOf": [
+    {
+      "const": "fail",
+      "description": "Refuse with `ALREADY_EXISTS`. The default.",
+      "type": "string"
+    },
+    {
+      "const": "rename",
+      "description": "Append ` (2)`, ` (3)`, ... before the extension of the name.",
+      "type": "string"
+    },
+    {
+      "const": "replace",
+      "description": "Replace the target. Needs a snapshot and is not available yet.",
+      "type": "string"
+    }
+  ],
+  "title": "ConflictPolicy"
+}

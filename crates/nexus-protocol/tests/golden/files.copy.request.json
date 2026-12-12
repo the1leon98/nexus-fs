@@ -1,0 +1,19 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "files.copy",
+  "params": {
+    "targets": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "rel_path": "docs\\Übersicht.txt"
+      }
+    ],
+    "target_dir": {
+      "root_id": "01900000-0000-7000-8000-000000000001",
+      "rel_path": "docs"
+    },
+    "conflict": "rename",
+    "dry_run": false
+  }
+}

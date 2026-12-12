@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The target does not exist",
+    "data": {
+      "nexus_code": "NOT_FOUND",
+      "retryable": false
+    }
+  }
+}

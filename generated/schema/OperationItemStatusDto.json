@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Status of one step.",
+  "oneOf": [
+    {
+      "const": "pending",
+      "description": "Written before the file system change.",
+      "type": "string"
+    },
+    {
+      "const": "done",
+      "description": "The step succeeded.",
+      "type": "string"
+    },
+    {
+      "const": "failed",
+      "description": "The step failed.",
+      "type": "string"
+    },
+    {
+      "const": "rolled_back",
+      "description": "The step was reversed.",
+      "type": "string"
+    },
+    {
+      "const": "skipped",
+      "description": "The step was not needed.",
+      "type": "string"
+    }
+  ],
+  "title": "OperationItemStatusDto"
+}

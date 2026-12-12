@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One replacement of `files.edit`.",
+  "properties": {
+    "new_text": {
+      "description": "Text that takes its place.",
+      "type": "string"
+    },
+    "old_text": {
+      "description": "Text that is replaced. It must occur exactly once.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "old_text",
+    "new_text"
+  ],
+  "title": "TextEdit",
+  "type": "object"
+}

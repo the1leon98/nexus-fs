@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Lifecycle of an operation as the caller sees it (API.md 5).",
+  "oneOf": [
+    {
+      "const": "previewed",
+      "description": "A dry run that was never executed.",
+      "type": "string"
+    },
+    {
+      "const": "pending_approval",
+      "description": "Waits for a human decision.",
+      "type": "string"
+    },
+    {
+      "const": "approved",
+      "description": "Approved, not started yet.",
+      "type": "string"
+    },
+    {
+      "const": "running",
+      "description": "The first step is running.",
+      "type": "string"
+    },
+    {
+      "const": "succeeded",
+      "description": "Every step succeeded.",
+      "type": "string"
+    },
+    {
+      "const": "failed",
+      "description": "The operation failed before any step was completed.",
+      "type": "string"
+    },
+    {
+      "const": "partially_failed",
+      "description": "Some steps succeeded and some failed.",
+      "type": "string"
+    },
+    {
+      "const": "rejected",
+      "description": "A human rejected the operation.",
+      "type": "string"
+    },
+    {
+      "const": "expired",
+      "description": "The approval expired.",
+      "type": "string"
+    },
+    {
+      "const": "undone",
+      "description": "A later operation reversed this one.",
+      "type": "string"
+    }
+  ],
+  "title": "OperationStatusDto"
+}

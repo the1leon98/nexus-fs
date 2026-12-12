@@ -1,5 +1,40 @@
 {
   "$defs": {
+    "ConflictPolicy": {
+      "description": "What happens when the target name is already taken (API.md 5).",
+      "oneOf": [
+        {
+          "const": "fail",
+          "description": "Refuse with `ALREADY_EXISTS`. The default.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "Append ` (2)`, ` (3)`, ... before the extension of the name.",
+          "type": "string"
+        },
+        {
+          "const": "replace",
+          "description": "Replace the target. Needs a snapshot and is not available yet.",
+          "type": "string"
+        }
+      ]
+    },
+    "CreateKind": {
+      "description": "What `files.create` creates.",
+      "oneOf": [
+        {
+          "const": "file",
+          "description": "A file with optional text content.",
+          "type": "string"
+        },
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        }
+      ]
+    },
     "FileFilter": {
       "additionalProperties": false,
       "description": "Restricts a listing.",
@@ -74,6 +109,134 @@
         }
       ]
     },
+    "FilesCopyParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.copy`.",
+      "properties": {
+        "conflict": {
+          "$ref": "#/$defs/ConflictPolicy",
+          "default": "fail",
+          "description": "What to do when a name is taken."
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "target_dir": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The folder that receives the copies."
+        },
+        "targets": {
+          "description": "Files and folders to copy. At most 1000 entries together.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "target_dir"
+      ],
+      "type": "object"
+    },
+    "FilesCreateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.create`.",
+      "properties": {
+        "conflict": {
+          "$ref": "#/$defs/ConflictPolicy",
+          "default": "fail",
+          "description": "What to do when the name is taken."
+        },
+        "content": {
+          "description": "UTF-8 text of a new file, at most 8 MiB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/CreateKind",
+          "default": "file",
+          "description": "Whether a file or a folder is created."
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The new file or folder. Its folder must exist."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "FilesDeleteParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.delete`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "targets": {
+          "description": "Files and folders for the recycle bin. At most 1000.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets"
+      ],
+      "type": "object"
+    },
+    "FilesEditParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.edit`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "edits": {
+          "description": "Replacements; each `old_text` must occur exactly once.",
+          "items": {
+            "$ref": "#/$defs/TextEdit"
+          },
+          "type": "array"
+        },
+        "expected_hash": {
+          "description": "Hash of the content that the caller read, as `blake3:<hex>`.",
+          "type": "string"
+        },
+        "replace_all": {
+          "description": "Replace the whole content instead of using `edits`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The text file."
+        }
+      },
+      "required": [
+        "target",
+        "expected_hash"
+      ],
+      "type": "object"
+    },
     "FilesGetMetadataParams": {
       "additionalProperties": false,
       "description": "Parameters for `files.get_metadata`.",
@@ -143,6 +306,38 @@
       ],
       "type": "object"
     },
+    "FilesMoveParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.move`.",
+      "properties": {
+        "conflict": {
+          "$ref": "#/$defs/ConflictPolicy",
+          "default": "fail",
+          "description": "What to do when a name is taken."
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "target_dir": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The folder that receives them. It must lie in the same storage root."
+        },
+        "targets": {
+          "description": "Files and folders to move. At most 1000.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "target_dir"
+      ],
+      "type": "object"
+    },
     "FilesOpenExternalParams": {
       "additionalProperties": false,
       "description": "Parameters for `files.open_external`.",
@@ -189,6 +384,30 @@
       },
       "required": [
         "target"
+      ],
+      "type": "object"
+    },
+    "FilesRenameParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `files.rename`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Only plan the operation without changing anything.",
+          "type": "boolean"
+        },
+        "new_name": {
+          "description": "The new name without a path.",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/PathRef",
+          "description": "The file or folder to rename."
+        }
+      },
+      "required": [
+        "target",
+        "new_name"
       ],
       "type": "object"
     },
@@ -714,6 +933,25 @@
       ],
       "type": "object"
     },
+    "TextEdit": {
+      "additionalProperties": false,
+      "description": "One replacement of `files.edit`.",
+      "properties": {
+        "new_text": {
+          "description": "Text that takes its place.",
+          "type": "string"
+        },
+        "old_text": {
+          "description": "Text that is replaced. It must occur exactly once.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "old_text",
+        "new_text"
+      ],
+      "type": "object"
+    },
     "UiAppearanceSetParams": {
       "additionalProperties": false,
       "description": "Parameters for `ui.appearance.set`.",
@@ -1019,6 +1257,108 @@
         },
         "params": {
           "$ref": "#/$defs/FilesOpenExternalParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.create`: create a file or folder.",
+      "properties": {
+        "method": {
+          "const": "files.create",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesCreateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.edit`: change the text of a file.",
+      "properties": {
+        "method": {
+          "const": "files.edit",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesEditParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.rename`: give an entry a new name in its folder.",
+      "properties": {
+        "method": {
+          "const": "files.rename",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesRenameParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.move`: move entries into another folder.",
+      "properties": {
+        "method": {
+          "const": "files.move",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesMoveParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.copy`: copy entries into another folder.",
+      "properties": {
+        "method": {
+          "const": "files.copy",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesCopyParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`files.delete`: move entries into the recycle bin.",
+      "properties": {
+        "method": {
+          "const": "files.delete",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FilesDeleteParams"
         }
       },
       "required": [

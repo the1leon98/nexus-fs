@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What one step of an operation does (API.md 5).",
+  "oneOf": [
+    {
+      "const": "mkdir",
+      "description": "A new folder.",
+      "type": "string"
+    },
+    {
+      "const": "create",
+      "description": "A new file.",
+      "type": "string"
+    },
+    {
+      "const": "write",
+      "description": "New content.",
+      "type": "string"
+    },
+    {
+      "const": "rename",
+      "description": "A new name in the same folder.",
+      "type": "string"
+    },
+    {
+      "const": "move",
+      "description": "Another folder.",
+      "type": "string"
+    },
+    {
+      "const": "copy",
+      "description": "A copy.",
+      "type": "string"
+    },
+    {
+      "const": "recycle",
+      "description": "The recycle bin.",
+      "type": "string"
+    }
+  ],
+  "title": "OperationActionDto"
+}

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::files::{
-    FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult,
+    FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::search::{SearchContentResult, SearchFilesResult};
@@ -59,6 +59,24 @@ pub enum Response {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalResult),
+    /// `files.create`: the recorded operation.
+    #[serde(rename = "files.create")]
+    FilesCreate(OperationResultDto),
+    /// `files.edit`: the recorded operation.
+    #[serde(rename = "files.edit")]
+    FilesEdit(OperationResultDto),
+    /// `files.rename`: the recorded operation.
+    #[serde(rename = "files.rename")]
+    FilesRename(OperationResultDto),
+    /// `files.move`: the recorded operation.
+    #[serde(rename = "files.move")]
+    FilesMove(OperationResultDto),
+    /// `files.copy`: the recorded operation.
+    #[serde(rename = "files.copy")]
+    FilesCopy(OperationResultDto),
+    /// `files.delete`: the recorded operation.
+    #[serde(rename = "files.delete")]
+    FilesDelete(OperationResultDto),
     /// `search.files`: entries whose name matches.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesResult),

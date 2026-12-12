@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "OperationActionDto": {
+      "description": "What one step of an operation does (API.md 5).",
+      "oneOf": [
+        {
+          "const": "mkdir",
+          "description": "A new folder.",
+          "type": "string"
+        },
+        {
+          "const": "create",
+          "description": "A new file.",
+          "type": "string"
+        },
+        {
+          "const": "write",
+          "description": "New content.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "A new name in the same folder.",
+          "type": "string"
+        },
+        {
+          "const": "move",
+          "description": "Another folder.",
+          "type": "string"
+        },
+        {
+          "const": "copy",
+          "description": "A copy.",
+          "type": "string"
+        },
+        {
+          "const": "recycle",
+          "description": "The recycle bin.",
+          "type": "string"
+        }
+      ]
+    },
+    "OperationItemStatusDto": {
+      "description": "Status of one step.",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "Written before the file system change.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "The step succeeded.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "The step failed.",
+          "type": "string"
+        },
+        {
+          "const": "rolled_back",
+          "description": "The step was reversed.",
+          "type": "string"
+        },
+        {
+          "const": "skipped",
+          "description": "The step was not needed.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One step of an operation as the caller sees it.",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/OperationActionDto",
+      "description": "What the step does."
+    },
+    "error_code": {
+      "description": "Stable code of a failed step.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seq": {
+      "description": "Position of the step, starting at 0.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/OperationItemStatusDto",
+      "description": "Final status of the step."
+    }
+  },
+  "required": [
+    "seq",
+    "action",
+    "status"
+  ],
+  "title": "OperationItemDto",
+  "type": "object"
+}

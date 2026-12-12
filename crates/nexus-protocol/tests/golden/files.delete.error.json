@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The volume has no recycle bin",
+    "data": {
+      "nexus_code": "NOT_SUPPORTED",
+      "retryable": false,
+      "details": {
+        "reason": "no_recycle_bin"
+      }
+    }
+  }
+}

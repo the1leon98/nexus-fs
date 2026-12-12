@@ -1,0 +1,19 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "files.edit",
+  "params": {
+    "target": {
+      "root_id": "01900000-0000-7000-8000-000000000001",
+      "rel_path": "docs\\Übersicht.txt"
+    },
+    "expected_hash": "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+    "edits": [
+      {
+        "old_text": "alpha",
+        "new_text": "omega"
+      }
+    ],
+    "dry_run": false
+  }
+}

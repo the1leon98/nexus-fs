@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The target already exists",
+    "data": {
+      "nexus_code": "ALREADY_EXISTS",
+      "retryable": false
+    }
+  }
+}

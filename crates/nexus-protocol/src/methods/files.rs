@@ -1,8 +1,8 @@
-//! Types for the reading `files.*` methods (API.md 5).
+//! Types for the `files.*` methods (API.md 5).
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{FileId, RootId};
+use crate::ids::{FileId, OperationId, RootId};
 
 /// Refers to a file or folder in exactly one of three ways.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -256,3 +256,225 @@ pub struct FilesOpenExternalParams {
     Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
 )]
 pub struct FilesOpenExternalResult {}
+
+/// What happens when the target name is already taken (API.md 5).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictPolicy {
+    /// Refuse with `ALREADY_EXISTS`. The default.
+    #[default]
+    Fail,
+    /// Append ` (2)`, ` (3)`, ... before the extension of the name.
+    Rename,
+    /// Replace the target. Needs a snapshot and is not available yet.
+    Replace,
+}
+
+/// What `files.create` creates.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CreateKind {
+    /// A file with optional text content.
+    #[default]
+    File,
+    /// A folder.
+    Folder,
+}
+
+/// Parameters for `files.create`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesCreateParams {
+    /// The new file or folder. Its folder must exist.
+    pub target: PathRef,
+    /// Whether a file or a folder is created.
+    #[serde(default)]
+    pub kind: CreateKind,
+    /// UTF-8 text of a new file, at most 8 MiB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    /// What to do when the name is taken.
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// One replacement of `files.edit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TextEdit {
+    /// Text that is replaced. It must occur exactly once.
+    pub old_text: String,
+    /// Text that takes its place.
+    pub new_text: String,
+}
+
+/// Parameters for `files.edit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesEditParams {
+    /// The text file.
+    pub target: PathRef,
+    /// Hash of the content that the caller read, as `blake3:<hex>`.
+    pub expected_hash: String,
+    /// Replacements; each `old_text` must occur exactly once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<TextEdit>,
+    /// Replace the whole content instead of using `edits`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace_all: Option<String>,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Parameters for `files.rename`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesRenameParams {
+    /// The file or folder to rename.
+    pub target: PathRef,
+    /// The new name without a path.
+    pub new_name: String,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Parameters for `files.move`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesMoveParams {
+    /// Files and folders to move. At most 1000.
+    pub targets: Vec<PathRef>,
+    /// The folder that receives them. It must lie in the same storage root.
+    pub target_dir: PathRef,
+    /// What to do when a name is taken.
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Parameters for `files.copy`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesCopyParams {
+    /// Files and folders to copy. At most 1000 entries together.
+    pub targets: Vec<PathRef>,
+    /// The folder that receives the copies.
+    pub target_dir: PathRef,
+    /// What to do when a name is taken.
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Parameters for `files.delete`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilesDeleteParams {
+    /// Files and folders for the recycle bin. At most 1000.
+    pub targets: Vec<PathRef>,
+    /// Only plan the operation without changing anything.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Lifecycle of an operation as the caller sees it (API.md 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationStatusDto {
+    /// A dry run that was never executed.
+    Previewed,
+    /// Waits for a human decision.
+    PendingApproval,
+    /// Approved, not started yet.
+    Approved,
+    /// The first step is running.
+    Running,
+    /// Every step succeeded.
+    Succeeded,
+    /// The operation failed before any step was completed.
+    Failed,
+    /// Some steps succeeded and some failed.
+    PartiallyFailed,
+    /// A human rejected the operation.
+    Rejected,
+    /// The approval expired.
+    Expired,
+    /// A later operation reversed this one.
+    Undone,
+}
+
+/// What one step of an operation does (API.md 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationActionDto {
+    /// A new folder.
+    Mkdir,
+    /// A new file.
+    Create,
+    /// New content.
+    Write,
+    /// A new name in the same folder.
+    Rename,
+    /// Another folder.
+    Move,
+    /// A copy.
+    Copy,
+    /// The recycle bin.
+    Recycle,
+}
+
+/// Status of one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationItemStatusDto {
+    /// Written before the file system change.
+    Pending,
+    /// The step succeeded.
+    Done,
+    /// The step failed.
+    Failed,
+    /// The step was reversed.
+    RolledBack,
+    /// The step was not needed.
+    Skipped,
+}
+
+/// One step of an operation as the caller sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OperationItemDto {
+    /// Position of the step, starting at 0.
+    pub seq: i64,
+    /// What the step does.
+    pub action: OperationActionDto,
+    /// Final status of the step.
+    pub status: OperationItemStatusDto,
+    /// Stable code of a failed step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+}
+
+/// Result of a changing `files.*` method (API.md 5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OperationResultDto {
+    /// The recorded operation.
+    pub op_id: OperationId,
+    /// Its status.
+    pub status: OperationStatusDto,
+    /// Human-readable summary.
+    pub summary: String,
+    /// Every step, in order.
+    pub items: Vec<OperationItemDto>,
+}

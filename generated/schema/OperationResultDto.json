@@ -1,0 +1,195 @@
+{
+  "$defs": {
+    "OperationActionDto": {
+      "description": "What one step of an operation does (API.md 5).",
+      "oneOf": [
+        {
+          "const": "mkdir",
+          "description": "A new folder.",
+          "type": "string"
+        },
+        {
+          "const": "create",
+          "description": "A new file.",
+          "type": "string"
+        },
+        {
+          "const": "write",
+          "description": "New content.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "A new name in the same folder.",
+          "type": "string"
+        },
+        {
+          "const": "move",
+          "description": "Another folder.",
+          "type": "string"
+        },
+        {
+          "const": "copy",
+          "description": "A copy.",
+          "type": "string"
+        },
+        {
+          "const": "recycle",
+          "description": "The recycle bin.",
+          "type": "string"
+        }
+      ]
+    },
+    "OperationId": {
+      "description": "Identifier of a recorded operation.",
+      "type": "string"
+    },
+    "OperationItemDto": {
+      "description": "One step of an operation as the caller sees it.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/OperationActionDto",
+          "description": "What the step does."
+        },
+        "error_code": {
+          "description": "Stable code of a failed step.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "description": "Position of the step, starting at 0.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/OperationItemStatusDto",
+          "description": "Final status of the step."
+        }
+      },
+      "required": [
+        "seq",
+        "action",
+        "status"
+      ],
+      "type": "object"
+    },
+    "OperationItemStatusDto": {
+      "description": "Status of one step.",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "Written before the file system change.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "The step succeeded.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "The step failed.",
+          "type": "string"
+        },
+        {
+          "const": "rolled_back",
+          "description": "The step was reversed.",
+          "type": "string"
+        },
+        {
+          "const": "skipped",
+          "description": "The step was not needed.",
+          "type": "string"
+        }
+      ]
+    },
+    "OperationStatusDto": {
+      "description": "Lifecycle of an operation as the caller sees it (API.md 5).",
+      "oneOf": [
+        {
+          "const": "previewed",
+          "description": "A dry run that was never executed.",
+          "type": "string"
+        },
+        {
+          "const": "pending_approval",
+          "description": "Waits for a human decision.",
+          "type": "string"
+        },
+        {
+          "const": "approved",
+          "description": "Approved, not started yet.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The first step is running.",
+          "type": "string"
+        },
+        {
+          "const": "succeeded",
+          "description": "Every step succeeded.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "The operation failed before any step was completed.",
+          "type": "string"
+        },
+        {
+          "const": "partially_failed",
+          "description": "Some steps succeeded and some failed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "A human rejected the operation.",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "The approval expired.",
+          "type": "string"
+        },
+        {
+          "const": "undone",
+          "description": "A later operation reversed this one.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of a changing `files.*` method (API.md 5).",
+  "properties": {
+    "items": {
+      "description": "Every step, in order.",
+      "items": {
+        "$ref": "#/$defs/OperationItemDto"
+      },
+      "type": "array"
+    },
+    "op_id": {
+      "$ref": "#/$defs/OperationId",
+      "description": "The recorded operation."
+    },
+    "status": {
+      "$ref": "#/$defs/OperationStatusDto",
+      "description": "Its status."
+    },
+    "summary": {
+      "description": "Human-readable summary.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "op_id",
+    "status",
+    "summary",
+    "items"
+  ],
+  "title": "OperationResultDto",
+  "type": "object"
+}

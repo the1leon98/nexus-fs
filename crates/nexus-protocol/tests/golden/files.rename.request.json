@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "files.rename",
+  "params": {
+    "target": {
+      "root_id": "01900000-0000-7000-8000-000000000001",
+      "rel_path": "docs\\Übersicht.txt"
+    },
+    "new_name": "Neu.txt",
+    "dry_run": false
+  }
+}

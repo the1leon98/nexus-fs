@@ -25,9 +25,12 @@ pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use events::Event;
 pub use ids::{FileId, OperationId, RootId, SessionId};
 pub use methods::files::{
-    ContentEncoding, FileEntryDto, FileFilter, FileKind, FileMetadataDto, FileSort,
-    FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
-    FilesOpenExternalResult, FilesReadParams, FilesReadResult, PathRef, ReadEncoding, SortOrder,
+    ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
+    FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
+    FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
+    FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
+    FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
+    OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
 pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,

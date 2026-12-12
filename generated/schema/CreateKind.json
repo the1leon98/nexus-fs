@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What `files.create` creates.",
+  "oneOf": [
+    {
+      "const": "file",
+      "description": "A file with optional text content.",
+      "type": "string"
+    },
+    {
+      "const": "folder",
+      "description": "A folder.",
+      "type": "string"
+    }
+  ],
+  "title": "CreateKind"
+}

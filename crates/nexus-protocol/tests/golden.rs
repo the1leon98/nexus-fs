@@ -1,20 +1,23 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    ContentEncoding, ErrorCode, FileEntryDto, FileFilter, FileId, FileKind, FileMetadataDto,
-    FileSort, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesOpenExternalParams,
-    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FsType, IndexStatusInfo,
-    JsonRpcVersion, NexusError, PathRef, PinPlacement, PinnedEntryDto, ReadEncoding,
-    RecentEntryDto, Request, Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
-    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
-    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
-    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
-    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
-    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams,
-    TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult,
-    TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams,
-    TagsUpdateResult, UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams,
-    UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto, FileFilter, FileId,
+    FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
+    FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
+    FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
+    FilesRenameParams, FsType, IndexStatusInfo, JsonRpcVersion, NexusError, OperationActionDto,
+    OperationId, OperationItemDto, OperationItemStatusDto, OperationResultDto, OperationStatusDto,
+    PathRef, PinPlacement, PinnedEntryDto, ReadEncoding, RecentEntryDto, Request, Response,
+    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
+    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId,
+    RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto,
+    SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue, SettingsGetParams,
+    SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo,
+    SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
+    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
+    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
+    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
+    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
     UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
     UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
@@ -448,6 +451,155 @@ fn files_open_external_matches_golden() {
         )
         .with_details(json!({ "reason": "blocked_type" })),
         golden!("files.open_external"),
+    );
+}
+
+fn operation_id() -> OperationId {
+    serde_json::from_value(json!("01900000-0000-7000-8000-0000000000dd")).expect("operation id")
+}
+
+fn operation(
+    status: OperationStatusDto,
+    summary: &str,
+    action: OperationActionDto,
+    item_status: OperationItemStatusDto,
+) -> OperationResultDto {
+    OperationResultDto {
+        op_id: operation_id(),
+        status,
+        summary: summary.to_owned(),
+        items: vec![OperationItemDto {
+            seq: 0,
+            action,
+            status: item_status,
+            error_code: None,
+        }],
+    }
+}
+
+#[test]
+fn files_create_matches_golden() {
+    check_method(
+        Request::FilesCreate(FilesCreateParams {
+            target: PathRef::Root {
+                root_id: root_id(ROOT_ID),
+                rel_path: r"docs\neu.txt".to_owned(),
+            },
+            kind: CreateKind::File,
+            content: Some("hello".to_owned()),
+            conflict: ConflictPolicy::Rename,
+            dry_run: true,
+        }),
+        Response::FilesCreate(operation(
+            OperationStatusDto::Previewed,
+            r"Create file docs\neu.txt",
+            OperationActionDto::Create,
+            OperationItemStatusDto::Pending,
+        )),
+        NexusError::new(ErrorCode::AlreadyExists, "The target already exists"),
+        golden!("files.create"),
+    );
+}
+
+#[test]
+fn files_edit_matches_golden() {
+    check_method(
+        Request::FilesEdit(FilesEditParams {
+            target: file_target(),
+            expected_hash: EMPTY_HASH.to_owned(),
+            edits: vec![TextEdit {
+                old_text: "alpha".to_owned(),
+                new_text: "omega".to_owned(),
+            }],
+            replace_all: None,
+            dry_run: false,
+        }),
+        Response::FilesEdit(operation(
+            OperationStatusDto::Succeeded,
+            r"Edit docs\Übersicht.txt",
+            OperationActionDto::Write,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(ErrorCode::Conflict, "The file changed since it was read"),
+        golden!("files.edit"),
+    );
+}
+
+#[test]
+fn files_rename_matches_golden() {
+    check_method(
+        Request::FilesRename(FilesRenameParams {
+            target: file_target(),
+            new_name: "Neu.txt".to_owned(),
+            dry_run: false,
+        }),
+        Response::FilesRename(operation(
+            OperationStatusDto::Succeeded,
+            r"Rename docs\Übersicht.txt to Neu.txt",
+            OperationActionDto::Rename,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(ErrorCode::AlreadyExists, "The target already exists"),
+        golden!("files.rename"),
+    );
+}
+
+#[test]
+fn files_move_matches_golden() {
+    check_method(
+        Request::FilesMove(FilesMoveParams {
+            targets: vec![file_target()],
+            target_dir: folder_target(),
+            conflict: ConflictPolicy::Fail,
+            dry_run: false,
+        }),
+        Response::FilesMove(operation(
+            OperationStatusDto::Succeeded,
+            r"Move 1 entry to docs",
+            OperationActionDto::Move,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(ErrorCode::NotFound, "The target does not exist"),
+        golden!("files.move"),
+    );
+}
+
+#[test]
+fn files_copy_matches_golden() {
+    check_method(
+        Request::FilesCopy(FilesCopyParams {
+            targets: vec![file_target()],
+            target_dir: folder_target(),
+            conflict: ConflictPolicy::Rename,
+            dry_run: false,
+        }),
+        Response::FilesCopy(operation(
+            OperationStatusDto::Succeeded,
+            r"Copy 1 entry to docs",
+            OperationActionDto::Copy,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(ErrorCode::AlreadyExists, "The target already exists"),
+        golden!("files.copy"),
+    );
+}
+
+#[test]
+fn files_delete_matches_golden() {
+    check_method(
+        Request::FilesDelete(FilesDeleteParams {
+            targets: vec![file_target()],
+            dry_run: false,
+        }),
+        Response::FilesDelete(operation(
+            OperationStatusDto::Succeeded,
+            "Delete 1 entry",
+            OperationActionDto::Recycle,
+            OperationItemStatusDto::Done,
+        )),
+        NexusError::new(ErrorCode::NotSupported, "The volume has no recycle bin")
+            .with_details(json!({ "reason": "no_recycle_bin" })),
+        golden!("files.delete"),
     );
 }
 

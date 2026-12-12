@@ -3,9 +3,19 @@
  * Generator: apps/desktop/scripts/gen-types.mjs (npm run gen:types). */
 
 /**
+ * What happens when the target name is already taken (API.md 5).
+ */
+export type ConflictPolicy = "fail" | "rename" | "replace";
+
+/**
  * Encoding that was found by `files.read`.
  */
 export type ContentEncoding = "utf8" | "utf16le" | "utf16be" | "base64";
+
+/**
+ * What `files.create` creates.
+ */
+export type CreateKind = "file" | "folder";
 
 /**
  * A stable NEXUS error code.
@@ -189,6 +199,160 @@ export interface FileMetadataDto {
 export type FileSort = "name" | "modified" | "size" | "kind";
 
 /**
+ * Parameters for `files.copy`.
+ */
+export interface FilesCopyParams {
+  /**
+   * What to do when a name is taken.
+   */
+  conflict?: "fail" | "rename" | "replace";
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * The folder that receives the copies.
+   */
+  target_dir:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+  /**
+   * Files and folders to copy. At most 1000 entries together.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Parameters for `files.create`.
+ */
+export interface FilesCreateParams {
+  /**
+   * What to do when the name is taken.
+   */
+  conflict?: "fail" | "rename" | "replace";
+  /**
+   * UTF-8 text of a new file, at most 8 MiB.
+   */
+  content?: string | null;
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * Whether a file or a folder is created.
+   */
+  kind?: "file" | "folder";
+  /**
+   * The new file or folder. Its folder must exist.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
+ * Parameters for `files.delete`.
+ */
+export interface FilesDeleteParams {
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * Files and folders for the recycle bin. At most 1000.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Parameters for `files.edit`.
+ */
+export interface FilesEditParams {
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * Replacements; each `old_text` must occur exactly once.
+   */
+  edits?: TextEdit[];
+  /**
+   * Hash of the content that the caller read, as `blake3:<hex>`.
+   */
+  expected_hash: string;
+  /**
+   * Replace the whole content instead of using `edits`.
+   */
+  replace_all?: string | null;
+  /**
+   * The text file.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+}
+
+/**
  * Parameters for `files.get_metadata`.
  */
 export interface FilesGetMetadataParams {
@@ -283,6 +447,50 @@ export interface FilesListResult {
    * Number of entries that are missing because their names are not valid Unicode.
    */
   skipped: number;
+}
+
+/**
+ * Parameters for `files.move`.
+ */
+export interface FilesMoveParams {
+  /**
+   * What to do when a name is taken.
+   */
+  conflict?: "fail" | "rename" | "replace";
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * The folder that receives them. It must lie in the same storage root.
+   */
+  target_dir:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
+  /**
+   * Files and folders to move. At most 1000.
+   */
+  targets: PathRef[];
 }
 
 /**
@@ -394,6 +602,46 @@ export interface FilesReadResult {
    * Whether the file continues at `next_offset`.
    */
   truncated: boolean;
+}
+
+/**
+ * Parameters for `files.rename`.
+ */
+export interface FilesRenameParams {
+  /**
+   * Only plan the operation without changing anything.
+   */
+  dry_run?: boolean;
+  /**
+   * The new name without a path.
+   */
+  new_name: string;
+  /**
+   * The file or folder to rename.
+   */
+  target:
+    | {
+        /**
+         * Identifier of the entry.
+         */
+        file_id: string;
+      }
+    | {
+        /**
+         * Absolute path, for example `D:\Projects\a.txt`.
+         */
+        path: string;
+      }
+    | {
+        /**
+         * Path below the root. Empty for the root itself.
+         */
+        rel_path: string;
+        /**
+         * The storage root.
+         */
+        root_id: string;
+      };
 }
 
 /**
@@ -530,9 +778,88 @@ export interface NexusErrorData {
 }
 
 /**
+ * What one step of an operation does (API.md 5).
+ */
+export type OperationActionDto = "mkdir" | "create" | "write" | "rename" | "move" | "copy" | "recycle";
+
+/**
  * Identifier of a recorded operation.
  */
 export type OperationId = string;
+
+/**
+ * One step of an operation as the caller sees it.
+ */
+export interface OperationItemDto {
+  /**
+   * What the step does.
+   */
+  action: "mkdir" | "create" | "write" | "rename" | "move" | "copy" | "recycle";
+  /**
+   * Stable code of a failed step.
+   */
+  error_code?: string | null;
+  /**
+   * Position of the step, starting at 0.
+   */
+  seq: number;
+  /**
+   * Final status of the step.
+   */
+  status: "pending" | "done" | "failed" | "rolled_back" | "skipped";
+}
+
+/**
+ * Status of one step.
+ */
+export type OperationItemStatusDto = "pending" | "done" | "failed" | "rolled_back" | "skipped";
+
+/**
+ * Result of a changing `files.*` method (API.md 5).
+ */
+export interface OperationResultDto {
+  /**
+   * Every step, in order.
+   */
+  items: OperationItemDto[];
+  /**
+   * The recorded operation.
+   */
+  op_id: string;
+  /**
+   * Its status.
+   */
+  status:
+    | "previewed"
+    | "pending_approval"
+    | "approved"
+    | "running"
+    | "succeeded"
+    | "failed"
+    | "partially_failed"
+    | "rejected"
+    | "expired"
+    | "undone";
+  /**
+   * Human-readable summary.
+   */
+  summary: string;
+}
+
+/**
+ * Lifecycle of an operation as the caller sees it (API.md 5).
+ */
+export type OperationStatusDto =
+  | "previewed"
+  | "pending_approval"
+  | "approved"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "partially_failed"
+  | "rejected"
+  | "expired"
+  | "undone";
 
 /**
  * Refers to a file or folder in exactly one of three ways.
@@ -674,6 +1001,30 @@ export type Request =
       params: FilesOpenExternalParams;
     }
   | {
+      method: "files.create";
+      params: FilesCreateParams;
+    }
+  | {
+      method: "files.edit";
+      params: FilesEditParams;
+    }
+  | {
+      method: "files.rename";
+      params: FilesRenameParams;
+    }
+  | {
+      method: "files.move";
+      params: FilesMoveParams;
+    }
+  | {
+      method: "files.copy";
+      params: FilesCopyParams;
+    }
+  | {
+      method: "files.delete";
+      params: FilesDeleteParams;
+    }
+  | {
       method: "search.files";
       params: SearchFilesParams;
     }
@@ -788,6 +1139,30 @@ export type Response =
   | {
       method: "files.open_external";
       result: FilesOpenExternalResult;
+    }
+  | {
+      method: "files.create";
+      result: OperationResultDto;
+    }
+  | {
+      method: "files.edit";
+      result: OperationResultDto;
+    }
+  | {
+      method: "files.rename";
+      result: OperationResultDto;
+    }
+  | {
+      method: "files.move";
+      result: OperationResultDto;
+    }
+  | {
+      method: "files.copy";
+      result: OperationResultDto;
+    }
+  | {
+      method: "files.delete";
+      result: OperationResultDto;
     }
   | {
       method: "search.files";
@@ -1077,6 +1452,30 @@ export type RpcRequest = {
   | {
       method: "files.open_external";
       params: FilesOpenExternalParams;
+    }
+  | {
+      method: "files.create";
+      params: FilesCreateParams;
+    }
+  | {
+      method: "files.edit";
+      params: FilesEditParams;
+    }
+  | {
+      method: "files.rename";
+      params: FilesRenameParams;
+    }
+  | {
+      method: "files.move";
+      params: FilesMoveParams;
+    }
+  | {
+      method: "files.copy";
+      params: FilesCopyParams;
+    }
+  | {
+      method: "files.delete";
+      params: FilesDeleteParams;
     }
   | {
       method: "search.files";
@@ -1600,6 +1999,20 @@ export interface TagsUpdateParams {
  */
 export interface TagsUpdateResult {
   tag: TagDto;
+}
+
+/**
+ * One replacement of `files.edit`.
+ */
+export interface TextEdit {
+  /**
+   * Text that takes its place.
+   */
+  new_text: string;
+  /**
+   * Text that is replaced. It must occur exactly once.
+   */
+  old_text: string;
 }
 
 /**

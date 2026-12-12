@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::methods::files::{
-    FilesGetMetadataParams, FilesListParams, FilesOpenExternalParams, FilesReadParams,
+    FilesCopyParams, FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams,
+    FilesListParams, FilesMoveParams, FilesOpenExternalParams, FilesReadParams, FilesRenameParams,
 };
 use crate::methods::roots::{
     RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
@@ -57,6 +58,24 @@ pub enum Request {
     /// `files.open_external`: open a file with its default program.
     #[serde(rename = "files.open_external")]
     FilesOpenExternal(FilesOpenExternalParams),
+    /// `files.create`: create a file or folder.
+    #[serde(rename = "files.create")]
+    FilesCreate(FilesCreateParams),
+    /// `files.edit`: change the text of a file.
+    #[serde(rename = "files.edit")]
+    FilesEdit(FilesEditParams),
+    /// `files.rename`: give an entry a new name in its folder.
+    #[serde(rename = "files.rename")]
+    FilesRename(FilesRenameParams),
+    /// `files.move`: move entries into another folder.
+    #[serde(rename = "files.move")]
+    FilesMove(FilesMoveParams),
+    /// `files.copy`: copy entries into another folder.
+    #[serde(rename = "files.copy")]
+    FilesCopy(FilesCopyParams),
+    /// `files.delete`: move entries into the recycle bin.
+    #[serde(rename = "files.delete")]
+    FilesDelete(FilesDeleteParams),
     /// `search.files`: find entries by their name.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesParams),
