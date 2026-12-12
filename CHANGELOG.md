@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- A write-ahead operation pipeline in `nexus-core::ops` records every step as `pending` with its
+  `pre_*` values before the file system changes, locks all touched paths in one fixed key order with
+  a timeout (`BUSY`), runs at most four independent operations, and stores the outcome plus an audit
+  entry (S5-02).
+- `nexus-filesystem` writes atomically through a temp file and a handle-based rename, creates folders,
+  renames and moves entries through open handles, copies files and folders recursively with a limit of
+  1000 entries, and recycles user files through `IFileOperation` with `FOFX_RECYCLEONDELETE` (S5-03).
+  Links are refused in every path, hard links are broken by the atomic write, and a volume without a
+  recycle bin is reported as `NOT_SUPPORTED` with `reason = "no_recycle_bin"` (D-142).
+- `check.ps1` refuses destructive delete calls outside the temp and snapshot cleanup, and the protocol
+  has the `NOT_SUPPORTED` error code (S5-03).
 - Migration `0004_operations` adds `operations`, `operation_items`, `snapshots`, `projects` and
   `project_files` with the CHECK, UNIQUE and foreign-key rules of the database specification (S5-01).
   Typed repositories create operations and enforce the documented status transitions, write
