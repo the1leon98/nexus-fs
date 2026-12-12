@@ -141,9 +141,9 @@ in der Freigabe erwähnt.
   Temp-Dateien, die beim Start älter als 1 h sind und zu keiner laufenden Operation gehören, werden entfernt.
 - **Überschreiben:** Standard-Konfliktstrategie `fail`. `replace` nur durch `user:*` und nur mit Snapshot.
   Agenten können nicht `replace` wählen.
-- **Löschen:** ausschließlich in den Windows-Papierkorb [D-109]. Kein endgültiges Löschen in v0.1.
-  Wechseldatenträger ohne Papierkorb: Löschen nur nach Bestätigung „endgültig“ und mit vorherigem
-  Snapshot, wenn ≤ Snapshot-Limit, sonst ablehnen.
+- **Löschen:** ausschließlich in den Windows-Papierkorb [D-109, D-141]. Kein endgültiges Löschen in v0.1.
+  Datenträger ohne Papierkorb: Löschen wird abgelehnt (`NOT_SUPPORTED`, `reason = "no_recycle_bin"`) [D-142].
+  Undo einer Löschung ist in v0.1 manuell über den Windows-Papierkorb [D-141].
 - **Gesperrte Dateien** (von anderem Programm geöffnet): `LOCKED`, kein erzwungenes Schließen.
 - **Massenoperationen:** > 1000 Elemente pro Operation werden abgelehnt (`TOO_LARGE`); UI teilt auf.
 

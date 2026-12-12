@@ -56,8 +56,8 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-138 | Schnittstelle für UI-Daten (`ui.*`) | accepted |
 | D-139 | Dateivorschau ohne Ausführung von Inhalten | accepted |
 | D-140 | Löschen aus dem Watcher kurz aufschieben | accepted |
-| D-141 | Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell | proposed |
-| D-142 | Kein Löschen auf Datenträgern ohne Papierkorb | proposed |
+| D-141 | Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell | accepted |
+| D-142 | Kein Löschen auf Datenträgern ohne Papierkorb | accepted |
 
 ---
 
@@ -397,7 +397,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 
 ---
 
-### D-141 Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell — proposed
+### D-141 Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell — accepted
 - **Kontext:** D-109 legt fest, dass NEXUS nur in den Windows-Papierkorb löscht, und lässt offen, ob dafür das Crate `trash` oder die
   Shell-API genutzt wird und ob Undo eine gelöschte Datei automatisch aus dem Papierkorb zurückholt.
 - **Entscheidung:**
@@ -412,10 +412,11 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Alternativen:** Crate `trash` mit Auflisten und Wiederherstellen (neue Abhängigkeit, Zuordnung bleibt unscharf); eigener
   NEXUS-Papierkorb (Kopieren über Laufwerksgrenzen, Platzbedarf).
 - **Konsequenzen:** REC-06 entfällt für v0.1; der Testplan prüft das Wiederherstellen über den Windows-Papierkorb von Hand.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-12.
 
 ---
 
-### D-142 Kein Löschen auf Datenträgern ohne Papierkorb — proposed
+### D-142 Kein Löschen auf Datenträgern ohne Papierkorb — accepted
 - **Kontext:** SECURITY.md 5 erlaubt auf Wechseldatenträgern ohne Papierkorb ein endgültiges Löschen nach Bestätigung und mit Snapshot.
 - **Entscheidung:** In v0.1 lehnt NEXUS das Löschen auf Datenträgern ohne Papierkorb ab (`NOT_SUPPORTED`,
   `details.reason = "no_recycle_bin"`). Die Oberfläche erklärt, dass die Datei im Windows-Explorer gelöscht werden kann.
@@ -424,6 +425,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Bestätigungsdialoge. Der Nutzen ist gering, das Risiko eines unwiderruflichen Fehlers hoch.
 - **Alternativen:** Endgültiges Löschen mit Bestätigung und Snapshot (SECURITY.md 5 bisher).
 - **Konsequenzen:** Auf USB-Sticks ohne Papierkorb kann NEXUS nicht löschen; alle anderen Aktionen funktionieren.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-12.
 
 ---
 
