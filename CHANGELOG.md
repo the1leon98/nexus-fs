@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- A managed storage area: `roots.create_managed` creates `%USERPROFILE%\NEXUS` (or a chosen path)
+  through the checked file engine, adopts an empty folder and refuses a non-empty one. System
+  folders, the NEXUS data folder, links and overlapping roots are rejected, and no file is ever
+  deleted. The empty state and the sidebar offer “Create NEXUS folder”; Settings show the path. The
+  README explains that uninstalling never deletes the folder (D-105, S5-08).
+- The read-only command-line client `nexus` in `crates/nexus-cli` (clap). It reads status, storage
+  areas, folders, names and indexed content, and operation history through `Core::open_readonly`
+  (SQLite `mode=ro`, no migration, recovery, backup, indexer or watcher) and prints a table or
+  `--json`. Exit codes 0/1/2/3/4 are documented in `docs/cli.md`; it runs while the desktop app has
+  the same database open (S5-09).
+- Projects as virtual collections (`projects.list/create/update/add_files/remove_files`, `user:*`
+  only). Names have 1–60 characters and are unique ignoring case; `ai_context` allows 20,000
+  characters; one call adds or removes at most 1000 entries. Files stay where they are. The sidebar
+  has a Projects section, the project page lists and removes files, and the Explorer context menu
+  offers “Add to project” (S5-11).
 - The Explorer performs the real file actions: New folder, inline Rename (F2), Move to… and Copy to
   the same storage area (Ctrl+C / Ctrl+V), Delete (Del) and Undo (Ctrl+Z). Delete always asks
   “Move to the recycle bin?” with the number of entries and never removes a file without that
