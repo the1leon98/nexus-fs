@@ -621,6 +621,58 @@ async fn move_and_copy_honour_the_conflict_policy_and_a_dry_run() {
 }
 
 #[tokio::test]
+async fn a_folder_cannot_be_copied_or_moved_into_itself() {
+    let setup = Setup::new().await;
+    fs::create_dir_all(setup.folder.join(r"source\inner")).unwrap();
+    for (dir, copying) in [("source", true), (r"source\inner", true), ("source", false)] {
+        let target_dir = setup.target(dir);
+        let error = if copying {
+            setup
+                .operation(Request::FilesCopy(FilesCopyParams {
+                    targets: vec![setup.target("source")],
+                    target_dir,
+                    conflict: ConflictPolicy::Rename,
+                    dry_run: false,
+                }))
+                .await
+                .unwrap_err()
+        } else {
+            setup
+                .operation(Request::FilesMove(FilesMoveParams {
+                    targets: vec![setup.target("source")],
+                    target_dir,
+                    conflict: ConflictPolicy::Rename,
+                    dry_run: false,
+                }))
+                .await
+                .unwrap_err()
+        };
+        assert_eq!(error.code, ErrorCode::InvalidArgument, "{dir} {copying}");
+    }
+    assert!(!setup.folder.join(r"source\source (2)").exists());
+    assert!(!setup.folder.join(r"source\inner\source").exists());
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn copying_a_folder_with_too_many_entries_creates_nothing() {
+    let setup = Setup::new().await;
+    let big = setup.folder.join("big");
+    fs::create_dir(&big).unwrap();
+    for index in 0..1000 {
+        fs::write(big.join(format!("{index}.txt")), "x").unwrap();
+    }
+    // The folder itself plus 1000 files are 1001 entries.
+    let error = setup
+        .operation(Request::FilesCopy(setup.copy_params(setup.target("big"))))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::TooLarge);
+    assert!(!setup.folder.join(r"dest\big").exists());
+    setup.close().await;
+}
+
+#[tokio::test]
 async fn delete_uses_the_recycle_bin_and_a_dry_run_changes_nothing() {
     let setup = Setup::new().await;
     let mut dry = FilesDeleteParams {

@@ -9,9 +9,9 @@
 use nexus_db::repo::operations::{ItemStatus, OperationAction, OperationKind, OperationStatus};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{
-    EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, copy, create_dir,
-    hash_bytes, hash_file, move_entry, read_range, recycle, rename, stat, validate_new_name,
-    write_atomic,
+    EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, ScopedPath, copy,
+    create_dir, hash_bytes, hash_file, move_entry, read_dir, read_range, recycle, rename, stat,
+    validate_new_name, write_atomic,
 };
 use nexus_protocol::{
     ConflictPolicy, CreateKind, ErrorCode, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -249,6 +249,7 @@ async fn move_or_copy(
     let mut steps = Vec::with_capacity(params.targets.len());
     let mut used = Vec::new();
     let mut source_paths = Vec::with_capacity(params.targets.len());
+    let mut copy_budget = MAX_ITEMS;
     for target in params.targets {
         let (source_root, source_rel, source_path) =
             locate(core, context, target, permission).await?;
@@ -257,6 +258,14 @@ async fn move_or_copy(
         }
         ensure_safe(&source_path)?;
         let kind = entry_kind(root_path.clone(), source_rel.clone()).await?;
+        if kind == EntryKind::Dir && is_same_or_below(&dest_rel, &source_rel) {
+            return Err(invalid("A folder cannot be copied or moved into itself"));
+        }
+        if copying {
+            // Count the whole tree before anything is created, so an oversized copy leaves no
+            // half-finished folder behind (SECURITY.md 5).
+            copy_budget = count_entries(root_path.clone(), source_rel.clone(), copy_budget).await?;
+        }
         let (_, name) = split_relative(&source_rel)?;
         let final_name = destination(
             root_path.clone(),
@@ -438,6 +447,59 @@ async fn locate(
     })
     .await?;
     Ok((root, rel_path, path))
+}
+
+/// Whether `path` is `folder` itself or lies below it; both are relative to the same root.
+fn is_same_or_below(path: &str, folder: &str) -> bool {
+    let path = PathKey::of(path.trim_matches('\\'));
+    let folder = PathKey::of(folder.trim_matches('\\'));
+    let (path, folder) = (path.as_str(), folder.as_str());
+    path == folder
+        || path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('\\'))
+}
+
+/// Counts the entries of a tree and returns how many of `budget` are left.
+///
+/// # Errors
+/// `TOO_LARGE` as soon as the tree has more entries than `budget`.
+async fn count_entries(
+    root_path: NormalizedPath,
+    relative: String,
+    budget: usize,
+) -> Result<usize> {
+    blocking(move || {
+        let root = RootHandle::open(&root_path).map_err(fs_error)?;
+        let scoped = root.scope(&relative, Links::Deny).map_err(fs_error)?;
+        let mut left = budget;
+        count_tree(&root, &scoped, &mut left)?;
+        Ok(left)
+    })
+    .await
+}
+
+fn count_tree(root: &RootHandle, entry: &ScopedPath, left: &mut usize) -> Result<()> {
+    if *left == 0 {
+        return Err(too_large("At most 1000 entries per operation"));
+    }
+    *left -= 1;
+    if stat(entry).map_err(fs_error)?.kind != EntryKind::Dir {
+        return Ok(());
+    }
+    for child in read_dir(entry).map_err(fs_error)? {
+        let child = child.map_err(fs_error)?;
+        if child.kind == EntryKind::Dir {
+            let scoped = root.child(entry, &child.name).map_err(fs_error)?;
+            count_tree(root, &scoped, left)?;
+        } else {
+            if *left == 0 {
+                return Err(too_large("At most 1000 entries per operation"));
+            }
+            *left -= 1;
+        }
+    }
+    Ok(())
 }
 
 /// Splits a path relative to the root into its folder and its name.
