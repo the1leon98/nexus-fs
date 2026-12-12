@@ -63,6 +63,9 @@ pub struct StepCall<'a> {
     pub seq: i64,
     /// The planned step.
     pub step: &'a PlannedStep,
+    /// Stop inside `write_atomic` instead of renaming the temp file (S5-07, REC-03).
+    #[cfg(any(test, feature = "fault-injection"))]
+    pub write_crash: bool,
 }
 
 /// Everything a [`StepAction`] may use while it takes a snapshot.
@@ -179,6 +182,7 @@ fn storage_code(error: &FsError) -> &'static str {
         FsError::DiskFull => "DISK_FULL",
         FsError::NoRecycleBin => "NOT_SUPPORTED",
         FsError::TooLarge => "TOO_LARGE",
+        FsError::Injected => "INJECTED",
         FsError::NotAChild
         | FsError::NotADirectory
         | FsError::NotAFile
@@ -236,6 +240,18 @@ pub struct ExecuteOptions {
     #[cfg(any(test, feature = "fault-injection"))]
     #[doc(hidden)]
     pub abort_after: Option<i64>,
+    /// Stop after the `pending` commit and before the file system action (REC-01).
+    #[cfg(any(test, feature = "fault-injection"))]
+    #[doc(hidden)]
+    pub abort_after_pending: Option<i64>,
+    /// Stop after the file system action and its recorded `post_*`, before `done` (REC-02).
+    #[cfg(any(test, feature = "fault-injection"))]
+    #[doc(hidden)]
+    pub abort_before_done: Option<i64>,
+    /// Stop inside `write_atomic` after the temp file was written (REC-03).
+    #[cfg(any(test, feature = "fault-injection"))]
+    #[doc(hidden)]
+    pub write_crash: bool,
 }
 
 impl ExecuteOptions {
@@ -336,6 +352,7 @@ impl Operations {
         action: &dyn StepAction,
         options: &ExecuteOptions,
     ) -> Result<OperationResult, OperationError> {
+        #[cfg(not(any(test, feature = "fault-injection")))]
         let _ = options;
         if !context.principal.is_user() {
             return Err(OperationError::PermissionDenied);
@@ -438,16 +455,41 @@ impl Operations {
                 break;
             }
 
+            #[cfg(any(test, feature = "fault-injection"))]
+            if options.abort_after_pending == Some(seq) {
+                // A crash leaves the item pending and the file unchanged (REC-01).
+                return Err(OperationError::Injected);
+            }
+
             match action
                 .execute(StepCall {
                     db,
                     op_id,
                     seq,
                     step,
+                    #[cfg(any(test, feature = "fault-injection"))]
+                    write_crash: options.write_crash,
                 })
                 .await
             {
                 Ok(post) => {
+                    // The observed state is stored while the item is still pending, so a crash
+                    // before `done` can be recognised as executed (REC-02, DATABASE.md 10).
+                    db.write(async |conn| {
+                        operations::record_post(
+                            conn,
+                            item_id,
+                            post.hash.as_deref(),
+                            post.size,
+                            post.mtime,
+                        )
+                        .await
+                    })
+                    .await?;
+                    #[cfg(any(test, feature = "fault-injection"))]
+                    if options.abort_before_done == Some(seq) {
+                        return Err(OperationError::Injected);
+                    }
                     finish_step(db, item_id, ItemStatus::Done, Some(&post), None).await?;
                     items.push(result_item(seq, step, ItemStatus::Done, None));
                     any_done = true;
@@ -458,6 +500,10 @@ impl Operations {
                     }
                 }
                 Err(error) => {
+                    if matches!(error, OperationError::Injected) {
+                        // The injected abort happens inside the action; the item stays pending.
+                        return Err(error);
+                    }
                     finish_step(db, item_id, ItemStatus::Failed, None, Some(&error.code())).await?;
                     items.push(result_item(
                         seq,

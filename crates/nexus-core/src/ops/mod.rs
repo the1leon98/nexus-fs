@@ -18,6 +18,6 @@ pub use pipeline::{
 };
 pub use plan::{ExpectedState, OperationPlan, PlannedStep, path_and_parent};
 pub use snapshots::{
-    Clock, DEFAULT_MAX_FILE_BYTES, DEFAULT_RETENTION_MS, DEFAULT_TOTAL_BYTES, SnapshotInfo,
-    SnapshotPolicy, SnapshotRequest, SnapshotStore,
+    Clock, DEFAULT_MAX_FILE_BYTES, DEFAULT_RETENTION_MS, DEFAULT_TOTAL_BYTES, RetentionReport,
+    SnapshotInfo, SnapshotPolicy, SnapshotRequest, SnapshotStore,
 };

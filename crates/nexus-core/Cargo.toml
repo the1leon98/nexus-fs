@@ -22,7 +22,7 @@ sqlx = { workspace = true }
 
 [features]
 # Fault injection for the crash tests of S5-07; never enabled in releases.
-fault-injection = []
+fault-injection = ["nexus-filesystem/fault-injection"]
 
 [lints]
 workspace = true

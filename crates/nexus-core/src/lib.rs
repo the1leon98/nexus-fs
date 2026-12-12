@@ -9,6 +9,11 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+// The crash tests of S5-07 use deliberate abort points. A release build must never contain them;
+// `scripts/check.ps1` proves that this guard and the feature check work.
+#[cfg(all(feature = "fault-injection", not(debug_assertions)))]
+compile_error!("the fault-injection feature must not be enabled in a release build");
+
 mod audit;
 mod base64;
 pub mod config;
@@ -20,6 +25,7 @@ mod files;
 mod index;
 pub mod ops;
 mod permissions;
+mod recovery;
 mod roots;
 mod search;
 mod settings;
@@ -29,22 +35,36 @@ mod ui;
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use nexus_protocol::{
-    Event, IndexStatusInfo, NexusError, Request, Response, SessionId, SnapshotStatusInfo,
-    StatusInfo, SystemStatusParams,
+    Event, IndexStatusInfo, NexusError, RecoveryStatusInfo, Request, Response, SessionId,
+    SnapshotStatusInfo, StatusInfo, SystemStatusParams,
 };
 use tokio::sync::broadcast;
 
 use std::time::Instant;
 
-use nexus_db::Db;
 use nexus_db::repo::scans;
+use nexus_db::{Db, DbError};
 use nexus_protocol::protocol_version_string;
 
+use crate::audit::now_ms;
 use crate::error::{blocking, db_error};
 use crate::events::EventBus;
 use crate::index::IndexService;
-use crate::ops::{Operations, SnapshotPolicy, SnapshotStore};
+use crate::ops::{ExecuteOptions, Operations, SnapshotPolicy, SnapshotStore};
 use crate::roots::ProtectedFolders;
+
+/// A deliberate crash point for the recovery tests (S5-07). Only available with the
+/// `fault-injection` feature, which a release build rejects at compile time.
+#[cfg(feature = "fault-injection")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// Stop after the `pending` commit and before the file system action (REC-01).
+    AfterPending,
+    /// Stop after the file system action and its recorded `post_*`, before `done` (REC-02).
+    BeforeDone,
+    /// Stop inside `write_atomic` after the temp file was written (REC-03).
+    InWriteAtomic,
+}
 
 /// The NEXUS FS core.
 ///
@@ -61,6 +81,9 @@ pub struct Core {
     operations: Operations,
     snapshots: SnapshotStore,
     retention: tokio::task::AbortHandle,
+    recovery: Option<RecoveryStatusInfo>,
+    #[cfg(feature = "fault-injection")]
+    injection: std::sync::Mutex<Option<Fault>>,
 }
 
 impl Core {
@@ -70,15 +93,28 @@ impl Core {
     /// Returns `SCHEMA_TOO_NEW` for a database of a newer version, and other errors if the data
     /// folder or the database cannot be used.
     pub async fn start(config: CoreConfig) -> Result<Self, NexusError> {
-        let db = Db::open(config.database_path()).await.map_err(db_error)?;
+        let recovered_at = now_ms();
+        let (db, corrupt, restored_from) = open_database(&config).await?;
         db.migrate(config.backup_dir(), nexus_filesystem::natural_sort_key)
             .await
             .map_err(db_error)?;
+        if corrupt {
+            recovery::record_database_recovery(&db, restored_from.as_deref(), recovered_at).await?;
+        }
         let data_dir = config.data_dir.clone();
         let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
         let events = EventBus::new();
         let index = IndexService::new(db.clone(), events.clone());
         let snapshots = SnapshotStore::open(&config.data_dir, SnapshotPolicy::default()).await?;
+        // The recovery runs before the core answers its first request: no new operation can start
+        // while a pending item is being classified.
+        let mut report = recovery::recover(&db, &snapshots).await?;
+        report.database_corrupt = corrupt;
+        report.database_restored = restored_from.is_some();
+        if let Err(error) = db.daily_backup(config.backup_dir(), recovered_at).await {
+            tracing::warn!(?error, "the daily database backup failed");
+        }
+        let recovery_info = recovery_status(&report, recovered_at);
         let retention = spawn_snapshot_retention(db.clone(), snapshots.clone());
         let core = Self {
             config,
@@ -90,9 +126,40 @@ impl Core {
             operations: Operations::new(),
             snapshots,
             retention,
+            recovery: recovery_info,
+            #[cfg(feature = "fault-injection")]
+            injection: std::sync::Mutex::new(None),
         };
         core.index.spawn();
         Ok(core)
+    }
+
+    /// Options for the write pipeline. In a normal build they are empty; the `fault-injection`
+    /// feature takes the crash point that a test armed with `Core::inject_fault`.
+    pub(crate) fn execute_options(&self) -> ExecuteOptions {
+        #[cfg(feature = "fault-injection")]
+        {
+            let mut options = ExecuteOptions::new();
+            match self.injection.lock().ok().and_then(|mut slot| slot.take()) {
+                Some(Fault::AfterPending) => options.abort_after_pending = Some(0),
+                Some(Fault::BeforeDone) => options.abort_before_done = Some(0),
+                Some(Fault::InWriteAtomic) => options.write_crash = true,
+                None => {}
+            }
+            options
+        }
+        #[cfg(not(feature = "fault-injection"))]
+        {
+            ExecuteOptions::new()
+        }
+    }
+
+    /// Arms one crash point for the next changing operation (S5-07 tests only).
+    #[cfg(feature = "fault-injection")]
+    pub fn inject_fault(&self, fault: Fault) {
+        if let Ok(mut slot) = self.injection.lock() {
+            *slot = Some(fault);
+        }
     }
 
     /// Handles one protocol request for the given caller context.
@@ -135,6 +202,7 @@ impl Core {
             roots_total,
             index: self.index.status(last_finished_at),
             snapshots,
+            recovery: self.recovery.clone(),
         })
     }
 
@@ -158,6 +226,70 @@ impl Core {
         self.index.shutdown().await;
         self.db.close().await;
     }
+}
+
+/// Opens the database and repairs it if `PRAGMA quick_check` or the open itself reports damage.
+///
+/// Returns the database, whether it was damaged, and the backup that replaced it (if any).
+async fn open_database(
+    config: &CoreConfig,
+) -> Result<(Db, bool, Option<std::path::PathBuf>), NexusError> {
+    let path = config.database_path();
+    let db = match Db::open(&path).await {
+        Ok(db) => db,
+        Err(error) if error.is_corrupt() => {
+            return restore_database(config).await;
+        }
+        Err(error) => return Err(db_error(error)),
+    };
+    match db.quick_check().await {
+        Ok(()) => Ok((db, false, None)),
+        Err(DbError::Corrupt(_)) => {
+            db.close().await;
+            restore_database(config).await
+        }
+        Err(error) => Err(db_error(error)),
+    }
+}
+
+/// Moves a damaged database aside and restores the newest valid copy (REC-04).
+async fn restore_database(
+    config: &CoreConfig,
+) -> Result<(Db, bool, Option<std::path::PathBuf>), NexusError> {
+    let path = config.database_path();
+    let restored = nexus_db::recover_database(&path, &config.backup_dir(), now_ms())
+        .await
+        .map_err(db_error)?;
+    tracing::warn!(
+        restored = restored.is_some(),
+        "the database was damaged; a backup was restored or a new database is created"
+    );
+    let db = Db::open(&path).await.map_err(db_error)?;
+    Ok((db, true, restored))
+}
+
+/// Builds the `system.status` recovery notice, or `None` when nothing happened.
+fn recovery_status(
+    report: &recovery::RecoveryReport,
+    recovered_at: i64,
+) -> Option<RecoveryStatusInfo> {
+    let activity = report.operations > 0
+        || report.database_corrupt
+        || report.temp_files_removed > 0
+        || report.snapshots_purged > 0
+        || report.snapshots_missing > 0
+        || report.snapshots_orphaned > 0;
+    activity.then_some(RecoveryStatusInfo {
+        recovered_at,
+        operations: report.operations,
+        items_done: report.items_done,
+        items_failed: report.items_failed,
+        temp_files_removed: report.temp_files_removed,
+        snapshots_purged: report.snapshots_purged,
+        snapshots_missing: report.snapshots_missing,
+        snapshots_orphaned: report.snapshots_orphaned,
+        database_restored: report.database_restored,
+    })
 }
 
 fn spawn_snapshot_retention(db: Db, snapshots: SnapshotStore) -> tokio::task::AbortHandle {

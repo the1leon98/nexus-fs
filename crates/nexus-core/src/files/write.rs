@@ -25,8 +25,8 @@ use crate::context::RequestContext;
 use crate::error::{Result, blocking, fs_error};
 use crate::files;
 use crate::ops::{
-    ExecuteOptions, ExpectedState, OperationError, OperationPlan, PlannedStep, SnapshotCall,
-    SnapshotRequest, SnapshotStore, StepAction, StepCall, StepFuture, StepState,
+    ExpectedState, OperationError, OperationPlan, PlannedStep, SnapshotCall, SnapshotRequest,
+    SnapshotStore, StepAction, StepCall, StepFuture, StepState,
 };
 use crate::{Core, roots};
 
@@ -909,7 +909,7 @@ async fn run(
     }
     let result = core
         .operations
-        .execute(&core.db, context, &plan, action, &ExecuteOptions::new())
+        .execute(&core.db, context, &plan, action, &core.execute_options())
         .await
         .map_err(operation_error)?;
     update_index(core, root, &plan, &result).await;
@@ -1039,6 +1039,9 @@ fn join_error(error: tokio::task::JoinError) -> OperationError {
 }
 
 fn storage(error: FsError) -> OperationError {
+    if matches!(error, FsError::Injected) {
+        return OperationError::Injected;
+    }
     OperationError::Storage(error)
 }
 
@@ -1107,6 +1110,7 @@ fn execute_step(
     root_path: &NormalizedPath,
     step: &PlannedStep,
     payload: &Payload,
+    #[cfg(feature = "fault-injection")] write_crash: bool,
     #[cfg(test)] no_recycle_bin: bool,
 ) -> std::result::Result<StepState, OperationError> {
     let root = RootHandle::open(root_path).map_err(storage)?;
@@ -1130,7 +1134,21 @@ fn execute_step(
                 } => {
                     restore_snapshot_atomic(base, relative, &parent, name, hash).map_err(storage)?
                 }
-                other => write_atomic(&parent, name, other.bytes()).map_err(storage)?,
+                other => {
+                    #[cfg(feature = "fault-injection")]
+                    {
+                        if write_crash {
+                            nexus_filesystem::write_atomic_with_crash(&parent, name, other.bytes())
+                                .map_err(storage)?
+                        } else {
+                            write_atomic(&parent, name, other.bytes()).map_err(storage)?
+                        }
+                    }
+                    #[cfg(not(feature = "fault-injection"))]
+                    {
+                        write_atomic(&parent, name, other.bytes()).map_err(storage)?
+                    }
+                }
             };
             let scoped = root.scope(&relative, Links::Deny).map_err(storage)?;
             let metadata = stat(&scoped).map_err(storage)?;
@@ -1292,12 +1310,16 @@ impl StepAction for FileAction {
             .unwrap_or_default();
         #[cfg(test)]
         let no_recycle_bin = self.no_recycle_bin;
+        #[cfg(feature = "fault-injection")]
+        let write_crash = call.write_crash;
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 execute_step(
                     &root_path,
                     &step,
                     &payload,
+                    #[cfg(feature = "fault-injection")]
+                    write_crash,
                     #[cfg(test)]
                     no_recycle_bin,
                 )

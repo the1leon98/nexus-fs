@@ -7,6 +7,7 @@
 //! limit; only files below the snapshot folder are touched. The clock and all limits are
 //! injectable for tests.
 
+use std::collections::HashSet;
 use std::path::Path;
 #[cfg(test)]
 use std::sync::Arc;
@@ -14,10 +15,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use nexus_db::Db;
-use nexus_db::repo::snapshots::{self, NewSnapshot, Snapshot, SnapshotState};
+use nexus_db::repo::snapshots::{self, NewSnapshot, Snapshot, SnapshotCursor, SnapshotState};
 use nexus_filesystem::{
     EntryKind, FsError, Links, NormalizedPath, RootHandle, copy_with, create_dir,
-    delete_snapshot_file, ensure_dir_exists, hash_file, snapshot_file_exists, stat,
+    delete_snapshot_file, ensure_dir_exists, hash_file, list_snapshot_files, snapshot_file_exists,
+    stat,
 };
 use nexus_protocol::OperationId;
 
@@ -103,6 +105,15 @@ pub struct SnapshotRequest {
     pub source_root: NormalizedPath,
     /// Path of the file relative to the root.
     pub source_relative: String,
+}
+
+/// What one retention run changed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RetentionReport {
+    /// Snapshots removed because they expired or exceeded the size limit.
+    pub purged: u64,
+    /// Rows whose file had disappeared and that are now `missing`.
+    pub missing: u64,
 }
 
 /// Owns the snapshot folder and the retention rules.
@@ -316,11 +327,15 @@ impl SnapshotStore {
 
     /// Removes expired snapshots, marks missing files and enforces the size limit (FIFO).
     ///
+    /// The missing check walks **every** available row with a keyset cursor, so a missing file is
+    /// found even when it lies behind the first page (S5-05 review finding 1).
+    ///
     /// # Errors
     /// Returns database and storage errors. A link in the snapshot folder is reported and left
     /// untouched.
-    pub async fn run_retention(&self, db: &Db) -> Result<(), OperationError> {
+    pub async fn run_retention(&self, db: &Db) -> Result<RetentionReport, OperationError> {
         let now = self.policy.clock.now();
+        let mut report = RetentionReport::default();
         loop {
             let rows = {
                 let mut conn = db.read().await.map_err(OperationError::Database)?;
@@ -333,31 +348,34 @@ impl SnapshotStore {
             }
             for row in rows {
                 self.purge(db, &row).await?;
+                report.purged = report.purged.saturating_add(1);
             }
         }
 
-        // A snapshot row whose file disappeared is `missing`, never silently restorable.
+        // A snapshot row whose file disappeared is `missing`, never silently restorable. The
+        // cursor covers all rows, not only the oldest page.
+        let mut cursor: Option<SnapshotCursor> = None;
         loop {
             let rows = {
                 let mut conn = db.read().await.map_err(OperationError::Database)?;
-                snapshots::oldest_available(&mut conn, 100)
+                snapshots::available_after(&mut conn, cursor.as_ref(), 200)
                     .await
                     .map_err(OperationError::Database)?
             };
             if rows.is_empty() {
                 break;
             }
-            let mut changed = false;
             for row in &rows {
                 if !self.exists(row).await? {
                     self.set_state(db, &row.snapshot_id, SnapshotState::Missing)
                         .await?;
-                    changed = true;
+                    report.missing = report.missing.saturating_add(1);
                 }
             }
-            if !changed || rows.len() < 100 {
-                break;
-            }
+            cursor = rows.last().map(|row| SnapshotCursor {
+                created_at: row.created_at,
+                snapshot_id: row.snapshot_id.clone(),
+            });
         }
 
         loop {
@@ -377,8 +395,54 @@ impl SnapshotStore {
                 break;
             };
             self.purge(db, &row).await?;
+            report.purged = report.purged.saturating_add(1);
         }
-        Ok(())
+        Ok(report)
+    }
+
+    /// Removes snapshot files that no row refers to, but only when they are old enough.
+    ///
+    /// The startup recovery calls this with seven days (DATABASE.md 10). Only files below the
+    /// snapshot folder are considered, and only [`delete_snapshot_file`] removes them.
+    ///
+    /// # Errors
+    /// Returns database and storage errors.
+    pub async fn cleanup_orphans(
+        &self,
+        db: &Db,
+        older_than: std::time::Duration,
+    ) -> Result<u64, OperationError> {
+        let known: HashSet<String> = {
+            let mut conn = db.read().await.map_err(OperationError::Database)?;
+            snapshots::all_store_paths(&mut conn)
+                .await
+                .map_err(OperationError::Database)?
+                .into_iter()
+                .collect()
+        };
+        let base = self.base.clone();
+        let files = blocking(move || list_snapshot_files(&base).map_err(crate::error::fs_error))
+            .await
+            .map_err(OperationError::Protocol)?;
+        let now = self.policy.clock.now();
+        let age = i64::try_from(older_than.as_millis()).unwrap_or(i64::MAX);
+        let mut removed = 0_u64;
+        for file in files {
+            if known.contains(&file.relative) || now.saturating_sub(file.modified_at) < age {
+                continue;
+            }
+            let base = self.base.clone();
+            let relative = file.relative;
+            let result = blocking(move || match delete_snapshot_file(&base, &relative) {
+                Ok(()) | Err(FsError::NotFound) => Ok(()),
+                Err(error) => Err(crate::error::fs_error(error)),
+            })
+            .await;
+            if result.is_ok() {
+                removed = removed.saturating_add(1);
+            }
+        }
+        Ok(removed)
     }
 
     /// Returns the number and total size of available snapshots.

@@ -55,6 +55,7 @@ pub(crate) fn fs_error(error: FsError) -> NexusError {
                 .with_details(json!({ "reason": "blocked_type" }));
         }
         FsError::AccessDenied | FsError::NameNotUnicode => ErrorCode::IoError,
+        FsError::Injected => ErrorCode::Internal,
         FsError::Io(source) => {
             tracing::warn!(?source, "file system error");
             let code = source.raw_os_error();
