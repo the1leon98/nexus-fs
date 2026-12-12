@@ -465,7 +465,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
 
   // ---- File actions (S5-10) --------------------------------------------------------------
 
-  async function createFolder(name: string) {
+  async function createFolder(
+    name: string,
+    policy: ConflictPolicy | "fail" = "fail",
+  ) {
     if (currentRoot === null) {
       return;
     }
@@ -476,12 +479,17 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
         params: {
           target: targetOf(currentRoot.root_id, joinRelative(relPath, name)),
           kind: "folder",
-          conflict: "fail",
+          conflict: policy,
         },
       });
       await afterOperation(result, `Created folder “${name}”`);
     } catch (reason) {
-      setToast({ message: describeOperationError(reason), tone: "info" });
+      if (isAlreadyExists(reason) && policy === "fail") {
+        // A folder cannot replace another entry; “Keep both” and “Skip” remain useful.
+        openConflict([name], false, (next) => void createFolder(name, next));
+      } else {
+        setToast({ message: describeOperationError(reason), tone: "info" });
+      }
     }
   }
 
