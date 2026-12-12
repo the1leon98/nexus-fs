@@ -164,7 +164,7 @@ pub fn cleanup_temp(dir: &ScopedPath, older_than: Duration) -> Result<usize, FsE
     let mut removed = 0;
     for entry in read_dir(dir)? {
         let entry = entry?;
-        if !entry.name.contains(TEMP_MARKER)
+        if !is_own_temp_name(&entry.name)
             || entry.kind != EntryKind::File
             || now.saturating_sub(entry.modified_at) < age
         {
@@ -179,6 +179,22 @@ pub fn cleanup_temp(dir: &ScopedPath, older_than: Duration) -> Result<usize, FsE
         removed += 1;
     }
     Ok(removed)
+}
+
+/// Returns whether `name` has exactly the shape `<name>.nexus-tmp-<pid>-<counter>` that
+/// [`create_temp`] produces. A user file that merely contains the marker is never touched.
+fn is_own_temp_name(name: &str) -> bool {
+    let Some(position) = name.rfind(TEMP_MARKER) else {
+        return false;
+    };
+    if position == 0 {
+        return false;
+    }
+    let Some((pid, counter)) = name[position + TEMP_MARKER.len()..].split_once('-') else {
+        return false;
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    digits(pid) && digits(counter)
 }
 
 fn write_temp(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<(File, String), FsError> {
@@ -273,5 +289,40 @@ mod tests {
         assert_eq!(cleanup_temp(&dir, Duration::ZERO).unwrap(), 1);
         assert!(!folder.join(&temp_name).exists());
         assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"NEW");
+    }
+
+    /// A user file that only contains the marker in its name is not a NEXUS temp file and must
+    /// never be deleted by the cleanup (D-142).
+    #[test]
+    fn cleanup_keeps_user_files_that_only_contain_the_marker() {
+        let temp = tempfile::tempdir().unwrap();
+        let base =
+            canonical_dir(&crate::NormalizedPath::parse(temp.path().to_str().unwrap()).unwrap())
+                .unwrap();
+        let folder = PathBuf::from(base.as_str());
+        for name in [
+            "report.nexus-tmp-final.txt",
+            "a.nexus-tmp-1-2.txt",
+            ".nexus-tmp-1-2",
+            "b.nexus-tmp-1-",
+            "c.nexus-tmp--2",
+        ] {
+            std::fs::write(folder.join(name), b"USER").unwrap();
+        }
+        std::fs::write(folder.join("d.txt.nexus-tmp-42-7"), b"OURS").unwrap();
+        let root = RootHandle::open(&base).unwrap();
+        let dir = root.scope("", Links::Deny).unwrap();
+
+        assert_eq!(cleanup_temp(&dir, Duration::ZERO).unwrap(), 1);
+        assert!(!folder.join("d.txt.nexus-tmp-42-7").exists());
+        for name in [
+            "report.nexus-tmp-final.txt",
+            "a.nexus-tmp-1-2.txt",
+            ".nexus-tmp-1-2",
+            "b.nexus-tmp-1-",
+            "c.nexus-tmp--2",
+        ] {
+            assert!(folder.join(name).exists(), "{name} must stay");
+        }
     }
 }
