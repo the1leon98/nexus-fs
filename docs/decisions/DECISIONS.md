@@ -58,6 +58,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-140 | Löschen aus dem Watcher kurz aufschieben | accepted |
 | D-141 | Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell | accepted |
 | D-142 | Kein Löschen auf Datenträgern ohne Papierkorb | accepted |
+| D-143 | `windows-core` als direkte Abhängigkeit neben `windows` | accepted |
 
 ---
 
@@ -426,6 +427,16 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
   Bestätigungsdialoge. Der Nutzen ist gering, das Risiko eines unwiderruflichen Fehlers hoch.
 - **Alternativen:** Endgültiges Löschen mit Bestätigung und Snapshot (SECURITY.md 5 bisher).
 - **Konsequenzen:** Auf USB-Sticks ohne Papierkorb kann NEXUS nicht löschen; alle anderen Aktionen funktionieren.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-12.
+
+### D-143 `windows-core` als direkte Abhängigkeit neben `windows` — accepted
+- **Kontext:** Damit NEXUS beim Löschen nie still endgültig löscht (D-142), meldet `nexus-filesystem` bei `IFileOperation` einen
+  eigenen `IFileOperationProgressSink` an. Das Makro `windows::core::implement` dafür verweist auf `::windows_core`, das deshalb
+  direkt eingetragen sein muss.
+- **Entscheidung:** `nexus-filesystem` darf `windows-core` direkt verwenden, immer in derselben Version wie `windows`.
+- **Begründung:** Die Bibliothek gehört zur `windows`-Familie und war schon im Lockfile; es kommt kein neuer fremder Code hinzu.
+- **Alternativen:** Die COM-Schnittstelle von Hand ohne Makro umsetzen – deutlich mehr `unsafe`-Code und Fehlerquellen.
+- **Konsequenzen:** ARCHITECTURE.md 4 und 11 nennen `windows-core`. Beim Aktualisieren von `windows` wird `windows-core` mitgezogen.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-12.
 
 ---

@@ -124,7 +124,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
   `move_to_recycle_bin(..)`, `hash_file(..)`, `open_with_default_app(..)`, `Watcher::start(root) -> Receiver<FsEvent>`.
   Ein `ScopedPath` entsteht nur, nachdem geprüft wurde, dass das Objekt innerhalb eines Roots liegt
   (siehe SECURITY.md 4). Er hält das geprüfte Objekt offen; alle Operationen arbeiten an diesem Handle.
-- **Abhängigkeiten:** std, windows, thiserror, notify, blake3, (Evaluierung: trash [D-109]); kein cap-std [D-132].
+- **Abhängigkeiten:** std, windows, windows-core (gleiche Version, für `implement`) [D-143], thiserror, notify, blake3; kein cap-std [D-132].
 - **Verboten:** nexus-db, nexus-core, nexus-protocol, tokio-Laufzeit in der öffentlichen API
   (blockierende API; der Core ruft sie über `spawn_blocking`).
 - **Besonderheit:** Einziges Crate mit `unsafe` (Windows-API). Jede `unsafe`-Stelle braucht
@@ -391,7 +391,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 | Rust allgemein | serde, serde_json, thiserror, anyhow (nur bins), tracing, tracing-subscriber, tracing-appender, uuid (v7), time | Grundlagen |
 | Async | tokio | Laufzeit, Named Pipes |
 | DB | sqlx (sqlite, runtime-tokio, migrate, macros) | gemäß Stack |
-| Windows | windows | Win32-APIs |
+| Windows | windows, windows-core (gleiche Version) [D-143] | Win32-APIs, COM-Schnittstellen |
 | FS | notify, blake3 | Watcher, Hashing |
 | Schema | schemars | JSON-Schema für TS-Typen und MCP [D-110] |
 | CLI | clap | gemäß Stack |
