@@ -306,3 +306,39 @@ async fn two_entries_can_exchange_their_names_in_one_folder() {
 
     fixture.close().await;
 }
+
+#[tokio::test]
+async fn a_folder_deleted_while_the_app_was_closed_leaves_the_index() {
+    let fixture = setup().await;
+    fs::remove_dir_all(fixture.dir.join(r"folder\sub")).unwrap();
+
+    // The start-up comparison reads every folder in one pass; nothing may stay pending (D-140).
+    let summary = reconcile(&fixture, 2).await;
+    assert!(summary.pending_deletes.is_empty());
+    assert!(common::entry(&fixture, r"folder\sub").await.is_none());
+    assert!(
+        common::entry(&fixture, r"folder\sub\deep.txt")
+            .await
+            .is_none()
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn a_folder_moved_while_the_app_was_closed_keeps_its_uid() {
+    let fixture = setup().await;
+    let before = uid(&fixture, r"folder\sub").await.unwrap();
+    let deep = uid(&fixture, r"folder\sub\deep.txt").await.unwrap();
+    fs::rename(
+        fixture.dir.join(r"folder\sub"),
+        fixture.dir.join(r"beta\sub"),
+    )
+    .unwrap();
+
+    let summary = reconcile(&fixture, 2).await;
+    assert!(summary.pending_deletes.is_empty());
+    assert_eq!(uid(&fixture, r"beta\sub").await, Some(before));
+    assert_eq!(uid(&fixture, r"beta\sub\deep.txt").await, Some(deep));
+    assert!(common::entry(&fixture, r"folder\sub").await.is_none());
+    fixture.close().await;
+}

@@ -511,3 +511,50 @@ async fn projects_are_created_changed_and_carry_files() {
     assert!(error.is_unique_violation(), "{error:?}");
     common::close(dir, db).await;
 }
+
+#[tokio::test]
+async fn an_operation_can_be_purged_while_its_audit_events_stay_unchanged() {
+    use nexus_db::repo::audit::{self, AuditEventType, NewAuditEvent};
+
+    let (_dir, db) = common::migrated_db().await;
+    let op_id = OperationId::new();
+    db.write(async |conn| {
+        operations::create(
+            conn,
+            &new_operation(op_id, OperationStatus::Succeeded, 1_000),
+        )
+        .await?;
+        audit::insert(
+            conn,
+            &NewAuditEvent {
+                ts: 1_000,
+                principal: "user:desktop".to_owned(),
+                event_type: AuditEventType::OpExecuted,
+                op_id: Some(op_id),
+                target: None,
+                details: None,
+            },
+        )
+        .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    // The retention job removes old operations (DATABASE.md 6.8). The append-only audit log must
+    // not block that, and it keeps the operation id exactly as it was written.
+    db.write(async |conn| {
+        sqlx::query("DELETE FROM operations WHERE op_id = ?")
+            .bind(op_id.to_string())
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let mut conn = db.read().await.unwrap();
+    let events = audit::list(&mut conn, None, 10).await.unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].event.op_id, Some(op_id));
+}

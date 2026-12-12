@@ -96,8 +96,10 @@ CREATE TABLE project_files (
 
 CREATE INDEX idx_project_files_entry ON project_files (entry_id);
 
--- audit_events must reference operations now and know the tag and UI event types. SQLite cannot
--- change a CHECK constraint, so the table is rebuilt in this one migration (DATABASE.md 6.14).
+-- audit_events must know the tag and UI event types. SQLite cannot change a CHECK constraint, so
+-- the table is rebuilt in this one migration (DATABASE.md 6.14). `op_id` deliberately has no
+-- foreign key: the log is append-only, so `ON DELETE SET NULL` would make every purged operation
+-- fail, and an audit entry keeps the id of an operation that no longer exists.
 CREATE TABLE audit_events_new (
     event_id     INTEGER PRIMARY KEY,
     ts           INTEGER NOT NULL,
@@ -107,7 +109,7 @@ CREATE TABLE audit_events_new (
         'settings_changed', 'tags_changed', 'ui_changed', 'grant_changed', 'provider_used',
         'cloud_transfer', 'root_changed', 'recovery'
     )),
-    op_id        TEXT    REFERENCES operations (op_id) ON DELETE SET NULL,
+    op_id        TEXT,
     target       TEXT,
     details_json TEXT    CHECK (json_valid(details_json))
 ) STRICT;

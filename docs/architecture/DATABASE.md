@@ -347,7 +347,7 @@ Validierung (Core): `agent:*` + `filesystem.delete` ist in v0.1 **nicht speicher
 | ts | INTEGER | NN |
 | principal | TEXT | NN |
 | event_type | TEXT | NN, CHECK IN ('tool_call','op_executed','op_failed','permission_denied','approval_decided','settings_changed','tags_changed','ui_changed','grant_changed','provider_used','cloud_transfer','root_changed','recovery') |
-| op_id | TEXT | FK operations ON DELETE SET NULL |
+| op_id | TEXT | Verweis auf `operations.op_id`, **ohne** Fremdschlüssel (siehe unten) |
 | target | TEXT | Pfad oder Objekt-ID |
 | details_json | TEXT | json_valid, **keine Dateiinhalte, keine Secrets** |
 
@@ -361,11 +361,12 @@ BEGIN SELECT RAISE(ABORT, 'audit_events younger than retention'); END;
 ```
 (Aufbewahrung 90 Tage; Wert bei Änderung per Migration anpassen.)
 
-**Stand Migration 0001:** `op_id` hat noch keinen Fremdschlüssel, weil `operations` erst später angelegt
-wird. SQLite lehnt sonst jeden Schreibzugriff auf `audit_events` ab (`no such table: main.operations`),
-auch bei `op_id = NULL`. Die Migration, die `operations` anlegt, muss den Fremdschlüssel nachrüsten
-(Tabelle neu aufbauen, Daten, Indizes und beide Trigger übernehmen). **Seit Migration 0004** ist das
-erledigt; `tags.*` schreibt `tags_changed`, `ui.*` schreibt `ui_changed`.
+**Kein Fremdschlüssel auf `operations`:** Das Protokoll ist unveränderlich (Trigger oben). Ein
+`ON DELETE SET NULL` würde beim Löschen einer alten Operation (Aufbewahrung, 6.8) eine Änderung an
+`audit_events` auslösen, die der Trigger abbricht – alte Operationen ließen sich dann nie löschen.
+Ein Audit-Eintrag behält deshalb die ID auch einer gelöschten Operation. Migration 0004 baut die
+Tabelle für die neuen Typen neu auf (Daten, Indizes und beide Trigger übernommen); `tags.*` schreibt
+`tags_changed`, `ui.*` schreibt `ui_changed`.
 
 ### 6.15 `settings`
 | Spalte | Typ | Regeln |

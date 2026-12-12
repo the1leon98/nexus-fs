@@ -428,7 +428,8 @@ async fn version_three_audit_events_survive_the_rebuild_to_version_four() {
     assert_eq!(rows, expected, "every audit entry is preserved");
     drop(conn);
 
-    // The rebuilt table knows the new event types and references operations.
+    // The rebuilt table knows the new event types. `op_id` has no foreign key (DATABASE.md 6.14):
+    // an entry may name an operation that was purged later, and the append-only log never changes.
     db.write(async |conn| {
         sqlx::query(
             "INSERT INTO audit_events (ts, principal, event_type, target) \
@@ -441,19 +442,17 @@ async fn version_three_audit_events_survive_the_rebuild_to_version_four() {
     })
     .await
     .unwrap();
-    let error = db
-        .write(async |conn| {
-            sqlx::query(
-                "INSERT INTO audit_events (ts, principal, event_type, op_id) \
-                 VALUES (6, 'user:desktop', 'op_executed', '0190a0b0-0000-7000-8000-000000000099')",
-            )
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-        .await
-        .unwrap_err();
-    assert!(matches!(error, DbError::Sqlx(_)), "{error:?}");
+    db.write(async |conn| {
+        sqlx::query(
+            "INSERT INTO audit_events (ts, principal, event_type, op_id) \
+             VALUES (6, 'user:desktop', 'op_executed', '0190a0b0-0000-7000-8000-000000000099')",
+        )
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
 
     // Both append-only triggers survived the rebuild.
     let update = db
@@ -472,7 +471,10 @@ async fn version_three_audit_events_survive_the_rebuild_to_version_four() {
         .fetch_one(&mut *conn)
         .await
         .unwrap();
-    assert_eq!(count, 5, "the rejected inserts changed nothing");
+    assert_eq!(
+        count, 6,
+        "three kept rows, two new event types and one entry for a purged operation; the rejected update changed nothing"
+    );
     drop(conn);
     common::close(dir, db).await;
 }
