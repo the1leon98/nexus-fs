@@ -20,8 +20,8 @@ use crate::methods::ops::{
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
 };
 use crate::methods::roots::{
-    RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
-    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
 use crate::methods::search::{
     SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult,
@@ -76,6 +76,10 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("RootsListParams", schema_for!(RootsListParams)),
         ("RootsListResult", schema_for!(RootsListResult)),
         ("RootsAddParams", schema_for!(RootsAddParams)),
+        (
+            "RootsCreateManagedParams",
+            schema_for!(RootsCreateManagedParams),
+        ),
         ("RootsUpdateParams", schema_for!(RootsUpdateParams)),
         ("RootsRemoveParams", schema_for!(RootsRemoveParams)),
         ("RootsRemoveResult", schema_for!(RootsRemoveResult)),

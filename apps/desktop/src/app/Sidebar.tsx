@@ -37,6 +37,7 @@ export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
     openRoot,
     openFolder,
     addRootFromDialog,
+    createManagedFolder,
     actionError,
     clearActionError,
   } = useWorkspace();
@@ -91,6 +92,13 @@ export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
               >
                 <Plus size={14} strokeWidth={2} aria-hidden="true" />
                 Add folder
+              </button>
+              <button
+                type="button"
+                onClick={() => void createManagedFolder()}
+                className="flex h-8 items-center justify-center rounded-md border border-border-default bg-surface-panel text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              >
+                Create NEXUS folder
               </button>
             </div>
           ) : (

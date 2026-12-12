@@ -10,13 +10,13 @@ use std::path::Path;
 use nexus_db::repo::roots::{self as root_repo, StorageRoot};
 use nexus_db::repo::volumes::{self as volume_repo, Volume};
 use nexus_filesystem::{
-    FsError, FsType as DiskFsType, NormalizedPath, PathKey, RootHandle, VolumeInfo, canonical_dir,
-    volume_by_id, volume_for_path,
+    FsError, FsType as DiskFsType, Links, NormalizedPath, PathKey, RootHandle, VolumeInfo,
+    canonical_dir, ensure_dir_exists, read_dir, volume_by_id, volume_for_path,
 };
 use nexus_protocol::{
     ErrorCode, FsType, NexusError, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
-    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, VolumeDto,
-    VolumesListResult,
+    RootsCreateManagedParams, RootsListResult, RootsRemoveParams, RootsRemoveResult,
+    RootsUpdateParams, VolumeDto, VolumesListResult,
 };
 use serde_json::json;
 
@@ -172,6 +172,235 @@ pub(crate) async fn add(
 
     let path = path.to_string();
     Ok(dto(root, &volume, path, RootStatus::Online, Some(&info)))
+}
+
+/// `roots.create_managed`: creates (or adopts an empty) folder and stores it as a managed root.
+///
+/// The folder is only ever created through [`ensure_dir_exists`]; nothing is deleted. System
+/// folders, the NEXUS data folder, links in the path and overlaps with existing roots are refused.
+/// An existing non-empty folder is `ALREADY_EXISTS`; an existing empty folder is adopted.
+pub(crate) async fn create_managed(
+    core: &Core,
+    context: &RequestContext,
+    params: RootsCreateManagedParams,
+) -> Result<RootDto> {
+    let name = params.display_name.as_deref().map(valid_name).transpose()?;
+    let input = match params.path {
+        Some(path) => path,
+        None => default_managed_path()?,
+    };
+    let protected = core.protected.clone();
+    let check = protected.clone();
+
+    // Check the target before anything is created, so a forbidden folder is never touched.
+    let prepared = blocking(move || prepare_managed(&input, &check)).await?;
+    for other in all(core).await? {
+        if let Some(error) = overlap(&prepared.root, &other, &prepared.path) {
+            return Err(error);
+        }
+    }
+
+    let prepared = blocking(move || finish_managed(prepared, &protected)).await?;
+
+    let now = now_ms();
+    let root = StorageRoot {
+        root_id: RootId::new(),
+        kind: root_repo::RootKind::Managed,
+        display_name: name.unwrap_or_else(|| default_name(&prepared.path, &prepared.info)),
+        volume_id: prepared.info.volume_id.clone(),
+        rel_path_key: PathKey::of(&prepared.rel_path).as_str().to_owned(),
+        rel_path: prepared.rel_path,
+        status: root_repo::RootStatus::Online,
+        follow_reparse_points: false,
+        index_content: true,
+        ai_cloud_allowed: false,
+        last_full_scan_at: None,
+        created_at: now,
+        updated_at: now,
+    };
+    let volume = volume_row(&prepared.info, now);
+
+    core.db
+        .write(async |conn| {
+            for other in root_repo::list(conn).await? {
+                if let Some(error) = overlap(&root, &other, &prepared.path) {
+                    return Ok(Err(error));
+                }
+            }
+            if !volume_repo::update(conn, &volume).await? {
+                volume_repo::insert(conn, &volume).await?;
+            }
+            root_repo::insert(conn, &root).await?;
+            let details = json!({
+                "action": "created_managed",
+                "root_id": root.root_id,
+                "display_name": root.display_name,
+                "path": prepared.path.as_str(),
+            });
+            audit::root_changed(conn, context, prepared.path.to_string(), details).await?;
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(db_error)??;
+
+    core.index.add_root(root.clone()).await;
+
+    let path = prepared.path.to_string();
+    Ok(dto(
+        root,
+        &volume,
+        path,
+        RootStatus::Online,
+        Some(&prepared.info),
+    ))
+}
+
+/// The default managed folder, `%USERPROFILE%\NEXUS` (D-105).
+fn default_managed_path() -> Result<String> {
+    let profile = env::var("USERPROFILE")
+        .map_err(|_| invalid("The user profile folder is unknown; pass an explicit path"))?;
+    Ok(format!(r"{}\NEXUS", profile.trim_end_matches('\\')))
+}
+
+/// A managed folder that passed the path checks but may not exist yet.
+struct ManagedTarget {
+    /// The requested path as given (after normalization).
+    path: NormalizedPath,
+    /// The real path after resolving links. Used for checks and stored in the error details.
+    expected: NormalizedPath,
+    /// Whether the folder already existed.
+    exists: bool,
+    /// Volume and relative path of the expected folder, for the overlap check.
+    info: VolumeInfo,
+    rel_path: String,
+    /// Draft root for the overlap check before the folder is created.
+    root: StorageRoot,
+}
+
+/// Checks a requested managed folder without creating anything.
+fn prepare_managed(input: &str, protected: &ProtectedFolders) -> Result<ManagedTarget> {
+    let path = NormalizedPath::parse(input).map_err(|error| fs_error(error.into()))?;
+    let text = path.as_str().to_owned();
+    let drive = &text[..3];
+    let components: Vec<&str> = text[3..]
+        .split('\\')
+        .filter(|name| !name.is_empty())
+        .collect();
+    if components.is_empty() {
+        return Err(invalid("A drive root cannot be a managed folder"));
+    }
+
+    // The deepest existing ancestor tells us whether a link hides the real target.
+    let mut existing = None;
+    for length in (0..=components.len()).rev() {
+        let candidate_text = if length == 0 {
+            drive.to_owned()
+        } else {
+            format!("{drive}{}", components[..length].join("\\"))
+        };
+        let candidate =
+            NormalizedPath::parse(&candidate_text).map_err(|error| fs_error(error.into()))?;
+        if let Ok(canonical) = canonical_dir(&candidate) {
+            existing = Some((length, candidate, canonical));
+            break;
+        }
+    }
+    let Some((length, candidate, canonical)) = existing else {
+        return Err(root_offline());
+    };
+    if PathKey::from(&candidate) != PathKey::from(&canonical) {
+        return Err(fs_error(FsError::ReparsePointDenied));
+    }
+    let expected = if length == components.len() {
+        canonical
+    } else {
+        NormalizedPath::join_relative(&canonical, &components[length..].join("\\"))
+            .map_err(|error| fs_error(error.into()))?
+    };
+    protected.check(&expected)?;
+
+    let info = volume_for_path(&expected).map_err(|error| fs_error(error.into()))?;
+    let rel_path = info
+        .mount_points
+        .iter()
+        .filter_map(|mount_point| NormalizedPath::parse(mount_point).ok())
+        .filter_map(|mount_point| expected.relative_to(&mount_point).map(String::from))
+        .min_by_key(String::len)
+        .ok_or_else(|| invalid("The drive of the folder is not supported"))?;
+    let root = StorageRoot {
+        root_id: RootId::new(),
+        kind: root_repo::RootKind::Managed,
+        display_name: String::new(),
+        volume_id: info.volume_id.clone(),
+        rel_path_key: PathKey::of(&rel_path).as_str().to_owned(),
+        rel_path: rel_path.clone(),
+        status: root_repo::RootStatus::Online,
+        follow_reparse_points: false,
+        index_content: true,
+        ai_cloud_allowed: false,
+        last_full_scan_at: None,
+        created_at: 0,
+        updated_at: 0,
+    };
+    Ok(ManagedTarget {
+        path,
+        expected,
+        exists: length == components.len(),
+        info,
+        rel_path,
+        root,
+    })
+}
+
+/// Creates the folder when it is missing and rejects an existing folder that is not empty.
+fn finish_managed(target: ManagedTarget, protected: &ProtectedFolders) -> Result<PreparedManaged> {
+    let ManagedTarget {
+        path,
+        expected,
+        exists,
+        info,
+        rel_path,
+        ..
+    } = target;
+    if exists {
+        let handle = RootHandle::open(&expected).map_err(fs_error)?;
+        let dir = handle.scope("", Links::Deny).map_err(fs_error)?;
+        let mut entries = read_dir(&dir).map_err(fs_error)?;
+        if entries.next().is_some() {
+            return Err(NexusError::new(
+                ErrorCode::AlreadyExists,
+                "The folder already exists and is not empty",
+            )
+            .with_details(json!({ "reason": "not_empty", "path": expected.as_str() })));
+        }
+        return Ok(PreparedManaged {
+            path: expected,
+            rel_path,
+            info,
+        });
+    }
+
+    ensure_dir_exists(&path).map_err(fs_error)?;
+    let actual = canonical_dir(&path).map_err(fs_error)?;
+    // A link that appeared between the check and the creation would lead elsewhere.
+    if PathKey::from(&actual) != PathKey::from(&expected) {
+        return Err(fs_error(FsError::ReparsePointDenied));
+    }
+    protected.check(&actual)?;
+    let expected = actual;
+    let (path, rel_path, info) = locate(expected.as_str(), protected)?;
+    Ok(PreparedManaged {
+        path,
+        rel_path,
+        info,
+    })
+}
+
+/// A managed folder that exists and is ready for the database row.
+struct PreparedManaged {
+    path: NormalizedPath,
+    rel_path: String,
+    info: VolumeInfo,
 }
 
 /// `roots.update`

@@ -172,6 +172,16 @@ the setup steps and the build commands; `./scripts/check.ps1` runs every quality
 The manual test plan for the current version is in
 [`docs/test-plans/sprint-4-manual.md`](docs/test-plans/sprint-4-manual.md).
 
+## Managed folder and uninstalling
+
+The optional managed folder lives in `%USERPROFILE%\NEXUS` by default (D-105). It contains ordinary
+files that stay usable in Explorer, in other programs, and after NEXUS is gone. The application data
+(database, backups, snapshots) is kept separately below `%LOCALAPPDATA%\NEXUS`.
+
+Uninstalling NEXUS **never deletes the managed folder or any file inside it**. Remove it yourself
+in Explorer only when you are sure that you no longer need the files. The uninstaller may remove the
+application data below `%LOCALAPPDATA%`, but not `%USERPROFILE%\NEXUS`.
+
 ## License
 
 To be decided before the first release. Until a license file is added, all rights are reserved.

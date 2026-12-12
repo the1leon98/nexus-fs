@@ -10,18 +10,19 @@ use nexus_protocol::{
     OperationItemStatusDto, OperationKindDto, OperationResultDto, OperationStatusDto,
     OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult,
     OpsUndoParams, PathRef, PinPlacement, PinnedEntryDto, ReadEncoding, RecentEntryDto, Request,
-    Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsListParams,
-    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
-    RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
-    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue,
-    SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder,
-    StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
-    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
-    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
-    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
-    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
-    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
-    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
+    Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
+    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
+    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
+    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
+    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams,
+    TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult,
+    TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams,
+    TagsUpdateResult, TextEdit, UiAppearanceSetParams, UiAppearanceSetResult, UiColor,
+    UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams,
+    UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams,
+    UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams,
+    VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -264,6 +265,27 @@ fn roots_add_matches_golden() {
 }
 
 #[test]
+fn roots_create_managed_matches_golden() {
+    let mut managed = root();
+    managed.kind = RootKind::Managed;
+    managed.display_name = "NEXUS".to_owned();
+    managed.path = r"D:\NEXUS".to_owned();
+    check_method(
+        Request::RootsCreateManaged(RootsCreateManagedParams {
+            path: Some(r"D:\NEXUS".to_owned()),
+            display_name: None,
+        }),
+        Response::RootsCreateManaged(managed),
+        NexusError::new(
+            ErrorCode::AlreadyExists,
+            "The folder already exists and is not empty",
+        )
+        .with_details(json!({ "reason": "not_empty", "path": r"D:\NEXUS" })),
+        golden!("roots.create_managed"),
+    );
+}
+
+#[test]
 fn roots_add_works_without_a_display_name() {
     let request: Request =
         serde_json::from_str(r#"{"method":"roots.add","params":{"path":"D:\\Projects"}}"#)
@@ -326,6 +348,7 @@ fn unknown_parameters_are_rejected_for_every_method() {
     for request in [
         json!({ "method": "roots.list", "params": { "x": 1 } }),
         json!({ "method": "roots.add", "params": { "path": "C:\\a", "x": 1 } }),
+        json!({ "method": "roots.create_managed", "params": { "path": "C:\\a", "x": 1 } }),
         json!({ "method": "roots.update", "params": { "root_id": ROOT_ID, "display_name": "a", "x": 1 } }),
         json!({ "method": "roots.remove", "params": { "root_id": ROOT_ID, "x": 1 } }),
         json!({ "method": "volumes.list", "params": { "x": 1 } }),

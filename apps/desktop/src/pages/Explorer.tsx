@@ -101,6 +101,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     setSort,
     openFolder,
     addRootFromDialog,
+    createManagedFolder,
     setSelection,
     reveal,
     clearReveal,
@@ -844,6 +845,8 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
         text="Add a folder to get started."
         actionLabel="Add folder"
         onAction={() => void addRootFromDialog()}
+        secondaryLabel="Create NEXUS folder"
+        onSecondary={() => void createManagedFolder()}
       />
     );
   }
@@ -1167,25 +1170,40 @@ function FolderStateMessage({
   text,
   actionLabel,
   onAction,
+  secondaryLabel,
+  onSecondary,
 }: {
   text: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-7 py-6">
       <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface-card px-6 py-8 text-center">
         <p className="m-0 text-base text-text-placeholder">{text}</p>
-        {actionLabel === undefined || onAction === undefined ? null : (
-          <button
-            type="button"
-            onClick={onAction}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
-          >
-            <FolderPlus size={14} strokeWidth={1.75} aria-hidden="true" />
-            {actionLabel}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {actionLabel === undefined || onAction === undefined ? null : (
+            <button
+              type="button"
+              onClick={onAction}
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+            >
+              <FolderPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+              {actionLabel}
+            </button>
+          )}
+          {secondaryLabel === undefined || onSecondary === undefined ? null : (
+            <button
+              type="button"
+              onClick={onSecondary}
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-panel px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+            >
+              {secondaryLabel}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

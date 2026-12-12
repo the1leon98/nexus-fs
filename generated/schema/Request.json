@@ -693,6 +693,27 @@
       ],
       "type": "object"
     },
+    "RootsCreateManagedParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `roots.create_managed` (D-105, S5-08).",
+      "properties": {
+        "display_name": {
+          "description": "Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Folder to create or adopt. Defaults to `%USERPROFILE%\\NEXUS`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RootsListParams": {
       "additionalProperties": false,
       "description": "Parameters for `roots.list`. The method takes no parameters.",
@@ -1303,6 +1324,23 @@
         },
         "params": {
           "$ref": "#/$defs/RootsAddParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`roots.create_managed`: create or adopt the NEXUS folder as a managed root.",
+      "properties": {
+        "method": {
+          "const": "roots.create_managed",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RootsCreateManagedParams"
         }
       },
       "required": [

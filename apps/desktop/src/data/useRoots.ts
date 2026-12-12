@@ -10,6 +10,7 @@ export interface RootsState {
   readonly error: string | null;
   readonly reload: () => Promise<void>;
   readonly addRoot: (path: string, displayName?: string) => Promise<RootDto>;
+  readonly createManaged: (path?: string) => Promise<RootDto>;
 }
 
 /**
@@ -68,6 +69,21 @@ export function useRoots(): RootsState {
     [],
   );
 
+  const createManaged = useCallback(
+    async (path?: string): Promise<RootDto> => {
+      const root = await nexusCall({
+        method: "roots.create_managed",
+        params: path === undefined ? {} : { path },
+      });
+      if (active.current) {
+        setRoots((current) => [...current, root]);
+        setError(null);
+      }
+      return root;
+    },
+    [],
+  );
+
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -104,5 +120,5 @@ export function useRoots(): RootsState {
     };
   }, []);
 
-  return { roots, loading, error, reload, addRoot };
+  return { roots, loading, error, reload, addRoot, createManaged };
 }

@@ -37,8 +37,8 @@ pub use methods::ops::{
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
 };
 pub use methods::roots::{
-    RootDto, RootKind, RootStatus, RootsAddParams, RootsListParams, RootsListResult,
-    RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
 };
 pub use methods::search::{
     SearchContentParams, SearchContentResult, SearchFilesParams, SearchFilesResult, SearchFilter,

@@ -230,7 +230,14 @@ export function mockListenEvents(listener: MockEventListener): () => void {
   };
 }
 
-let roots: RootDto[] = [...baseRoots];
+/** A managed folder path returned by the mocked `roots.create_managed`. */
+export const MOCK_MANAGED_PATH = "C:\\Users\\tester\\NEXUS";
+
+let roots: RootDto[] = new URLSearchParams(
+  typeof window === "undefined" ? "" : window.location.search,
+).has("mock-no-roots")
+  ? []
+  : [...baseRoots];
 let addedRoots = 0;
 
 function result(id: RpcRequest["id"], payload: unknown): unknown {
@@ -627,6 +634,22 @@ function addRoot(path: string, displayName?: string | null): RootDto {
     display_name: displayName ?? displayNameFor(path),
     path,
     volume_label: "NEXUS Demo",
+    fs_type: "NTFS",
+    status: "online",
+    free_bytes: 107374182400,
+    total_bytes: 512110190592,
+    created_at: 1796544000000,
+  };
+}
+
+function createManagedRoot(): RootDto {
+  addedRoots += 1;
+  return {
+    root_id: `root-managed-${addedRoots}`,
+    kind: "managed",
+    display_name: "NEXUS",
+    path: MOCK_MANAGED_PATH,
+    volume_label: "Windows",
     fs_type: "NTFS",
     status: "online",
     free_bytes: 107374182400,
@@ -1164,6 +1187,11 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       return Promise.resolve(result(envelope.id, { roots }));
     case "roots.add": {
       const root = addRoot(envelope.params.path, envelope.params.display_name);
+      roots = [...roots, root];
+      return Promise.resolve(result(envelope.id, root));
+    }
+    case "roots.create_managed": {
+      const root = createManagedRoot();
       roots = [...roots, root];
       return Promise.resolve(result(envelope.id, root));
     }

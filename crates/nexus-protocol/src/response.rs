@@ -39,6 +39,9 @@ pub enum Response {
     /// `roots.add`: the new storage root.
     #[serde(rename = "roots.add")]
     RootsAdd(RootDto),
+    /// `roots.create_managed`: the new managed storage root.
+    #[serde(rename = "roots.create_managed")]
+    RootsCreateManaged(RootDto),
     /// `roots.update`: the changed storage root.
     #[serde(rename = "roots.update")]
     RootsUpdate(RootDto),

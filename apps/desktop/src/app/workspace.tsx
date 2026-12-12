@@ -45,6 +45,7 @@ export interface WorkspaceValue {
   readonly openBreadcrumb: (index: number) => void;
   readonly reloadRoots: () => void;
   readonly addRootFromDialog: () => Promise<void>;
+  readonly createManagedFolder: () => Promise<void>;
   readonly goBack: () => void;
   readonly goForward: () => void;
   readonly canGoBack: boolean;
@@ -79,7 +80,7 @@ function joinRelative(base: string, name: string): string {
  * still goes through `nexus_call`.
  */
 export function WorkspaceProvider({ children }: { readonly children: ReactNode }) {
-  const { roots, loading: rootsLoading, error: rootsError, reload: reloadRoots, addRoot } = useRoots();
+  const { roots, loading: rootsLoading, error: rootsError, reload: reloadRoots, addRoot, createManaged } = useRoots();
   const [history, setHistory] = useState<HistoryState>({ entries: [], index: -1 });
   const [sort, setSortState] = useState<FileSort>("name");
   const [order, setOrderState] = useState<SortOrder>("asc");
@@ -181,6 +182,15 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
     }
   }, [addRoot, openRoot]);
 
+  const createManagedFolder = useCallback(async () => {
+    try {
+      const root = await createManaged();
+      openRoot(root.root_id);
+    } catch (reason) {
+      setActionError(describeRootAddError(reason));
+    }
+  }, [createManaged, openRoot]);
+
   const breadcrumb = useMemo<readonly BreadcrumbSegment[]>(() => {
     if (currentRoot === null) {
       return [];
@@ -236,6 +246,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       openBreadcrumb,
       reloadRoots,
       addRootFromDialog,
+      createManagedFolder,
       goBack,
       goForward,
       canGoBack: history.index > 0,
@@ -253,6 +264,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       addRootFromDialog,
       breadcrumb,
       clearReveal,
+      createManagedFolder,
       currentFolderName,
       currentRoot,
       goBack,

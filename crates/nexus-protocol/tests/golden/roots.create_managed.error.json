@@ -1,0 +1,16 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The folder already exists and is not empty",
+    "data": {
+      "nexus_code": "ALREADY_EXISTS",
+      "retryable": false,
+      "details": {
+        "reason": "not_empty",
+        "path": "D:\\NEXUS"
+      }
+    }
+  }
+}

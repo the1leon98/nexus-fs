@@ -23,6 +23,11 @@ pub(crate) async fn dispatch(
             let root = roots::add(core, context, params).await?;
             Ok(Response::RootsAdd(root))
         }
+        Request::RootsCreateManaged(params) => {
+            require_user(context)?;
+            let root = roots::create_managed(core, context, params).await?;
+            Ok(Response::RootsCreateManaged(root))
+        }
         Request::RootsUpdate(params) => {
             require_user(context)?;
             let root = roots::update(core, context, params).await?;

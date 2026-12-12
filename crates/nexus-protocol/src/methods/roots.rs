@@ -79,6 +79,18 @@ pub struct RootsAddParams {
     pub display_name: Option<String>,
 }
 
+/// Parameters for `roots.create_managed` (D-105, S5-08).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RootsCreateManagedParams {
+    /// Folder to create or adopt. Defaults to `%USERPROFILE%\NEXUS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
 /// Parameters for `roots.update`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

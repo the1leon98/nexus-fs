@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `roots.create_managed` (D-105, S5-08).",
+  "properties": {
+    "display_name": {
+      "description": "Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "description": "Folder to create or adopt. Defaults to `%USERPROFILE%\\NEXUS`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "RootsCreateManagedParams",
+  "type": "object"
+}

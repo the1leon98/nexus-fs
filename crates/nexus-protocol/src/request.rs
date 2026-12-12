@@ -8,7 +8,7 @@ use crate::methods::files::{
 };
 use crate::methods::ops::{OpsGetParams, OpsHistoryParams, OpsUndoParams};
 use crate::methods::roots::{
-    RootsAddParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
+    RootsAddParams, RootsCreateManagedParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
 use crate::methods::search::{SearchContentParams, SearchFilesParams};
 use crate::methods::settings::{SettingsGetParams, SettingsSetParams};
@@ -38,6 +38,9 @@ pub enum Request {
     /// `roots.add`: use an existing folder as a storage root.
     #[serde(rename = "roots.add")]
     RootsAdd(RootsAddParams),
+    /// `roots.create_managed`: create or adopt the NEXUS folder as a managed root.
+    #[serde(rename = "roots.create_managed")]
+    RootsCreateManaged(RootsCreateManagedParams),
     /// `roots.update`: rename a storage root in NEXUS.
     #[serde(rename = "roots.update")]
     RootsUpdate(RootsUpdateParams),

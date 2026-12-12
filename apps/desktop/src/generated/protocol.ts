@@ -1282,6 +1282,10 @@ export type Request =
       params: RootsAddParams;
     }
   | {
+      method: "roots.create_managed";
+      params: RootsCreateManagedParams;
+    }
+  | {
       method: "roots.update";
       params: RootsUpdateParams;
     }
@@ -1431,6 +1435,10 @@ export type Response =
     }
   | {
       method: "roots.add";
+      result: RootDto;
+    }
+  | {
+      method: "roots.create_managed";
       result: RootDto;
     }
   | {
@@ -1642,6 +1650,20 @@ export interface RootsAddParams {
 }
 
 /**
+ * Parameters for `roots.create_managed` (D-105, S5-08).
+ */
+export interface RootsCreateManagedParams {
+  /**
+   * Name shown to the user, 1 to 100 characters. Defaults to the name of the folder.
+   */
+  display_name?: string | null;
+  /**
+   * Folder to create or adopt. Defaults to `%USERPROFILE%\NEXUS`.
+   */
+  path?: string | null;
+}
+
+/**
  * Parameters for `roots.list`. The method takes no parameters.
  */
 export interface RootsListParams {}
@@ -1757,6 +1779,10 @@ export type RpcRequest = {
   | {
       method: "roots.add";
       params: RootsAddParams;
+    }
+  | {
+      method: "roots.create_managed";
+      params: RootsCreateManagedParams;
     }
   | {
       method: "roots.update";

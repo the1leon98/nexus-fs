@@ -3,9 +3,12 @@ import type { FormEvent } from "react";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { DISPLAY_NAME_KEY } from "../data/useSettings";
+import { useRoots } from "../data/useRoots";
 
 /** Settings shell; storage areas and agent permissions follow in Sprint 6. */
 export function SettingsPage() {
+  const roots = useRoots();
+  const managed = roots.roots.filter((root) => root.kind === "managed");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -111,6 +114,30 @@ export function SettingsPage() {
             </p>
           ) : null}
         </form>
+      </section>
+
+      <section className="mt-4 max-w-xl rounded-xl border border-border-default bg-surface-card p-6">
+        <h2 className="m-0 text-lg font-semibold">Storage</h2>
+        <p className="mb-0 mt-2 text-base text-text-subtle">
+          NEXUS stores the files of a managed folder as normal files in the file system.
+        </p>
+        {managed.length === 0 ? (
+          <p className="mb-0 mt-2 text-base text-text-faint">
+            No managed folder yet.
+          </p>
+        ) : (
+          <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+            {managed.map((root) => (
+              <li key={root.root_id} className="flex flex-col gap-0.5">
+                <span className="text-base text-text-secondary">{root.display_name}</span>
+                <span className="break-all text-sm text-text-faint">{root.path}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mb-0 mt-3 text-sm text-text-faint">
+          Uninstalling NEXUS never deletes this folder.
+        </p>
       </section>
     </div>
   );

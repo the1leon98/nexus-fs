@@ -1845,6 +1845,23 @@
       "type": "object"
     },
     {
+      "description": "`roots.create_managed`: the new managed storage root.",
+      "properties": {
+        "method": {
+          "const": "roots.create_managed",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RootDto"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
       "description": "`roots.update`: the changed storage root.",
       "properties": {
         "method": {

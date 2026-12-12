@@ -61,6 +61,17 @@ test.describe("application shell", () => {
     await expect(sidebar).toContainText("New Storage");
   });
 
+  test("creates a managed NEXUS folder from the empty state", async ({ page }) => {
+    await page.goto("/?mock-no-roots");
+
+    const main = page.getByRole("main");
+    await expect(main).toContainText("Add a folder to get started.");
+    await main.getByRole("button", { name: "Create NEXUS folder" }).click();
+
+    await expect(page.getByRole("heading", { name: "NEXUS", level: 1 })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("NEXUS");
+  });
+
   test("opens folders three levels deep, shows metadata and walks the folder history", async ({
     page,
   }) => {
