@@ -30,7 +30,7 @@ der Abschnitt „CLI“ am Ende wird von der Entwicklung ausgeführt.
   - Stick `G:` (NTFS) mit dem Ordner `G:\Papierkorb-Test` und der Datei `gross.bin` (5 MB).
   - Ein zweiter Wechseldatenträger ohne Papierkorb (z. B. `H:`, FAT32) mit einer Datei
     `ohne-papierkorb.txt`.
-- Für den Absturztest ist der Task-Manager vorbereitet (siehe T-18).
+- Für den Absturztest ist der Task-Manager vorbereitet (siehe T-16).
 
 **Frischer Zustand vor jedem Durchlauf**
 
@@ -234,8 +234,8 @@ hinzu (Seitenleiste **+**) und warten Sie, bis die Statusleiste **Indexed** zeig
 
 **Ziel:** Passt eine Datei nicht in den Papierkorb, wird das Löschen abgelehnt und die Datei bleibt.
 
-**Vorbereitung:** Rechtsklick auf den **Papierkorb** → **Properties** → Laufwerk `G:` wählen →
-**Custom size** mit **1 MB** → **OK**. Prüfen Sie, dass `G:\Papierkorb-Test\gross.bin` etwa 5 MB groß
+**Vorbereitung:** Rechtsklick auf den **Papierkorb** auf dem Desktop → **Eigenschaften** → Laufwerk
+`G:` wählen → **Benutzerdefinierte Größe** mit **1** MB → **OK**. Prüfen Sie, dass `G:\Papierkorb-Test\gross.bin` etwa 5 MB groß
 ist.
 
 1. Fügen Sie `G:\Papierkorb-Test` als Speicherbereich hinzu und warten Sie auf **Indexed**.
@@ -245,10 +245,14 @@ ist.
 
 **Erwartet:**
 
-- NEXUS zeigt eine verständliche Fehlermeldung (z. B. **Windows could not complete the change.
-  Check the file and try again.**) statt eines Erfolgs.
+- NEXUS zeigt statt eines Erfolgs dieselbe Meldung wie in T-11: Die Datei kann nicht in den
+  Papierkorb gelegt werden, NEXUS löscht nie endgültig, Hinweis auf den Windows-Explorer.
 - `gross.bin` bleibt unverändert auf `G:` liegen und ist weiterhin in NEXUS sichtbar.
 - Im Papierkorb von `G:` entsteht kein Eintrag für die Datei.
+
+**Danach unbedingt:** Papierkorb → **Eigenschaften** → `G:` → wieder **Benutzerdefinierte Größe**
+auf den vorherigen Wert stellen (oder **Von Windows verwaltet**). Sonst löscht auch der
+Windows-Explorer große Dateien auf `G:` später ohne Papierkorb.
 
 **Ergebnis:** ☐ bestanden  ☐ nicht bestanden  ☐ nicht ausführbar — Notiz: ______________________
 
