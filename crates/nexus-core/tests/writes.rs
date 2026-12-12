@@ -672,6 +672,26 @@ async fn a_folder_cannot_be_copied_or_moved_into_itself() {
 }
 
 #[tokio::test]
+async fn copying_a_folder_indexes_its_children_immediately() {
+    let setup = Setup::new().await;
+    let result = setup
+        .operation(Request::FilesCopy(setup.copy_params(setup.target("folder"))))
+        .await
+        .unwrap();
+    assert_eq!(result.status, OperationStatusDto::Succeeded);
+
+    // No waiting for the watcher: `files.list` of an indexed folder reads the index only (D-137).
+    let copied = setup.list(r"dest\folder").await;
+    let names: Vec<&str> = copied.items.iter().map(|entry| entry.name.as_str()).collect();
+    assert!(names.contains(&"sub"), "the copied folder shows its children: {names:?}");
+
+    let nested = setup.list(r"dest\folder\sub").await;
+    let names: Vec<&str> = nested.items.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["inner.txt"], "the nested folder is indexed as well");
+    setup.close().await;
+}
+
+#[tokio::test]
 async fn copying_a_folder_with_too_many_entries_creates_nothing() {
     let setup = Setup::new().await;
     let big = setup.folder.join("big");
