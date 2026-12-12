@@ -25,6 +25,7 @@ mod files;
 mod index;
 pub mod ops;
 mod permissions;
+mod projects;
 mod recovery;
 mod roots;
 mod search;

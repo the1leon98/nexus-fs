@@ -1,0 +1,26 @@
+{
+  "id": 1,
+  "jsonrpc": "2.0",
+  "result": {
+    "project": {
+      "ai_context": "Prefer short summaries",
+      "created_at": 1764832800000,
+      "description": "Notes about the project",
+      "files": [
+        {
+          "added_at": 1764832800000,
+          "entry_uid": "01900000-0000-7000-8000-0000000000cc",
+          "kind": "file",
+          "name": "übersicht.txt",
+          "rel_path": "docs\\übersicht.txt",
+          "role": "member",
+          "root_id": "01900000-0000-7000-8000-000000000001"
+        }
+      ],
+      "name": "Research",
+      "primary_root_id": "01900000-0000-7000-8000-000000000001",
+      "project_id": "01900000-0000-7000-8000-0000000000ff",
+      "updated_at": 1764832900000
+    }
+  }
+}

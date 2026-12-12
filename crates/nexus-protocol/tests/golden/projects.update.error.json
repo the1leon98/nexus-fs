@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": -32000,
+    "data": {
+      "details": {
+        "reason": "unknown_project"
+      },
+      "nexus_code": "NOT_FOUND",
+      "retryable": false
+    },
+    "message": "The project does not exist"
+  },
+  "id": 1,
+  "jsonrpc": "2.0"
+}

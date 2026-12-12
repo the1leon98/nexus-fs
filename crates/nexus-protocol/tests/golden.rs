@@ -9,8 +9,11 @@ use nexus_protocol::{
     OperationDetailDto, OperationId, OperationItemDetailDto, OperationItemDto,
     OperationItemStatusDto, OperationKindDto, OperationResultDto, OperationStatusDto,
     OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult,
-    OpsUndoParams, PathRef, PinPlacement, PinnedEntryDto, ReadEncoding, RecentEntryDto, Request,
-    Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
+    OpsUndoParams, PathRef, PinPlacement, PinnedEntryDto, ProjectDto, ProjectFileDto, ProjectRole,
+    ProjectsAddFilesParams, ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult,
+    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
+    ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response,
+    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
     RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
     RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
     SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
@@ -719,6 +722,119 @@ fn ops_undo_matches_golden() {
         )
         .with_details(json!({ "reason": "changed_since" })),
         golden!("ops.undo"),
+    );
+}
+
+fn project_id() -> String {
+    "01900000-0000-7000-8000-0000000000ff".to_owned()
+}
+
+fn project_file() -> ProjectFileDto {
+    ProjectFileDto {
+        entry_uid: file_id("01900000-0000-7000-8000-0000000000cc"),
+        root_id: root_id(ROOT_ID),
+        rel_path: r"docs\übersicht.txt".to_owned(),
+        name: "übersicht.txt".to_owned(),
+        kind: FileKind::File,
+        role: ProjectRole::Member,
+        added_at: 1_764_832_800_000,
+    }
+}
+
+fn project() -> ProjectDto {
+    ProjectDto {
+        project_id: project_id(),
+        name: "Research".to_owned(),
+        description: Some("Notes about the project".to_owned()),
+        ai_context: Some("Prefer short summaries".to_owned()),
+        primary_root_id: Some(root_id(ROOT_ID)),
+        created_at: 1_764_832_800_000,
+        updated_at: 1_764_832_900_000,
+        files: vec![project_file()],
+    }
+}
+
+#[test]
+fn projects_list_matches_golden() {
+    check_method(
+        Request::ProjectsList(ProjectsListParams {}),
+        Response::ProjectsList(ProjectsListResult {
+            projects: vec![project()],
+        }),
+        NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
+        golden!("projects.list"),
+    );
+}
+
+#[test]
+fn projects_create_matches_golden() {
+    check_method(
+        Request::ProjectsCreate(ProjectsCreateParams {
+            name: "Research".to_owned(),
+            description: Some("Notes about the project".to_owned()),
+            ai_context: Some("Prefer short summaries".to_owned()),
+            primary_root_id: Some(root_id(ROOT_ID)),
+        }),
+        Response::ProjectsCreate(ProjectsCreateResult { project: project() }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "A project with this name exists",
+        )
+        .with_details(json!({ "reason": "duplicate_name" })),
+        golden!("projects.create"),
+    );
+}
+
+#[test]
+fn projects_update_matches_golden() {
+    check_method(
+        Request::ProjectsUpdate(ProjectsUpdateParams {
+            project_id: project_id(),
+            name: Some("Studies".to_owned()),
+            description: Some(String::new()),
+            ai_context: None,
+        }),
+        Response::ProjectsUpdate(ProjectsUpdateResult { project: project() }),
+        NexusError::new(ErrorCode::NotFound, "The project does not exist")
+            .with_details(json!({ "reason": "unknown_project" })),
+        golden!("projects.update"),
+    );
+}
+
+#[test]
+fn projects_add_files_matches_golden() {
+    check_method(
+        Request::ProjectsAddFiles(ProjectsAddFilesParams {
+            project_id: project_id(),
+            targets: vec![file_target()],
+            role: ProjectRole::Member,
+        }),
+        Response::ProjectsAddFiles(ProjectsAddFilesResult {
+            project: project(),
+            added: 1,
+        }),
+        NexusError::new(
+            ErrorCode::TooLarge,
+            "At most 1000 files can be added or removed at once",
+        ),
+        golden!("projects.add_files"),
+    );
+}
+
+#[test]
+fn projects_remove_files_matches_golden() {
+    check_method(
+        Request::ProjectsRemoveFiles(ProjectsRemoveFilesParams {
+            project_id: project_id(),
+            targets: vec![file_target()],
+        }),
+        Response::ProjectsRemoveFiles(ProjectsRemoveFilesResult {
+            project: project(),
+            removed: 1,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The project does not exist")
+            .with_details(json!({ "reason": "unknown_project" })),
+        golden!("projects.remove_files"),
     );
 }
 

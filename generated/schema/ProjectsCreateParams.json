@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `projects.create`.",
+  "properties": {
+    "ai_context": {
+      "description": "Optional hints for agents, at most 20,000 characters.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "description": {
+      "description": "Optional description.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "Display name, 1 to 60 characters and unique ignoring case.",
+      "type": "string"
+    },
+    "primary_root_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RootId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional main storage area."
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "ProjectsCreateParams",
+  "type": "object"
+}

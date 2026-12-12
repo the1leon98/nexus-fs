@@ -1,10 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, Folder, HardDrive, Plus } from "lucide-react";
 import type { FileEntryDto, TagDto, UiColor } from "../generated/protocol";
 import type { FolderColor } from "../demo/demoData";
 import { formatBytes } from "../lib/fileList";
 import { useFolderTree } from "../data/useFolderTree";
+import { useProjects } from "../data/useProjects";
+import { PromptDialog } from "../components/PromptDialog";
 import { useUiData } from "./uiData";
 import { useWorkspace } from "./workspace";
 
@@ -19,6 +21,7 @@ const folderTone: Record<FolderColor, string> = {
 interface SidebarProps {
   readonly onOpenExplorer: () => void;
   readonly onOpenTag: (tag: TagDto) => void;
+  readonly onOpenProject: (projectId: string) => void;
 }
 
 /**
@@ -27,7 +30,7 @@ interface SidebarProps {
  * Favorites are pinned entries with placement `sidebar` or `both`; the tree loads a folder's
  * subfolders when it is expanded; tags open the Search page filtered by the tag.
  */
-export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
+export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarProps) {
   const {
     roots,
     rootsLoading,
@@ -43,6 +46,8 @@ export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
   } = useWorkspace();
   const ui = useUiData();
   const tree = useFolderTree(currentRoot?.root_id ?? null, relPath, ui.revision);
+  const projects = useProjects();
+  const [projectPrompt, setProjectPrompt] = useState(false);
 
   const favorites = ui.pins.filter((pin) => pin.kind === "folder" && pin.placement !== "home");
   const rootChildren = tree.childrenOf("");
@@ -192,6 +197,34 @@ export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
           )}
         </Section>
 
+        <Section label="Projects">
+          {projects.projects.length === 0 ? (
+            <p className="px-2 py-1 text-sm text-text-placeholder">No projects yet.</p>
+          ) : (
+            projects.projects.map((project) => (
+              <Row key={project.project_id} onClick={() => onOpenProject(project.project_id)}>
+                <Folder size={16} strokeWidth={1.6} className="flex-none" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                <span className="text-sm text-text-placeholder">{project.files.length}</span>
+              </Row>
+            ))
+          )}
+          <button
+            type="button"
+            aria-label="New project"
+            onClick={() => setProjectPrompt(true)}
+            className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm text-text-placeholder hover:bg-surface-hover hover:text-text-primary"
+          >
+            <Plus size={14} strokeWidth={2} aria-hidden="true" />
+            New project
+          </button>
+          {projects.error === null ? null : (
+            <p role="alert" className="m-0 px-2 py-1 text-sm text-text-danger">
+              {projects.error}
+            </p>
+          )}
+        </Section>
+
         <Section label="Tags">
           {ui.tags.length === 0 ? (
             <p className="px-2 py-1 text-sm text-text-placeholder">No tags yet.</p>
@@ -219,6 +252,26 @@ export function Sidebar({ onOpenExplorer, onOpenTag }: SidebarProps) {
           )}
         </Section>
       </div>
+
+      {projectPrompt ? (
+        <PromptDialog
+          title="New project"
+          label="Project name"
+          confirmLabel="Create project"
+          onCancel={() => setProjectPrompt(false)}
+          onConfirm={(name) => {
+            void projects
+              .create(name)
+              .then((project) => {
+                setProjectPrompt(false);
+                onOpenProject(project.project_id);
+              })
+              .catch(() => {
+                // `projects.error` shows the reason next to the section.
+              });
+          }}
+        />
+      ) : null}
     </aside>
   );
 }

@@ -648,6 +648,149 @@
         }
       ]
     },
+    "ProjectRole": {
+      "description": "Role of an entry inside a project.",
+      "oneOf": [
+        {
+          "const": "member",
+          "description": "An ordinary member.",
+          "type": "string"
+        },
+        {
+          "const": "key_file",
+          "description": "A key file that the interface shows first.",
+          "type": "string"
+        }
+      ]
+    },
+    "ProjectsAddFilesParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.add_files`.",
+      "properties": {
+        "project_id": {
+          "description": "The project that receives the files.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProjectRole",
+          "default": "member",
+          "description": "Role of the added files. Defaults to `member`."
+        },
+        "targets": {
+          "description": "Indexed files or folders, at most 1000.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "ProjectsCreateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.create`.",
+      "properties": {
+        "ai_context": {
+          "description": "Optional hints for agents, at most 20,000 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "Optional description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display name, 1 to 60 characters and unique ignoring case.",
+          "type": "string"
+        },
+        "primary_root_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RootId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional main storage area."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "ProjectsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.list`. The method takes no parameters.",
+      "type": "object"
+    },
+    "ProjectsRemoveFilesParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.remove_files`.",
+      "properties": {
+        "project_id": {
+          "description": "The project from which the files are removed.",
+          "type": "string"
+        },
+        "targets": {
+          "description": "Indexed files or folders, at most 1000.",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "ProjectsUpdateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.update`. Missing fields stay unchanged; an empty description or\n`ai_context` removes it.",
+      "properties": {
+        "ai_context": {
+          "description": "New hints for agents, at most 20,000 characters; an empty string removes them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "New description; an empty string removes it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "New display name, 1 to 60 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "description": "The project to change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
     "ReadEncoding": {
       "description": "How `files.read` returns the content.",
       "oneOf": [
@@ -1613,6 +1756,91 @@
         },
         "params": {
           "$ref": "#/$defs/OpsUndoParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.list`: virtual collections.",
+      "properties": {
+        "method": {
+          "const": "projects.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.create`: add a project.",
+      "properties": {
+        "method": {
+          "const": "projects.create",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsCreateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.update`: rename a project or change its description.",
+      "properties": {
+        "method": {
+          "const": "projects.update",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsUpdateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.add_files`: add indexed files to a project.",
+      "properties": {
+        "method": {
+          "const": "projects.add_files",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsAddFilesParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.remove_files`: remove files from a project.",
+      "properties": {
+        "method": {
+          "const": "projects.remove_files",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsRemoveFilesParams"
         }
       },
       "required": [

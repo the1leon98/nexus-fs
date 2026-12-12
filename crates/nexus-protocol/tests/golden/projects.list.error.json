@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": -32000,
+    "data": {
+      "nexus_code": "PERMISSION_DENIED",
+      "retryable": false
+    },
+    "message": "Only the user may do this"
+  },
+  "id": 1,
+  "jsonrpc": "2.0"
+}

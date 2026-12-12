@@ -26,6 +26,7 @@ import { ConflictDialog } from "../components/ConflictDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MoveToDialog } from "../components/MoveToDialog";
 import { PromptDialog } from "../components/PromptDialog";
+import { AddToProjectDialog } from "../components/AddToProjectDialog";
 import { Toast } from "../components/Toast";
 
 type ViewMode = ExplorerView;
@@ -124,6 +125,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [moveFiles, setMoveFiles] = useState<readonly ExplorerFile[] | null>(null);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [addToProject, setAddToProject] = useState<readonly PathRef[] | null>(null);
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirmState | null>(null);
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const previousFiles = useRef<readonly ExplorerFile[]>([]);
@@ -1042,6 +1044,17 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
           onAddTag={
             menu.kind === "file" && menu.file ? () => handleAddTag(menu.file!) : undefined
           }
+          onAddToProject={
+            menu.kind === "file" && currentRoot
+              ? () =>
+                  setAddToProject(
+                    menuFiles.map((file) => ({
+                      root_id: currentRoot.root_id,
+                      rel_path: file.id,
+                    })),
+                  )
+              : undefined
+          }
           onFolderColor={
             menu.kind === "folder" && folderMenu
               ? (color) => void handleFolderColor(folderMenu.id, color)
@@ -1079,6 +1092,17 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
           confirmLabel="Create folder"
           onConfirm={(name) => void createFolder(name)}
           onCancel={() => setNewFolderOpen(false)}
+        />
+      ) : null}
+
+      {addToProject !== null ? (
+        <AddToProjectDialog
+          targets={addToProject}
+          onClose={() => setAddToProject(null)}
+          onAdded={(project) => {
+            setAddToProject(null);
+            setToast({ message: `Added to “${project.name}”`, tone: "success" });
+          }}
         />
       ) : null}
 

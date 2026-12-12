@@ -5,6 +5,7 @@ import {
   Copy,
   FolderInput,
   FolderOpen,
+  FolderPlus,
   History,
   Info,
   Pencil,
@@ -26,6 +27,8 @@ interface ContextMenuProps {
   readonly onAction: (label: string) => void;
   readonly onFolderColor?: (color: FolderColor) => void;
   readonly onAddTag?: () => void;
+  /** Adds the file to one of the user's projects (S5-11). */
+  readonly onAddToProject?: () => void;
   readonly onOpen?: () => void;
   readonly onPin?: () => void;
   /** Renames the file inline (F2). */
@@ -56,6 +59,7 @@ const fileItems: readonly MenuItem[] = [
   { label: "Copy", icon: Copy, shortcut: "Ctrl C" },
   { label: "Move to…", icon: FolderInput, shortcut: "Ctrl Shift M" },
   { label: "Add tag", icon: Tag },
+  { label: "Add to project", icon: FolderPlus },
   { label: "Show history", icon: History },
   { label: "Properties", icon: Info, shortcut: "Alt Enter" },
   { label: "Delete", icon: Trash2, shortcut: "Del", danger: true },
@@ -84,6 +88,7 @@ export function ContextMenu({
   onAction,
   onFolderColor,
   onAddTag,
+  onAddToProject,
   onPin,
   onOpen,
   onRename,
@@ -135,6 +140,8 @@ export function ContextMenu({
         return onDelete;
       case "Add tag":
         return onAddTag;
+      case "Add to project":
+        return onAddToProject;
       case "Show history":
         return onShowHistory;
       default:

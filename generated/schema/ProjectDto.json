@@ -1,0 +1,154 @@
+{
+  "$defs": {
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "ProjectFileDto": {
+      "description": "One file of a project.",
+      "properties": {
+        "added_at": {
+          "description": "Time the file was added, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "entry_uid": {
+          "$ref": "#/$defs/FileId",
+          "description": "Stable identifier of the entry."
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "File or folder."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "Path below the storage area.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProjectRole",
+          "description": "Role inside the project."
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage area that contains the file."
+        }
+      },
+      "required": [
+        "entry_uid",
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "role",
+        "added_at"
+      ],
+      "type": "object"
+    },
+    "ProjectRole": {
+      "description": "Role of an entry inside a project.",
+      "oneOf": [
+        {
+          "const": "member",
+          "description": "An ordinary member.",
+          "type": "string"
+        },
+        {
+          "const": "key_file",
+          "description": "A key file that the interface shows first.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A project with its files.",
+  "properties": {
+    "ai_context": {
+      "description": "Hints for agents, at most 20,000 characters.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "description": "Creation time in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "description": {
+      "description": "Optional description.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "files": {
+      "description": "Files of the project, key files first.",
+      "items": {
+        "$ref": "#/$defs/ProjectFileDto"
+      },
+      "type": "array"
+    },
+    "name": {
+      "description": "Display name, 1 to 60 characters.",
+      "type": "string"
+    },
+    "primary_root_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RootId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Main storage area, if one was chosen."
+    },
+    "project_id": {
+      "description": "Identifier.",
+      "type": "string"
+    },
+    "updated_at": {
+      "description": "Time of the last change in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "created_at",
+    "updated_at",
+    "files"
+  ],
+  "title": "ProjectDto",
+  "type": "object"
+}

@@ -925,6 +925,210 @@
       ],
       "type": "object"
     },
+    "ProjectDto": {
+      "description": "A project with its files.",
+      "properties": {
+        "ai_context": {
+          "description": "Hints for agents, at most 20,000 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "description": "Creation time in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "description": {
+          "description": "Optional description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Files of the project, key files first.",
+          "items": {
+            "$ref": "#/$defs/ProjectFileDto"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Display name, 1 to 60 characters.",
+          "type": "string"
+        },
+        "primary_root_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RootId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main storage area, if one was chosen."
+        },
+        "project_id": {
+          "description": "Identifier.",
+          "type": "string"
+        },
+        "updated_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "created_at",
+        "updated_at",
+        "files"
+      ],
+      "type": "object"
+    },
+    "ProjectFileDto": {
+      "description": "One file of a project.",
+      "properties": {
+        "added_at": {
+          "description": "Time the file was added, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "entry_uid": {
+          "$ref": "#/$defs/FileId",
+          "description": "Stable identifier of the entry."
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "File or folder."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "Path below the storage area.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProjectRole",
+          "description": "Role inside the project."
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage area that contains the file."
+        }
+      },
+      "required": [
+        "entry_uid",
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "role",
+        "added_at"
+      ],
+      "type": "object"
+    },
+    "ProjectRole": {
+      "description": "Role of an entry inside a project.",
+      "oneOf": [
+        {
+          "const": "member",
+          "description": "An ordinary member.",
+          "type": "string"
+        },
+        {
+          "const": "key_file",
+          "description": "A key file that the interface shows first.",
+          "type": "string"
+        }
+      ]
+    },
+    "ProjectsAddFilesResult": {
+      "description": "Result of `projects.add_files`.",
+      "properties": {
+        "added": {
+          "description": "Number of files that were added or whose role changed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectDto",
+          "description": "The project with its files after the change."
+        }
+      },
+      "required": [
+        "project",
+        "added"
+      ],
+      "type": "object"
+    },
+    "ProjectsCreateResult": {
+      "description": "Result of `projects.create`.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectDto",
+          "description": "The new project."
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectsListResult": {
+      "description": "Result of `projects.list`.",
+      "properties": {
+        "projects": {
+          "description": "All projects, ordered by name.",
+          "items": {
+            "$ref": "#/$defs/ProjectDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "type": "object"
+    },
+    "ProjectsRemoveFilesResult": {
+      "description": "Result of `projects.remove_files`.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectDto",
+          "description": "The project with its files after the change."
+        },
+        "removed": {
+          "description": "Number of files that were removed from the project.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "ProjectsUpdateResult": {
+      "description": "Result of `projects.update`.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectDto",
+          "description": "The changed project."
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
     "RecentEntryDto": {
       "description": "One entry of the \"Recently opened\" list.",
       "properties": {
@@ -2125,6 +2329,91 @@
         },
         "result": {
           "$ref": "#/$defs/OperationResultDto"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.list`: virtual collections.",
+      "properties": {
+        "method": {
+          "const": "projects.list",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.create`: the new project.",
+      "properties": {
+        "method": {
+          "const": "projects.create",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsCreateResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.update`: the changed project.",
+      "properties": {
+        "method": {
+          "const": "projects.update",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsUpdateResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.add_files`: the project after the change.",
+      "properties": {
+        "method": {
+          "const": "projects.add_files",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsAddFilesResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.remove_files`: the project after the change.",
+      "properties": {
+        "method": {
+          "const": "projects.remove_files",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsRemoveFilesResult"
         }
       },
       "required": [

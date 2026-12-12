@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Role of an entry inside a project.",
+  "oneOf": [
+    {
+      "const": "member",
+      "description": "An ordinary member.",
+      "type": "string"
+    },
+    {
+      "const": "key_file",
+      "description": "A key file that the interface shows first.",
+      "type": "string"
+    }
+  ],
+  "title": "ProjectRole"
+}

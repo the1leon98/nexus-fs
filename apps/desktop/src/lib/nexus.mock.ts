@@ -8,6 +8,9 @@ import type {
   OperationStatusDto,
   OperationSummaryDto,
   PinnedEntryDto,
+  ProjectDto,
+  ProjectFileDto,
+  ProjectRole,
   RecentEntryDto,
   RpcRequest,
   RootDto,
@@ -78,6 +81,8 @@ let recent: RecentEntryDto[] = uiFixture.recent.map((entry) => ({
 }));
 let nextTagNumber = 1;
 let displayName = "";
+let projects: ProjectDto[] = [];
+let nextProjectNumber = 1;
 
 interface OperationFixture {
   readonly op_id: string;
@@ -259,6 +264,35 @@ function error(id: RpcRequest["id"], message: string): unknown {
 function displayNameFor(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
+}
+
+function projectFile(target: MockTarget, role: ProjectRole): ProjectFileDto {
+  const relPath = targetRelPath(target);
+  const entry = relPath === null ? undefined : findEntry(relPath);
+  if (relPath === null || entry === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The entry is not in the index", {
+      reason: "not_indexed",
+    });
+  }
+  return {
+    entry_uid: entry.uid ?? `entry-${relPath}`,
+    root_id: demoRootId,
+    rel_path: relPath,
+    name: entry.name,
+    kind: entry.kind,
+    role,
+    added_at: Date.now(),
+  };
+}
+
+function findProject(projectId: string): ProjectDto {
+  const project = projects.find((entry) => entry.project_id === projectId);
+  if (project === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The project does not exist", {
+      reason: "unknown_project",
+    });
+  }
+  return project;
 }
 
 function findEntry(relPath: string): FileEntryDto | undefined {
@@ -1319,6 +1353,147 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
     case "ops.undo": {
       try {
         return Promise.resolve(result(envelope.id, undoOperation(envelope.params.op_id)));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "projects.list":
+      return Promise.resolve(result(envelope.id, { projects }));
+    case "projects.create": {
+      const name = envelope.params.name.trim();
+      if (name.length === 0 || name.length > 60) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "A project name has 1 to 60 characters"),
+          ),
+        );
+      }
+      const exists = projects.some(
+        (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (exists) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "A project with this name exists", {
+              reason: "duplicate_name",
+            }),
+          ),
+        );
+      }
+      const project: ProjectDto = {
+        project_id: `project-${nextProjectNumber}`,
+        name,
+        description: envelope.params.description ?? null,
+        ai_context: envelope.params.ai_context ?? null,
+        primary_root_id: envelope.params.primary_root_id ?? null,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        files: [],
+      };
+      nextProjectNumber += 1;
+      projects = [...projects, project];
+      return Promise.resolve(result(envelope.id, { project }));
+    }
+    case "projects.update": {
+      try {
+        const project = findProject(envelope.params.project_id);
+        const name = envelope.params.name?.trim();
+        if (name !== undefined && (name.length === 0 || name.length > 60)) {
+          throw new MockRpcError("INVALID_ARGUMENT", "A project name has 1 to 60 characters");
+        }
+        if (
+          name !== undefined &&
+          projects.some(
+            (entry) =>
+              entry.project_id !== project.project_id &&
+              entry.name.toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          throw new MockRpcError("INVALID_ARGUMENT", "A project with this name exists", {
+            reason: "duplicate_name",
+          });
+        }
+        const description = envelope.params.description;
+        const aiContext = envelope.params.ai_context;
+        const changed: ProjectDto = {
+          ...project,
+          name: name ?? project.name,
+          description:
+            description === undefined || description === null
+              ? project.description
+              : description.trim() === ""
+                ? null
+                : description,
+          ai_context:
+            aiContext === undefined || aiContext === null
+              ? project.ai_context
+              : aiContext.trim() === ""
+                ? null
+                : aiContext,
+          updated_at: Date.now(),
+        };
+        projects = projects.map((entry) =>
+          entry.project_id === changed.project_id ? changed : entry,
+        );
+        return Promise.resolve(result(envelope.id, { project: changed }));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "projects.add_files": {
+      try {
+        const project = findProject(envelope.params.project_id);
+        const targets = envelope.params.targets as readonly MockTarget[];
+        if (targets.length === 0) {
+          throw new MockRpcError("INVALID_ARGUMENT", "At least one file is required");
+        }
+        if (targets.length > 1000) {
+          throw new MockRpcError(
+            "TOO_LARGE",
+            "At most 1000 files can be added or removed at once",
+          );
+        }
+        let files = [...project.files];
+        let added = 0;
+        for (const target of targets) {
+          const file = projectFile(target, envelope.params.role ?? "member");
+          const index = files.findIndex((entry) => entry.rel_path === file.rel_path);
+          if (index < 0) {
+            files = [...files, file];
+          } else {
+            files = files.map((entry, position) =>
+              position === index ? { ...entry, role: file.role } : entry,
+            );
+          }
+          added += 1;
+        }
+        const changed: ProjectDto = { ...project, files, updated_at: Date.now() };
+        projects = projects.map((entry) =>
+          entry.project_id === changed.project_id ? changed : entry,
+        );
+        return Promise.resolve(result(envelope.id, { project: changed, added }));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "projects.remove_files": {
+      try {
+        const project = findProject(envelope.params.project_id);
+        const targets = envelope.params.targets as readonly MockTarget[];
+        const relPaths = new Set(
+          targets
+            .map(targetRelPath)
+            .filter((value): value is string => value !== null),
+        );
+        const files = project.files.filter((entry) => !relPaths.has(entry.rel_path));
+        const removed = project.files.length - files.length;
+        const changed: ProjectDto = { ...project, files, updated_at: Date.now() };
+        projects = projects.map((entry) =>
+          entry.project_id === changed.project_id ? changed : entry,
+        );
+        return Promise.resolve(result(envelope.id, { project: changed, removed }));
       } catch (reason) {
         return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
       }

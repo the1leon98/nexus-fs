@@ -2,11 +2,11 @@
 //!
 //! A project is not a folder. It references entries that stay where they are on disk.
 
-use nexus_protocol::RootId;
+use nexus_protocol::{FileId, RootId};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{FromRow, Row, SqliteConnection};
 
-use super::parse_uuid;
+use super::{entries::EntryKind, parse_uuid};
 use crate::error::Result;
 
 /// Role of an entry inside a project.
@@ -114,6 +114,42 @@ impl<'r> FromRow<'r, SqliteRow> for ProjectFile {
             entry_id: row.try_get("entry_id")?,
             role: row.try_get("role")?,
             added_at: row.try_get("added_at")?,
+        })
+    }
+}
+
+/// One file of a project together with the properties of its index entry.
+#[derive(Debug, Clone)]
+pub struct ProjectFileEntry {
+    /// Internal identifier of the entry.
+    pub entry_id: i64,
+    /// Role inside the project.
+    pub role: ProjectFileRole,
+    /// Time the file was added.
+    pub added_at: i64,
+    /// Public identifier of the entry.
+    pub uid: FileId,
+    /// The storage root that contains the entry.
+    pub root_id: RootId,
+    /// Path below the storage root.
+    pub rel_path: String,
+    /// Name exactly as stored on disk.
+    pub name: String,
+    /// File, folder or link.
+    pub kind: EntryKind,
+}
+
+impl<'r> FromRow<'r, SqliteRow> for ProjectFileEntry {
+    fn from_row(row: &'r SqliteRow) -> sqlx::Result<Self> {
+        Ok(Self {
+            entry_id: row.try_get("entry_id")?,
+            role: row.try_get("role")?,
+            added_at: row.try_get("added_at")?,
+            uid: FileId::from_uuid(parse_uuid("uid", row.try_get("uid")?)?),
+            root_id: RootId::from_uuid(parse_uuid("root_id", row.try_get("root_id")?)?),
+            rel_path: row.try_get("rel_path")?,
+            name: row.try_get("name")?,
+            kind: row.try_get("kind")?,
         })
     }
 }
@@ -253,7 +289,7 @@ pub async fn add_file(
 ///
 /// # Errors
 /// Fails if the statement cannot be executed.
-pub async fn remove_file(
+pub async fn unlink_file(
     conn: &mut SqliteConnection,
     project_id: &str,
     entry_id: i64,
@@ -274,6 +310,25 @@ pub async fn files(conn: &mut SqliteConnection, project_id: &str) -> Result<Vec<
     Ok(sqlx::query_as(
         "SELECT entry_id, role, added_at FROM project_files WHERE project_id = ?1 \
          ORDER BY CASE role WHEN 'key_file' THEN 0 ELSE 1 END, added_at, entry_id",
+    )
+    .bind(project_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns the files of a project with their index entries, key files first.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn files_with_entries(
+    conn: &mut SqliteConnection,
+    project_id: &str,
+) -> Result<Vec<ProjectFileEntry>> {
+    Ok(sqlx::query_as(
+        "SELECT pf.entry_id, pf.role, pf.added_at, fe.uid, fe.root_id, fe.rel_path, fe.name, fe.kind \
+         FROM project_files pf JOIN file_entries fe ON fe.entry_id = pf.entry_id \
+         WHERE pf.project_id = ?1 \
+         ORDER BY CASE pf.role WHEN 'key_file' THEN 0 ELSE 1 END, pf.added_at, pf.entry_id",
     )
     .bind(project_id)
     .fetch_all(conn)

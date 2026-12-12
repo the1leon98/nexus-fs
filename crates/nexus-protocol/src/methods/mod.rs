@@ -2,6 +2,7 @@
 
 pub mod files;
 pub mod ops;
+pub mod projects;
 pub mod roots;
 pub mod search;
 pub mod settings;

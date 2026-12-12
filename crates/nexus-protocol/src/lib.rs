@@ -36,6 +36,12 @@ pub use methods::ops::{
     OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
 };
+pub use methods::projects::{
+    ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
+    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ProjectsUpdateResult,
+};
 pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
     RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,

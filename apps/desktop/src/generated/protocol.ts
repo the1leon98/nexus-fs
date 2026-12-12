@@ -1187,6 +1187,211 @@ export interface PinnedEntryDto {
 }
 
 /**
+ * A project with its files.
+ */
+export interface ProjectDto {
+  /**
+   * Hints for agents, at most 20,000 characters.
+   */
+  ai_context?: string | null;
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Optional description.
+   */
+  description?: string | null;
+  /**
+   * Files of the project, key files first.
+   */
+  files: ProjectFileDto[];
+  /**
+   * Display name, 1 to 60 characters.
+   */
+  name: string;
+  /**
+   * Main storage area, if one was chosen.
+   */
+  primary_root_id?: RootId | null;
+  /**
+   * Identifier.
+   */
+  project_id: string;
+  /**
+   * Time of the last change in Unix milliseconds.
+   */
+  updated_at: number;
+}
+
+/**
+ * One file of a project.
+ */
+export interface ProjectFileDto {
+  /**
+   * Time the file was added, in Unix milliseconds.
+   */
+  added_at: number;
+  /**
+   * Stable identifier of the entry.
+   */
+  entry_uid: string;
+  /**
+   * File or folder.
+   */
+  kind: "folder" | "file" | "link";
+  /**
+   * Name exactly as stored on disk.
+   */
+  name: string;
+  /**
+   * Path below the storage area.
+   */
+  rel_path: string;
+  /**
+   * Role inside the project.
+   */
+  role: "member" | "key_file";
+  /**
+   * The storage area that contains the file.
+   */
+  root_id: string;
+}
+
+/**
+ * Role of an entry inside a project.
+ */
+export type ProjectRole = "member" | "key_file";
+
+/**
+ * Parameters for `projects.add_files`.
+ */
+export interface ProjectsAddFilesParams {
+  /**
+   * The project that receives the files.
+   */
+  project_id: string;
+  /**
+   * Role of the added files. Defaults to `member`.
+   */
+  role?: "member" | "key_file";
+  /**
+   * Indexed files or folders, at most 1000.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Result of `projects.add_files`.
+ */
+export interface ProjectsAddFilesResult {
+  /**
+   * Number of files that were added or whose role changed.
+   */
+  added: number;
+  project: ProjectDto;
+}
+
+/**
+ * Parameters for `projects.create`.
+ */
+export interface ProjectsCreateParams {
+  /**
+   * Optional hints for agents, at most 20,000 characters.
+   */
+  ai_context?: string | null;
+  /**
+   * Optional description.
+   */
+  description?: string | null;
+  /**
+   * Display name, 1 to 60 characters and unique ignoring case.
+   */
+  name: string;
+  /**
+   * Optional main storage area.
+   */
+  primary_root_id?: RootId | null;
+}
+
+/**
+ * Result of `projects.create`.
+ */
+export interface ProjectsCreateResult {
+  project: ProjectDto;
+}
+
+/**
+ * Parameters for `projects.list`. The method takes no parameters.
+ */
+export interface ProjectsListParams {}
+
+/**
+ * Result of `projects.list`.
+ */
+export interface ProjectsListResult {
+  /**
+   * All projects, ordered by name.
+   */
+  projects: ProjectDto[];
+}
+
+/**
+ * Parameters for `projects.remove_files`.
+ */
+export interface ProjectsRemoveFilesParams {
+  /**
+   * The project from which the files are removed.
+   */
+  project_id: string;
+  /**
+   * Indexed files or folders, at most 1000.
+   */
+  targets: PathRef[];
+}
+
+/**
+ * Result of `projects.remove_files`.
+ */
+export interface ProjectsRemoveFilesResult {
+  project: ProjectDto;
+  /**
+   * Number of files that were removed from the project.
+   */
+  removed: number;
+}
+
+/**
+ * Parameters for `projects.update`. Missing fields stay unchanged; an empty description or
+ * `ai_context` removes it.
+ */
+export interface ProjectsUpdateParams {
+  /**
+   * New hints for agents, at most 20,000 characters; an empty string removes them.
+   */
+  ai_context?: string | null;
+  /**
+   * New description; an empty string removes it.
+   */
+  description?: string | null;
+  /**
+   * New display name, 1 to 60 characters.
+   */
+  name?: string | null;
+  /**
+   * The project to change.
+   */
+  project_id: string;
+}
+
+/**
+ * Result of `projects.update`.
+ */
+export interface ProjectsUpdateResult {
+  project: ProjectDto;
+}
+
+/**
  * How `files.read` returns the content.
  */
 export type ReadEncoding = "auto" | "utf8" | "base64";
@@ -1350,6 +1555,26 @@ export type Request =
       params: OpsUndoParams;
     }
   | {
+      method: "projects.list";
+      params: ProjectsListParams;
+    }
+  | {
+      method: "projects.create";
+      params: ProjectsCreateParams;
+    }
+  | {
+      method: "projects.update";
+      params: ProjectsUpdateParams;
+    }
+  | {
+      method: "projects.add_files";
+      params: ProjectsAddFilesParams;
+    }
+  | {
+      method: "projects.remove_files";
+      params: ProjectsRemoveFilesParams;
+    }
+  | {
       method: "search.files";
       params: SearchFilesParams;
     }
@@ -1504,6 +1729,26 @@ export type Response =
   | {
       method: "ops.undo";
       result: OperationResultDto;
+    }
+  | {
+      method: "projects.list";
+      result: ProjectsListResult;
+    }
+  | {
+      method: "projects.create";
+      result: ProjectsCreateResult;
+    }
+  | {
+      method: "projects.update";
+      result: ProjectsUpdateResult;
+    }
+  | {
+      method: "projects.add_files";
+      result: ProjectsAddFilesResult;
+    }
+  | {
+      method: "projects.remove_files";
+      result: ProjectsRemoveFilesResult;
     }
   | {
       method: "search.files";
@@ -1847,6 +2092,26 @@ export type RpcRequest = {
   | {
       method: "ops.undo";
       params: OpsUndoParams;
+    }
+  | {
+      method: "projects.list";
+      params: ProjectsListParams;
+    }
+  | {
+      method: "projects.create";
+      params: ProjectsCreateParams;
+    }
+  | {
+      method: "projects.update";
+      params: ProjectsUpdateParams;
+    }
+  | {
+      method: "projects.add_files";
+      params: ProjectsAddFilesParams;
+    }
+  | {
+      method: "projects.remove_files";
+      params: ProjectsRemoveFilesParams;
     }
   | {
       method: "search.files";

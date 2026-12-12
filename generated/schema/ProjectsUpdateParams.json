@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `projects.update`. Missing fields stay unchanged; an empty description or\n`ai_context` removes it.",
+  "properties": {
+    "ai_context": {
+      "description": "New hints for agents, at most 20,000 characters; an empty string removes them.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "description": {
+      "description": "New description; an empty string removes it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "New display name, 1 to 60 characters.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "project_id": {
+      "description": "The project to change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "ProjectsUpdateParams",
+  "type": "object"
+}

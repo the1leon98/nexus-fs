@@ -39,8 +39,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $symbols = @(
     'DeleteFileW',
     'RemoveDirectoryW',
-    'remove_file',
-    'remove_dir',
+    'remove_file(',
+    'remove_dir(',
+    'remove_dir_all(',
     'handle::delete_entry'
 )
 

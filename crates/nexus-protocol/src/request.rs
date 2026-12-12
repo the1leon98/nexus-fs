@@ -7,6 +7,10 @@ use crate::methods::files::{
     FilesListParams, FilesMoveParams, FilesOpenExternalParams, FilesReadParams, FilesRenameParams,
 };
 use crate::methods::ops::{OpsGetParams, OpsHistoryParams, OpsUndoParams};
+use crate::methods::projects::{
+    ProjectsAddFilesParams, ProjectsCreateParams, ProjectsListParams, ProjectsRemoveFilesParams,
+    ProjectsUpdateParams,
+};
 use crate::methods::roots::{
     RootsAddParams, RootsCreateManagedParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
@@ -89,6 +93,21 @@ pub enum Request {
     /// `ops.undo`: reverse an earlier operation.
     #[serde(rename = "ops.undo")]
     OpsUndo(OpsUndoParams),
+    /// `projects.list`: virtual collections.
+    #[serde(rename = "projects.list")]
+    ProjectsList(ProjectsListParams),
+    /// `projects.create`: add a project.
+    #[serde(rename = "projects.create")]
+    ProjectsCreate(ProjectsCreateParams),
+    /// `projects.update`: rename a project or change its description.
+    #[serde(rename = "projects.update")]
+    ProjectsUpdate(ProjectsUpdateParams),
+    /// `projects.add_files`: add indexed files to a project.
+    #[serde(rename = "projects.add_files")]
+    ProjectsAddFiles(ProjectsAddFilesParams),
+    /// `projects.remove_files`: remove files from a project.
+    #[serde(rename = "projects.remove_files")]
+    ProjectsRemoveFiles(ProjectsRemoveFilesParams),
     /// `search.files`: find entries by their name.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesParams),

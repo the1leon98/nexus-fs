@@ -471,7 +471,7 @@ async fn projects_are_created_changed_and_carry_files() {
             )
             .await?
         );
-        assert!(projects::remove_file(conn, project_id, entry_id).await?);
+        assert!(projects::unlink_file(conn, project_id, entry_id).await?);
         Ok(())
     })
     .await

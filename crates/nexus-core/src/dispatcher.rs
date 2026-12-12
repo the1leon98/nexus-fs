@@ -7,7 +7,7 @@ use nexus_protocol::{ErrorCode, NexusError, Request, Response};
 
 use crate::context::RequestContext;
 use crate::error::Result;
-use crate::{Core, files, ops, roots, search, settings, tags, ui};
+use crate::{Core, files, ops, projects, roots, search, settings, tags, ui};
 
 /// Routes one request to its implementation.
 pub(crate) async fn dispatch(
@@ -106,6 +106,36 @@ pub(crate) async fn dispatch(
             ops::undo::undo(core, context, params)
                 .await
                 .map(Response::OpsUndo)
+        }
+        Request::ProjectsList(params) => {
+            require_user(context)?;
+            projects::list(core, context, params)
+                .await
+                .map(Response::ProjectsList)
+        }
+        Request::ProjectsCreate(params) => {
+            require_user(context)?;
+            projects::create(core, context, params)
+                .await
+                .map(Response::ProjectsCreate)
+        }
+        Request::ProjectsUpdate(params) => {
+            require_user(context)?;
+            projects::update(core, context, params)
+                .await
+                .map(Response::ProjectsUpdate)
+        }
+        Request::ProjectsAddFiles(params) => {
+            require_user(context)?;
+            projects::add_files(core, context, params)
+                .await
+                .map(Response::ProjectsAddFiles)
+        }
+        Request::ProjectsRemoveFiles(params) => {
+            require_user(context)?;
+            projects::remove_files(core, context, params)
+                .await
+                .map(Response::ProjectsRemoveFiles)
         }
         Request::SearchFiles(params) => {
             let result = search::files(core, context, params).await?;
@@ -234,6 +264,7 @@ const fn changes(request: &Request) -> bool {
             | Request::FilesOpenExternal(_)
             | Request::OpsHistory(_)
             | Request::OpsGet(_)
+            | Request::ProjectsList(_)
             | Request::SearchFiles(_)
             | Request::SearchContent(_)
             | Request::TagsList(_)

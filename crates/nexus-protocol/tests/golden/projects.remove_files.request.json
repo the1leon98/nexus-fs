@@ -1,0 +1,14 @@
+{
+  "id": 1,
+  "jsonrpc": "2.0",
+  "method": "projects.remove_files",
+  "params": {
+    "project_id": "01900000-0000-7000-8000-0000000000ff",
+    "targets": [
+      {
+        "rel_path": "docs\\Übersicht.txt",
+        "root_id": "01900000-0000-7000-8000-000000000001"
+      }
+    ]
+  }
+}

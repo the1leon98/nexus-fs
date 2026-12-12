@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 /** The six top-level areas of the application. */
-export type RouteId = "home" | "explorer" | "search" | "ai" | "activity" | "settings";
+export type RouteId = "home" | "explorer" | "search" | "ai" | "activity" | "settings" | "projects";
 
 export interface RouteDefinition {
   readonly id: RouteId;

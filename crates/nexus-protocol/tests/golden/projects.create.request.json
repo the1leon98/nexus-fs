@@ -1,0 +1,11 @@
+{
+  "id": 1,
+  "jsonrpc": "2.0",
+  "method": "projects.create",
+  "params": {
+    "ai_context": "Prefer short summaries",
+    "description": "Notes about the project",
+    "name": "Research",
+    "primary_root_id": "01900000-0000-7000-8000-000000000001"
+  }
+}

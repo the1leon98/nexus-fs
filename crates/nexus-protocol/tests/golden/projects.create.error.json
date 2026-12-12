@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": -32000,
+    "data": {
+      "details": {
+        "reason": "duplicate_name"
+      },
+      "nexus_code": "INVALID_ARGUMENT",
+      "retryable": false
+    },
+    "message": "A project with this name exists"
+  },
+  "id": 1,
+  "jsonrpc": "2.0"
+}

@@ -19,6 +19,12 @@ use crate::methods::ops::{
     OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
 };
+use crate::methods::projects::{
+    ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
+    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ProjectsUpdateResult,
+};
 use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
     RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
@@ -138,6 +144,31 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("OpsGetParams", schema_for!(OpsGetParams)),
         ("OpsGetResult", schema_for!(OpsGetResult)),
         ("OpsUndoParams", schema_for!(OpsUndoParams)),
+        ("ProjectRole", schema_for!(ProjectRole)),
+        ("ProjectFileDto", schema_for!(ProjectFileDto)),
+        ("ProjectDto", schema_for!(ProjectDto)),
+        ("ProjectsListParams", schema_for!(ProjectsListParams)),
+        ("ProjectsListResult", schema_for!(ProjectsListResult)),
+        ("ProjectsCreateParams", schema_for!(ProjectsCreateParams)),
+        ("ProjectsCreateResult", schema_for!(ProjectsCreateResult)),
+        ("ProjectsUpdateParams", schema_for!(ProjectsUpdateParams)),
+        ("ProjectsUpdateResult", schema_for!(ProjectsUpdateResult)),
+        (
+            "ProjectsAddFilesParams",
+            schema_for!(ProjectsAddFilesParams),
+        ),
+        (
+            "ProjectsAddFilesResult",
+            schema_for!(ProjectsAddFilesResult),
+        ),
+        (
+            "ProjectsRemoveFilesParams",
+            schema_for!(ProjectsRemoveFilesParams),
+        ),
+        (
+            "ProjectsRemoveFilesResult",
+            schema_for!(ProjectsRemoveFilesResult),
+        ),
         ("SettingDto", schema_for!(SettingDto)),
         ("SettingValue", schema_for!(SettingValue)),
         ("SettingsGetParams", schema_for!(SettingsGetParams)),

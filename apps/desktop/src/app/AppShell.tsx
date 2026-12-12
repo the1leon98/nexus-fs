@@ -22,6 +22,7 @@ import { ExplorerPage } from "../pages/Explorer";
 import { HomePage } from "../pages/Home";
 import { SearchPage, type SearchSeed } from "../pages/Search";
 import { SettingsPage } from "../pages/Settings";
+import { ProjectsPage } from "../pages/Projects";
 
 /** Below this width the sidebar is hidden automatically (UI_SPEC.md 2). */
 const SIDEBAR_MIN_WIDTH = 1040;
@@ -95,6 +96,8 @@ function RouteContent({
   onOpenFolder,
   searchSeed,
   onOpenSearchHit,
+  projectId,
+  onSelectProject,
 }: {
   route: RouteId;
   detailsOpen: boolean;
@@ -103,6 +106,8 @@ function RouteContent({
   onOpenFolder: () => void;
   searchSeed: SearchSeed;
   onOpenSearchHit: (hit: SearchHit) => void;
+  projectId: string | null;
+  onSelectProject: (projectId: string) => void;
 }) {
   switch (route) {
     case "home":
@@ -115,6 +120,8 @@ function RouteContent({
       return <ActivityPage />;
     case "settings":
       return <SettingsPage />;
+    case "projects":
+      return <ProjectsPage projectId={projectId} onSelect={onSelectProject} />;
     case "explorer":
     default:
       return (
@@ -144,6 +151,15 @@ function ShellLayout() {
     tagIds: [],
     nonce: 0,
   });
+  const [projectId, setProjectId] = useState<string | null>(null);
+
+  const openProject = useCallback(
+    (id: string) => {
+      setProjectId(id);
+      navigate("projects");
+    },
+    [navigate],
+  );
 
   const openSearch = useCallback(
     (query: string, tagIds: readonly string[] = [], tagLabel?: string) => {
@@ -181,7 +197,9 @@ function ShellLayout() {
   const folderBack = route === "explorer" && workspace.canGoBack;
   const folderForward = route === "explorer" && workspace.canGoForward;
   const pageLabel =
-    routes.find((entry) => entry.id === route)?.label ?? "Explorer";
+    route === "projects"
+      ? "Projects"
+      : (routes.find((entry) => entry.id === route)?.label ?? "Explorer");
   // The toolbar shows the page name outside the Explorer, like the reference screens (S4-06 review).
   const toolbarBreadcrumb =
     route === "explorer"
@@ -248,6 +266,7 @@ function ShellLayout() {
               <Sidebar
                 onOpenExplorer={() => navigate("explorer")}
                 onOpenTag={(tag) => openSearch("", [tag.tag_id], tag.name)}
+                onOpenProject={openProject}
               />
             ) : null}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -282,6 +301,8 @@ function ShellLayout() {
                     onOpenFolder={() => navigate("explorer")}
                     searchSeed={searchSeed}
                     onOpenSearchHit={openSearchHit}
+                    projectId={projectId}
+                    onSelectProject={setProjectId}
                   />
                 </main>
               </div>

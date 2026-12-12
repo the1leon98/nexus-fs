@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": -32000,
+    "data": {
+      "nexus_code": "TOO_LARGE",
+      "retryable": false
+    },
+    "message": "At most 1000 files can be added or removed at once"
+  },
+  "id": 1,
+  "jsonrpc": "2.0"
+}

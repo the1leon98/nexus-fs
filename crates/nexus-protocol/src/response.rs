@@ -8,6 +8,10 @@ use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
 use crate::methods::ops::{OpsGetResult, OpsHistoryResult};
+use crate::methods::projects::{
+    ProjectsAddFilesResult, ProjectsCreateResult, ProjectsListResult, ProjectsRemoveFilesResult,
+    ProjectsUpdateResult,
+};
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::search::{SearchContentResult, SearchFilesResult};
 use crate::methods::settings::{SettingsGetResult, SettingsSetResult};
@@ -90,6 +94,21 @@ pub enum Response {
     /// `ops.undo`: the recorded undo operation.
     #[serde(rename = "ops.undo")]
     OpsUndo(OperationResultDto),
+    /// `projects.list`: virtual collections.
+    #[serde(rename = "projects.list")]
+    ProjectsList(ProjectsListResult),
+    /// `projects.create`: the new project.
+    #[serde(rename = "projects.create")]
+    ProjectsCreate(ProjectsCreateResult),
+    /// `projects.update`: the changed project.
+    #[serde(rename = "projects.update")]
+    ProjectsUpdate(ProjectsUpdateResult),
+    /// `projects.add_files`: the project after the change.
+    #[serde(rename = "projects.add_files")]
+    ProjectsAddFiles(ProjectsAddFilesResult),
+    /// `projects.remove_files`: the project after the change.
+    #[serde(rename = "projects.remove_files")]
+    ProjectsRemoveFiles(ProjectsRemoveFilesResult),
     /// `search.files`: entries whose name matches.
     #[serde(rename = "search.files")]
     SearchFiles(SearchFilesResult),
