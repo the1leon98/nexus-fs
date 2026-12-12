@@ -145,7 +145,9 @@ Full documentation:
 - [x] **Sprint 2 – Storage & file engine (read):** storage roots, safe path handling, folder browsing
 - [x] **Sprint 3 – Index:** initial scan, change detection, reconciliation, live desktop updates
 - [x] **Sprint 4 – Search & navigation:** name and content search, grid/list, tags, previews
-- [ ] **Sprint 5 – Operations & safety:** create/edit/move/delete with log, snapshots, undo, crash recovery
+- [ ] **Sprint 5 – Operations & safety:** create, edit, rename, move, copy and recycle-bin delete in
+  the app; write-ahead operation log, snapshots, one-click undo, crash recovery, managed folder,
+  read-only `nexus` CLI and projects
 - [ ] **Sprint 6 – Service & MCP:** background service, CLI, MCP tools, permissions, approvals
 - [ ] **Sprint 7 – AI gateway:** local & cloud models with controlled context sharing
 - [ ] **Sprint 8 – Quality & release:** benchmarks, security review, installer, v0.1.0
@@ -169,8 +171,9 @@ nexus-fs/
 
 NEXUS FS is under active development. [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites,
 the setup steps and the build commands; `./scripts/check.ps1` runs every quality gate in one go.
-The manual test plan for the current version is in
-[`docs/test-plans/sprint-4-manual.md`](docs/test-plans/sprint-4-manual.md).
+The manual test plan for the current development version is in
+[`docs/test-plans/sprint-5-manual.md`](docs/test-plans/sprint-5-manual.md). The plan for the released
+`0.1.0-dev.4` stays in [`docs/test-plans/sprint-4-manual.md`](docs/test-plans/sprint-4-manual.md).
 
 ## Managed folder and uninstalling
 

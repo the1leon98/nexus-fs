@@ -4,9 +4,17 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [Unreleased]
+## [0.1.0-dev.5]
 
 ### Added
+- `nexus-bench` measures the Sprint-5 file actions through the core: renaming 100 files, moving 100
+  files in one operation, and editing a 1 MiB text file with its snapshot plus the undo of that
+  edit. The reports are `docs/benchmarks/2026-12-12_S5_675e182*.md`, including the comparison with
+  Sprint 4 and every deterioration above 20 % (S5-12).
+- The manual test plan for this version is `docs/test-plans/sprint-5-manual.md` (S5-12): managed
+  folder, greeting, all file actions, the three conflict choices, the recycle bin limits on removable
+  drives, undo through the toast, Ctrl+Z and Activity, a crash during a copy, projects and the CLI
+  checks.
 - A managed storage area: `roots.create_managed` creates `%USERPROFILE%\NEXUS` (or a chosen path)
   through the checked file engine, adopts an empty folder and refuses a non-empty one. System
   folders, the NEXUS data folder, links and overlapping roots are rejected, and no file is ever
@@ -98,6 +106,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- The reproducible screenshots now freeze the clock of the page (`page.clock.setFixedTime`). Before,
+  the status bar showed the real end of the mocked index run, so every run rewrote all nine PNGs and
+  the README promise of byte-identical images was false. Two consecutive runs are byte-identical
+  again (S5-12).
 - A copied folder shows its whole content immediately: the copied subtree is read into the index
   once after the copy instead of waiting for the watcher (S5-10).
 - The scan for snapshot rows whose file disappeared now walks **all** rows with a keyset cursor; the
