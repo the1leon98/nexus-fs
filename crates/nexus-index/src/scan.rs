@@ -621,6 +621,50 @@ pub(crate) async fn collect_tree(
     Ok((folders, cancelled))
 }
 
+/// Reads one folder and every folder below it into memory.
+///
+/// Used after NEXUS itself copied a folder tree: the copied folder and its whole content are
+/// indexed at once, so opening any of them does not wait for the watcher (S5-10).
+pub(crate) async fn collect_subtree(
+    context: RootContext,
+    rel_path: String,
+    cancel: Arc<AtomicBool>,
+) -> Result<(Vec<ScannedFolder>, bool)> {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(SCAN_BUFFER);
+    let supports_file_ids = context.supports_file_ids;
+    let thread_cancel = Arc::clone(&cancel);
+    let task = tokio::task::spawn_blocking(move || -> std::result::Result<(), FsError> {
+        let handle = context.handle;
+        let scope = handle.scope(&rel_path, Links::Deny)?;
+        let name = rel_path.rsplit('\\').next().unwrap_or(&rel_path);
+        let meta = meta_for(&scope, &rel_path, name, supports_file_ids)?;
+        traverse_from(
+            &handle,
+            scope,
+            meta,
+            supports_file_ids,
+            &thread_cancel,
+            &sender,
+        );
+        Ok(())
+    });
+    let mut folders = Vec::new();
+    let mut cancelled = false;
+    while let Some(message) = receiver.recv().await {
+        match message {
+            ScanMessage::Folder(folder) => folders.push(*folder),
+            ScanMessage::Cancelled => {
+                cancelled = true;
+                break;
+            }
+            ScanMessage::Done => break,
+        }
+    }
+    drop(receiver);
+    task.await??;
+    Ok((folders, cancelled))
+}
+
 impl ScanSummary {
     /// Adds one scanned folder to the counters.
     pub(crate) fn add_folder(&mut self, folder: &ScannedFolder) {

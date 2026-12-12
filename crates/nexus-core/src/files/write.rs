@@ -938,6 +938,7 @@ pub(crate) async fn update_index(
         return;
     };
     let mut events = Vec::new();
+    let mut copied_folders = Vec::new();
     for (step, item) in plan.steps.iter().zip(&result.items) {
         if item.status != ItemStatus::Done {
             continue;
@@ -949,6 +950,9 @@ pub(crate) async fn update_index(
         match step.action {
             OperationAction::Mkdir | OperationAction::Create | OperationAction::Copy => {
                 if let Some(path) = path(step.dst_path.as_ref()) {
+                    if step.action == OperationAction::Copy {
+                        copied_folders.push(path.clone());
+                    }
                     events.push(FsEvent::Created(path));
                 }
             }
@@ -973,6 +977,16 @@ pub(crate) async fn update_index(
     }
     if !events.is_empty() {
         core.index.apply_change(root, &events).await;
+    }
+    // The parent comparison adds a copied folder only. Read the copy once so its whole content is
+    // visible immediately, without waiting for the watcher (S5-10).
+    for folder in copied_folders {
+        if matches!(
+            entry_kind(current_root.clone(), folder.clone()).await,
+            Ok(EntryKind::Dir)
+        ) {
+            core.index.reconcile_subtree(root, &folder).await;
+        }
     }
 }
 

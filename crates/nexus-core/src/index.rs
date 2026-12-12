@@ -836,6 +836,38 @@ impl IndexService {
         self.report_changes(root, &summary);
     }
 
+    /// Indexes a copied folder and its whole content right away (S5-10).
+    ///
+    /// A plain `Created` event makes the parent add the new folder, but not its children. After a
+    /// folder copy the Explorer must show the copied content at once, so the whole subtree is read
+    /// from disk and compared with the index here.
+    pub(crate) async fn reconcile_subtree(&self, root: &StorageRoot, rel_path: &str) {
+        let generation = self.next_generation();
+        match self
+            .inner
+            .indexer
+            .reconcile_subtree(root, rel_path, generation)
+            .await
+        {
+            Ok(summary) => {
+                self.inner.events.send(Event::IndexChanged {
+                    root_id: root.root_id,
+                    rel_path: rel_path.to_owned(),
+                });
+                // The files of the copy are new, so their text has to be indexed as well.
+                self.content_changed(root, &[], summary.inserted > 0 || summary.updated > 0);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    root_id = %root.root_id,
+                    rel_path,
+                    %error,
+                    "a copied folder could not be indexed"
+                );
+            }
+        }
+    }
+
     /// Sends the change events and queues the content work for an applied summary.
     fn report_changes(&self, root: &StorageRoot, summary: &EventSummary) {
         for folder in &summary.folders {

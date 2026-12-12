@@ -19,8 +19,8 @@ use nexus_protocol::RootId;
 use crate::Indexer;
 use crate::error::{IndexError, Result};
 use crate::scan::{
-    BATCH_SIZE, EntryMeta, RootContext, ScanProgress, ScannedFolder, collect_tree, find_folder_id,
-    meta_for, now_ms, open_root, read_folder,
+    BATCH_SIZE, EntryMeta, RootContext, ScanProgress, ScannedFolder, collect_subtree, collect_tree,
+    find_folder_id, meta_for, now_ms, open_root, read_folder,
 };
 
 /// Result of a reconciliation.
@@ -162,6 +162,42 @@ impl Indexer {
             &mut loaded,
             true,
             &mut summary,
+        )
+        .await?;
+        Ok(summary)
+    }
+
+    /// Compares one folder and its whole subtree with the index (S5-10).
+    ///
+    /// Used after NEXUS copied a folder: every folder of the copy is read once, so `files.list`
+    /// shows the copied content immediately and does not wait for the watcher (D-137).
+    ///
+    /// # Errors
+    /// Fails if the root is not available or the database reports an error. Unreadable folders
+    /// become `stale` and keep their entries.
+    pub async fn reconcile_subtree(
+        &self,
+        root: &StorageRoot,
+        rel_path: &str,
+        generation: i64,
+    ) -> Result<ReconcileSummary> {
+        let context = open_root(&self.db, root).await?;
+        let supports_file_ids = context.supports_file_ids;
+        let rel_path = rel_path.trim_matches('\\').to_owned();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (folders, cancelled) = collect_subtree(context, rel_path, cancel).await?;
+        let mut summary = ReconcileSummary {
+            cancelled,
+            ..ReconcileSummary::default()
+        };
+        let mut progress = |_progress: ScanProgress| {};
+        self.apply_tree(
+            root.root_id,
+            generation,
+            supports_file_ids,
+            &folders,
+            &mut summary,
+            &mut progress,
         )
         .await?;
         Ok(summary)
