@@ -31,7 +31,9 @@ use crate::methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,
 };
-use crate::methods::system::{IndexStatusInfo, SnapshotStatusInfo, StatusInfo, SystemStatusParams};
+use crate::methods::system::{
+    IndexStatusInfo, RecoveryStatusInfo, SnapshotStatusInfo, StatusInfo, SystemStatusParams,
+};
 use crate::methods::tags::{
     TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult,
     TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams,
@@ -66,6 +68,7 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("StatusInfo", schema_for!(StatusInfo)),
         ("IndexStatusInfo", schema_for!(IndexStatusInfo)),
         ("SnapshotStatusInfo", schema_for!(SnapshotStatusInfo)),
+        ("RecoveryStatusInfo", schema_for!(RecoveryStatusInfo)),
         ("Event", schema_for!(Event)),
         ("RootKind", schema_for!(RootKind)),
         ("RootStatus", schema_for!(RootStatus)),

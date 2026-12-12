@@ -36,6 +36,29 @@ pub struct SnapshotStatusInfo {
     pub limit_bytes: u64,
 }
 
+/// Result of the startup recovery after an unexpected stop (DATABASE.md 10, S5-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RecoveryStatusInfo {
+    /// When the recovery ran, in Unix milliseconds.
+    pub recovered_at: i64,
+    /// Operations that were `running` when the process stopped.
+    pub operations: u32,
+    /// Pending items that were recognised as executed.
+    pub items_done: u32,
+    /// Pending items that were not executed or could not be classified.
+    pub items_failed: u32,
+    /// Own temp files that were removed in the affected folders.
+    pub temp_files_removed: u64,
+    /// Snapshots removed because they expired or exceeded the size limit.
+    pub snapshots_purged: u64,
+    /// Snapshot rows that lost their file.
+    pub snapshots_missing: u64,
+    /// Snapshot files that no row referred to and that were removed.
+    pub snapshots_orphaned: u64,
+    /// Whether a valid backup replaced a damaged database.
+    pub database_restored: bool,
+}
+
 /// Result of `system.status`: version, uptime, root availability, index progress and snapshots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct StatusInfo {
@@ -55,4 +78,7 @@ pub struct StatusInfo {
     /// Snapshot usage. Optional so that the protocol stays 1.x.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshots: Option<SnapshotStatusInfo>,
+    /// What the startup recovery did, if it had anything to report. Optional and additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<RecoveryStatusInfo>,
 }

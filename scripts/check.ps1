@@ -177,6 +177,31 @@ try {
         }
     }
 
+    <#
+        Proves that the fault-injection feature can never reach a release build (S5-07):
+        1. Neither the desktop app nor nexusd enables the feature.
+        2. A release check with the feature fails because of the compile_error guard.
+        3. The same release check without the feature compiles.
+    #>
+    function Test-FaultInjectionIsDebugOnly {
+        foreach ($package in @('nexus-desktop', 'nexusd')) {
+            $tree = & cargo tree -e features -p $package 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw ('cargo tree failed for {0}.' -f $package)
+            }
+            if (($tree | Out-String) -match 'fault-injection') {
+                throw ('{0} enables the fault-injection feature; releases must not contain it.' -f $package)
+            }
+        }
+
+        & cargo check --release -p nexus-core --features fault-injection 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            throw 'a release build with fault-injection compiled; the compile_error guard is missing.'
+        }
+
+        Invoke-Native -FilePath 'cargo' -Arguments @('check', '--release', '-p', 'nexus-core')
+    }
+
     $steps = @(
         [pscustomobject]@{
             Name   = 'public-repo-guard'
@@ -205,6 +230,17 @@ try {
         [pscustomobject]@{
             Name   = 'cargo test'
             Action = { Invoke-Native -FilePath 'cargo' -Arguments @('test', '--workspace') }
+        }
+        [pscustomobject]@{
+            Name   = 'fault injection tests'
+            Action = {
+                Invoke-Native -FilePath 'cargo' -Arguments @('test', '-p', 'nexus-core', '--features', 'fault-injection', '--test', 'recovery')
+                Invoke-Native -FilePath 'cargo' -Arguments @('clippy', '-p', 'nexus-core', '--features', 'fault-injection', '--all-targets', '--', '-D', 'warnings')
+            }
+        }
+        [pscustomobject]@{
+            Name   = 'fault injection is debug only'
+            Action = { Test-FaultInjectionIsDebugOnly }
         }
         [pscustomobject]@{
             Name   = 'crate dependency graph'

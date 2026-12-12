@@ -966,6 +966,74 @@
       ],
       "type": "object"
     },
+    "RecoveryStatusInfo": {
+      "description": "Result of the startup recovery after an unexpected stop (DATABASE.md 10, S5-07).",
+      "properties": {
+        "database_restored": {
+          "description": "Whether a valid backup replaced a damaged database.",
+          "type": "boolean"
+        },
+        "items_done": {
+          "description": "Pending items that were recognised as executed.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "items_failed": {
+          "description": "Pending items that were not executed or could not be classified.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operations": {
+          "description": "Operations that were `running` when the process stopped.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "recovered_at": {
+          "description": "When the recovery ran, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "snapshots_missing": {
+          "description": "Snapshot rows that lost their file.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "snapshots_orphaned": {
+          "description": "Snapshot files that no row referred to and that were removed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "snapshots_purged": {
+          "description": "Snapshots removed because they expired or exceeded the size limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "temp_files_removed": {
+          "description": "Own temp files that were removed in the affected folders.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "recovered_at",
+        "operations",
+        "items_done",
+        "items_failed",
+        "temp_files_removed",
+        "snapshots_purged",
+        "snapshots_missing",
+        "snapshots_orphaned",
+        "database_restored"
+      ],
+      "type": "object"
+    },
     "RootDto": {
       "description": "A storage root.",
       "properties": {
@@ -1347,6 +1415,17 @@
         "protocol_version": {
           "description": "Protocol version in `\"MAJOR.MINOR\"` form.",
           "type": "string"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecoveryStatusInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the startup recovery did, if it had anything to report. Optional and additive."
         },
         "roots_online": {
           "description": "Number of roots that are currently online.",

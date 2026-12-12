@@ -10,6 +10,7 @@ import { useUiData } from "../app/uiData";
 import { useWorkspace } from "../app/workspace";
 import { useFolderSummaries, summaryKey } from "../data/useFolderSummaries";
 import { useDisplayName } from "../data/useSettings";
+import { recoveryHasActivity, recoverySummary, useRecoveryNotice } from "../data/useRecoveryNotice";
 import { describeError } from "../lib/errors";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
@@ -88,6 +89,8 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
   const ui = useUiData();
   const now = new Date();
   const displayName = useDisplayName();
+  const recovery = useRecoveryNotice();
+  const [recoveryHidden, setRecoveryHidden] = useState(false);
   const [menu, setMenu] = useState<HomeMenu | null>(null);
   const [toast, setToast] = useState<HomeToast | null>(null);
 
@@ -204,6 +207,28 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
       <p className="mb-0 mt-1 text-3xl font-semibold tracking-[-0.02em] text-text-primary">
         {greetingLine(now.getHours(), displayName)}
       </p>
+
+      {recovery !== null && recoveryHasActivity(recovery) && !recoveryHidden ? (
+        <div className="mt-4 flex items-start gap-3 rounded-xl border border-status-warning/40 bg-surface-card px-4 py-3">
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-1.5 w-1.5 flex-none rounded-full bg-status-warning"
+          />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-medium text-text-secondary">
+              Checked after an unexpected stop
+            </span>
+            <span className="text-sm text-text-faint">{recoverySummary(recovery)}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRecoveryHidden(true)}
+            className="ml-auto flex h-7 flex-none items-center rounded-lg px-2 text-sm text-text-faint hover:bg-surface-hover hover:text-text-primary"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       <SectionTitle title="Pinned" count={pinnedCards.length} />
       {pinnedCards.length === 0 ? (

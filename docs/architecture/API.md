@@ -122,7 +122,10 @@ Gemeinsame Typen:
 `index.last_finished_at` (Unix-ms) ist das Ende des letzten erfolgreichen Laufs über alle Roots aus `scan_runs`; es fehlt,
 solange kein Lauf abgeschlossen ist. Das Feld fehlt insgesamt, solange kein Root eingerichtet ist; die Erweiterung ist
 additiv (Protokoll bleibt 1.x). `snapshots` (optional) meldet `count`, `used_bytes` und `limit_bytes` der Snapshots;
-das Feld ist additiv.
+das Feld ist additiv. `recovery` (optional, additiv) meldet nach einem nicht sauberen Ende, was die
+Start-Wiederherstellung getan hat (`recovered_at`, `operations`, `items_done`, `items_failed`,
+`temp_files_removed`, `snapshots_purged`, `snapshots_missing`, `snapshots_orphaned`,
+`database_restored`); es fehlt, wenn nichts zu berichten ist.
 
 Lesende Dateimethoden (S2-07):
 - Alle außer `files.list` haben ein Feld `target` vom Typ `PathRef`. `file_id` braucht den Index und ergibt bis dahin

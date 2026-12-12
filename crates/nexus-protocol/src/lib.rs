@@ -48,7 +48,9 @@ pub use methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,
 };
-pub use methods::system::{IndexStatusInfo, SnapshotStatusInfo, StatusInfo, SystemStatusParams};
+pub use methods::system::{
+    IndexStatusInfo, RecoveryStatusInfo, SnapshotStatusInfo, StatusInfo, SystemStatusParams,
+};
 pub use methods::tags::{
     TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult,
     TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams,

@@ -52,6 +52,7 @@ mod tests {
                     roots_total: 0,
                     index: None,
                     snapshots: None,
+                    recovery: None,
                 })),
                 _ => Err(NexusError::new(ErrorCode::NotFound, "mock-error")),
             };

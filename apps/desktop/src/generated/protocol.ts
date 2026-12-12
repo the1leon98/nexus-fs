@@ -1222,6 +1222,48 @@ export interface RecentEntryDto {
 }
 
 /**
+ * Result of the startup recovery after an unexpected stop (DATABASE.md 10, S5-07).
+ */
+export interface RecoveryStatusInfo {
+  /**
+   * Whether a valid backup replaced a damaged database.
+   */
+  database_restored: boolean;
+  /**
+   * Pending items that were recognised as executed.
+   */
+  items_done: number;
+  /**
+   * Pending items that were not executed or could not be classified.
+   */
+  items_failed: number;
+  /**
+   * Operations that were `running` when the process stopped.
+   */
+  operations: number;
+  /**
+   * When the recovery ran, in Unix milliseconds.
+   */
+  recovered_at: number;
+  /**
+   * Snapshot rows that lost their file.
+   */
+  snapshots_missing: number;
+  /**
+   * Snapshot files that no row referred to and that were removed.
+   */
+  snapshots_orphaned: number;
+  /**
+   * Snapshots removed because they expired or exceeded the size limit.
+   */
+  snapshots_purged: number;
+  /**
+   * Own temp files that were removed in the affected folders.
+   */
+  temp_files_removed: number;
+}
+
+/**
  * A protocol request, tagged by its method name.
  *
  * Serialized form: `{"method": "system.status", "params": {}}`.
@@ -2144,6 +2186,10 @@ export interface StatusInfo {
    * Protocol version in `"MAJOR.MINOR"` form.
    */
   protocol_version: string;
+  /**
+   * What the startup recovery did, if it had anything to report. Optional and additive.
+   */
+  recovery?: RecoveryStatusInfo | null;
   /**
    * Number of roots that are currently online.
    */

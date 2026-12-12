@@ -41,6 +41,7 @@ fn status_info() -> StatusInfo {
         roots_total: 3,
         index: None,
         snapshots: None,
+        recovery: None,
     }
 }
 

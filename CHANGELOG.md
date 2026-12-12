@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- The core now recovers interrupted operations at startup, before it answers the first request. Every
+  `pending` item is classified from the state on disk: equal to `post_*` becomes `done`, equal to
+  `pre_*` becomes `failed` (`RECOVERY_NOT_EXECUTED`), anything else becomes `failed`
+  (`RECOVERY_UNCLEAR`). Nothing is repeated, rolled back or deleted; the result and a `recovery` audit
+  event are stored, and `system.status.recovery` plus a Home notice report it (REC-01, REC-02, S5-07).
+- Left-over `*.nexus-tmp-*` files older than one hour are removed only in the folders of recovered
+  items and only through `cleanup_temp`. Orphaned snapshot files (no row) are removed after seven days
+  only through `delete_snapshot_file`; rows without a file become `missing` (REC-03, S5-07).
+- The database is copied once per day with `VACUUM INTO` (seven copies kept). If `PRAGMA quick_check`
+  fails at startup, the damaged file is renamed to `nexus.db.corrupt-<timestamp>` and the newest valid
+  copy is restored; without a copy a new database is created (REC-04, S5-07).
+- `fault-injection` adds defined crash points after `pending`, after the file system action and inside
+  `write_atomic`. A `compile_error!` and a `check.ps1` step reject the feature in release builds, and
+  `check.ps1` runs the recovery tests with the feature (S5-07).
 - `ops.history`, `ops.get` and `ops.undo` are available. An undo is a new operation with `undo_of`; it
   checks the current state against `post_*` and answers `UNDO_NOT_POSSIBLE` with `changed_since`,
   `target_exists`, `snapshot_missing`, `already_undone` or `restore_from_recycle_bin` when the reversal
@@ -53,6 +67,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- The scan for snapshot rows whose file disappeared now walks **all** rows with a keyset cursor; the
+  first page being complete no longer hides a later missing file (S5-05 review finding 1, S5-07).
+- `operation_items` now records the observed `post_*` values while the item is still `pending`, so a
+  crash after the file system action but before `done` is recognised as executed (REC-02, S5-07).
 - The recycle bin re-reads the item's path from its handle after pinning the parent. If the item moved
   in between, NEXUS aborts without handing anything to the shell (S5-03 review, SECURITY.md 6).
 - Deleting through the recycle bin refuses an operation that would delete permanently: a progress
