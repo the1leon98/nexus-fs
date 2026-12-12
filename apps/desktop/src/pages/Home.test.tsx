@@ -73,7 +73,7 @@ describe("HomePage", () => {
     expect(screen.getAllByText(/Opened /).length).toBeGreaterThan(0);
 
     expect(screen.getByText("Nothing pending")).toBeTruthy();
-    expect(screen.getByText(/No activity yet/)).toBeTruthy();
+    expect(await screen.findByText(/Rename Invoice_HS-2026-014\.pdf/)).toBeTruthy();
   });
 
   it("opens a pinned folder and asks the shell to show the Explorer", async () => {

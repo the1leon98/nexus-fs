@@ -7,11 +7,14 @@ import { ContextMenu } from "../components/ContextMenu";
 import { FolderCard } from "../components/FolderCard";
 import { Toast } from "../components/Toast";
 import { useUiData } from "../app/uiData";
+import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
 import { useFolderSummaries, summaryKey } from "../data/useFolderSummaries";
 import { useDisplayName } from "../data/useSettings";
 import { recoveryHasActivity, recoverySummary, useRecoveryNotice } from "../data/useRecoveryNotice";
 import { describeError } from "../lib/errors";
+import { operationStatusLabel } from "../lib/operationText";
+import { operationTimeLabel } from "../lib/operations";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
 export function greetingForHour(hour: number): string {
@@ -87,6 +90,7 @@ interface HomeToast {
 export function HomePage({ onOpenFolder }: HomePageProps) {
   const workspace = useWorkspace();
   const ui = useUiData();
+  const operations = useOperations();
   const now = new Date();
   const displayName = useDisplayName();
   const recovery = useRecoveryNotice();
@@ -199,6 +203,7 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
 
   const pinnedCards = cardsFor(pinned, "pinned");
   const recentCards = cardsFor(recent, "recent");
+  const recentOperations = operations.history.slice(0, 3);
 
   return (
     <div className="h-full overflow-y-auto px-7 py-6">
@@ -302,8 +307,29 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
           <span className="text-base text-text-faint">Nothing pending</span>
         </div>
 
-        <div className="flex min-h-24 items-center justify-center rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-base text-text-placeholder">
-          No activity yet. Approvals and history arrive in Sprint 6.
+        <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-border-default bg-surface-panel px-4 py-3">
+          {recentOperations.length === 0 ? (
+            <span className="text-base text-text-placeholder">
+              No operations yet. File actions you make in NEXUS appear here.
+            </span>
+          ) : (
+            recentOperations.map((entry) => (
+              <div
+                key={entry.op_id}
+                className="flex items-baseline gap-3 border-b border-border-subtle pb-2 last:border-b-0 last:pb-0"
+              >
+                <span className="w-24 flex-none text-sm text-text-faint">
+                  {operationTimeLabel(entry.created_at, now)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-base text-text-secondary" title={entry.summary}>
+                  {entry.summary}
+                </span>
+                <span className="flex-none text-sm text-text-faint">
+                  {operationStatusLabel(entry.status)}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

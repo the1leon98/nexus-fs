@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithWorkspace } from "../test/workspace";
 import { ActivityPage } from "./Activity";
 
+beforeEach(() => {
+  vi.stubEnv("VITE_NEXUS_MOCK", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("ActivityPage", () => {
-  it("stays honestly empty until approvals and history exist", () => {
+  it("shows the operation history with the honest recovery note", async () => {
     renderWithWorkspace(<ActivityPage />);
 
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
@@ -14,13 +22,28 @@ describe("ActivityPage", () => {
     expect(screen.getByLabelText("0 pending approvals")).toBeTruthy();
     expect(screen.getByText(/Nothing waiting for your approval/)).toBeTruthy();
     expect(screen.getByRole("region", { name: "History" })).toBeTruthy();
-    expect(screen.getByText("No history entries for this filter.")).toBeTruthy();
+
+    expect(
+      await screen.findByText(
+        "Rename Invoice_HS-2026-014.pdf to Invoice_HS-2026-015.pdf",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "NEXUS could not tell whether this step ran. Please check the file yourself.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Restore deleted files in the Windows recycle bin."),
+    ).toBeTruthy();
   });
 
-  it("reports unavailable undo instead of faking a success", () => {
+  it("reports that this session has nothing to undo", async () => {
     renderWithWorkspace(<ActivityPage />);
 
     fireEvent.click(screen.getByRole("button", { name: /Undo last/ }));
-    expect(screen.getByRole("status").textContent).toContain("Available in a later version");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Nothing to undo from this session.",
+    );
   });
 });

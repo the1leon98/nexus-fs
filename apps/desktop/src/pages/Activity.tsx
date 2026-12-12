@@ -1,22 +1,163 @@
-import { useState } from "react";
-import { Undo2 } from "lucide-react";
-import type { HistoryEntry } from "../demo/demoData";
-import { HistoryList, type HistoryFilter } from "../components/HistoryList";
+import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Undo2 } from "lucide-react";
+import type { OperationDetailDto, OperationSummaryDto } from "../generated/protocol";
+import type { HistoryFilter } from "../components/HistoryList";
+import { Avatar } from "../components/Avatar";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Toast } from "../components/Toast";
+import { useOperations } from "../data/useOperations";
+import { nexusCall } from "../lib/nexus";import {
+  describeOperationError,
+  isUndoable,
+  itemErrorText,
+  operationKindLabel,
+  operationOutcomeText,
+  operationStatusLabel,
+} from "../lib/operationText";
+import { operationClockLabel, operationTouchesFolder } from "../lib/operations";
+import { isEditableTarget, isPlainControl } from "../lib/shortcuts";
 
 interface ToastState {
   readonly message: string;
   readonly tone: "success" | "info";
 }
 
+interface UndoConfirmState {
+  readonly opId: string;
+  readonly summary: string;
+}
+
+const filters: readonly { id: HistoryFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "you", label: "You" },
+  { id: "agents", label: "Agents" },
+];
+
+function isUser(principal: string): boolean {
+  return principal.startsWith("user:");
+}
+
+function filterMatches(entry: OperationSummaryDto, filter: HistoryFilter): boolean {
+  if (filter === "all") {
+    return true;
+  }
+  return filter === "you" ? isUser(entry.principal) : !isUser(entry.principal);
+}
+
+/** "Today", "Yesterday" or a short date, used for the history groups. */
+function dayLabel(createdAt: number, now = new Date()): string {
+  const date = new Date(createdAt);
+  const sameDay = (other: Date) =>
+    date.getFullYear() === other.getFullYear() &&
+    date.getMonth() === other.getMonth() &&
+    date.getDate() === other.getDate();
+  if (sameDay(now)) {
+    return "Today";
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(yesterday)) {
+    return "Yesterday";
+  }
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
 /**
- * Activity stays honest until Sprint 6: approvals and the history come from the core then, so the
- * view shows empty states instead of invented agent proposals.
+ * Activity: the real operation history with details and undo (UI_SPEC.md 4.5, S5-10).
+ *
+ * Every entry comes from `ops.history`; `ops.get` fills the expanded details. Undo is offered only
+ * where the core allows it, and an operation that created or copied a folder warns first that the
+ * whole folder goes to the recycle bin.
  */
 export function ActivityPage() {
+  const operations = useOperations();
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [toast, setToast] = useState<ToastState | null>(null);
-  const history: readonly HistoryEntry[] = [];
+  const [details, setDetails] = useState<Readonly<Record<string, OperationDetailDto>>>({});
+  const [expanded, setExpanded] = useState<readonly string[]>([]);
+  const [undoConfirm, setUndoConfirm] = useState<UndoConfirmState | null>(null);
+
+  const history = operations.history;
+  const visible = history.filter((entry) => filterMatches(entry, filter));
+
+  async function toggleDetails(opId: string) {
+    if (expanded.includes(opId)) {
+      setExpanded((current) => current.filter((id) => id !== opId));
+      return;
+    }
+    setExpanded((current) => [...current, opId]);
+    if (details[opId] !== undefined) {
+      return;
+    }
+    try {
+      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      setDetails((current) => ({ ...current, [opId]: result.operation }));
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  async function performUndo(opId: string) {
+    setUndoConfirm(null);
+    try {
+      await operations.undo(opId);
+      setToast({ message: "The operation was undone.", tone: "success" });
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  async function requestUndo(opId: string, summary: string) {
+    try {
+      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      if (await operationTouchesFolder(result.operation)) {
+        setUndoConfirm({ opId, summary });
+        return;
+      }
+      await performUndo(opId);
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "info" });
+    }
+  }
+
+  function undoLast() {
+    const last = operations.lastSessionOperation;
+    if (last === null) {
+      setToast({ message: "Nothing to undo from this session.", tone: "info" });
+      return;
+    }
+    void requestUndo(last.op_id, last.summary);
+  }
+
+  // Ctrl+Z also works on the Activity page; a text field keeps its own undo.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target) || undoConfirm !== null) {
+        return;
+      }
+      if (isPlainControl(event) && !event.shiftKey && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        undoLast();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const groups: { label: string; entries: OperationSummaryDto[] }[] = [];
+  for (const entry of visible) {
+    const label = dayLabel(entry.created_at);
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.label === label) {
+      last.entries.push(entry);
+    } else {
+      groups.push({ label, entries: [entry] });
+    }
+  }
 
   return (
     <div className="h-full overflow-y-auto px-7 py-6">
@@ -26,12 +167,12 @@ export function ActivityPage() {
             Activity
           </h1>
           <p className="m-0 mt-1 text-base text-text-subtle">
-            Every change by you and your agents. Each one can be undone.
+            Every change by you and your agents. Each one can be undone where NEXUS still can.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setToast({ message: "Available in a later version", tone: "info" })}
+          onClick={undoLast}
           className="flex h-8 flex-none items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
         >
           <Undo2 size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -56,14 +197,169 @@ export function ActivityPage() {
         Nothing waiting for your approval. Approvals arrive in Sprint 6.
       </div>
 
-      <div className="mt-7">
-        <HistoryList
-          entries={history}
-          filter={filter}
-          onFilterChange={setFilter}
-          onUndo={() => setToast({ message: "Available in a later version", tone: "info" })}
+      <section aria-label="History" className="mt-7 flex flex-col gap-3">
+        <div className="flex items-center">
+          <h2 className="m-0 flex-1 text-lg font-semibold">History</h2>
+          <div
+            role="group"
+            aria-label="Filter history"
+            className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+          >
+            {filters.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={filter === item.id}
+                onClick={() => setFilter(item.id)}
+                className={`h-7 rounded-md px-3 text-base ${
+                  filter === item.id
+                    ? "bg-surface-hover-strong text-text-primary"
+                    : "text-text-faint hover:text-text-secondary"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {operations.error !== null ? (
+          <p className="m-0 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle">
+            {operations.error}
+          </p>
+        ) : null}
+
+        {operations.loading && history.length === 0 ? (
+          <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+            Loading history…
+          </div>
+        ) : groups.length === 0 ? (
+          <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+            No history entries yet. File actions you make in NEXUS appear here.
+          </div>
+        ) : (
+          groups.map((group) => (
+            <div
+              key={group.label}
+              className="overflow-hidden rounded-xl border border-border-default bg-surface-panel"
+            >
+              <div className="border-b border-border-subtle px-4 py-2 text-sm text-text-faint">
+                {group.label}
+              </div>
+              {group.entries.map((entry) => {
+                const open = expanded.includes(entry.op_id);
+                const detail = details[entry.op_id];
+                const outcome = operationOutcomeText(entry.status, entry.error_code);
+                return (
+                  <div
+                    key={entry.op_id}
+                    data-op-id={entry.op_id}
+                    className="border-b border-border-subtle px-4 py-2.5 last:border-b-0"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-24 flex-none text-sm text-text-faint">
+                        {operationClockLabel(entry.created_at)}
+                      </span>
+                      <Avatar
+                        initial={isUser(entry.principal) ? "L" : "A"}
+                        label={isUser(entry.principal) ? "You" : "Agent"}
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-base text-text-primary">
+                          {entry.summary}
+                        </span>
+                        <span className="truncate text-sm text-text-faint">
+                          {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${entry.principal}`}
+                        </span>
+                        {outcome === null ? null : (
+                          <span className="text-sm text-text-secondary">{outcome}</span>
+                        )}
+                        {entry.kind === "delete" ? (
+                          <span className="text-sm text-text-faint">
+                            Restore deleted files in the Windows recycle bin.
+                          </span>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => void toggleDetails(entry.op_id)}
+                        className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-sm text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
+                      >
+                        {open ? (
+                          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />
+                        )}
+                        Details
+                      </button>
+                      {isUndoable(entry) && isUser(entry.principal) ? (
+                        <button
+                          type="button"
+                          aria-label={`Undo ${entry.summary}`}
+                          onClick={() => void requestUndo(entry.op_id, entry.summary)}
+                          className="flex h-7 flex-none items-center gap-1.5 rounded-md border border-border-strong bg-surface-input px-2 text-sm text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+                        >
+                          <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
+                          Undo
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {open ? (
+                      <div className="ml-[142px] mt-2 flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-card px-3 py-2">
+                        {detail === undefined ? (
+                          <span className="text-sm text-text-placeholder">
+                            Loading details…
+                          </span>
+                        ) : detail.items.length === 0 ? (
+                          <span className="text-sm text-text-placeholder">
+                            This operation has no stored steps.
+                          </span>
+                        ) : (
+                          detail.items.map((item) => {
+                            const problem = itemErrorText(item.error_code);
+                            return (
+                              <div
+                                key={item.seq}
+                                className="flex flex-col gap-0.5 border-b border-border-subtle pb-1 last:border-b-0 last:pb-0"
+                              >
+                                <span className="text-sm text-text-secondary">
+                                  {`${item.seq + 1}. ${item.action} · ${item.status}`}
+                                </span>
+                                <span className="truncate text-sm text-text-faint" title={item.dst_path ?? item.src_path ?? ""}>
+                                  {item.src_path !== null && item.src_path !== undefined
+                                    ? `${item.src_path}${item.dst_path ? ` → ${item.dst_path}` : ""}`
+                                    : (item.dst_path ?? "—")}
+                                </span>
+                                {problem === null ? null : (
+                                  <span className="text-sm text-text-secondary">{problem}</span>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        )}
+      </section>
+
+      {undoConfirm !== null ? (
+        <ConfirmDialog
+          title="Undo this operation?"
+          message={`Undo “${undoConfirm.summary}”?`}
+          detail="This operation created or copied a folder. Undoing it moves the whole folder and everything inside it to the Windows recycle bin."
+          confirmLabel="Undo"
+          tone="danger"
+          onConfirm={() => void performUndo(undoConfirm.opId)}
+          onCancel={() => setUndoConfirm(null)}
         />
-      </div>
+      ) : null}
 
       {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
     </div>
