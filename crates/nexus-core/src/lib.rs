@@ -80,8 +80,9 @@ pub struct Core {
     index: IndexService,
     operations: Operations,
     snapshots: SnapshotStore,
-    retention: tokio::task::AbortHandle,
+    retention: Option<tokio::task::AbortHandle>,
     recovery: Option<RecoveryStatusInfo>,
+    readonly: bool,
     #[cfg(feature = "fault-injection")]
     injection: std::sync::Mutex<Option<Fault>>,
 }
@@ -125,13 +126,63 @@ impl Core {
             index,
             operations: Operations::new(),
             snapshots,
-            retention,
+            retention: Some(retention),
             recovery: recovery_info,
+            readonly: false,
             #[cfg(feature = "fault-injection")]
             injection: std::sync::Mutex::new(None),
         };
         core.index.spawn();
         Ok(core)
+    }
+
+    /// Opens an existing database strictly read-only (S5-09).
+    ///
+    /// Nothing is created, migrated, repaired or backed up. No indexer, watcher or snapshot
+    /// retention starts, and every changing method answers `PERMISSION_DENIED`. This allows the
+    /// CLI to read the same database while the desktop app keeps it open (WAL).
+    ///
+    /// # Errors
+    /// Returns `NOT_FOUND` when the database does not exist yet, and other errors if it cannot be
+    /// opened.
+    pub async fn open_readonly(config: CoreConfig) -> Result<Self, NexusError> {
+        let path = config.database_path();
+        let db = Db::open_readonly(&path).await.map_err(|error| {
+            if matches!(error, DbError::ReadOnlyMissing(_)) {
+                NexusError::new(
+                    nexus_protocol::ErrorCode::NotFound,
+                    "The NEXUS database does not exist yet; start the application once",
+                )
+            } else {
+                db_error(error)
+            }
+        })?;
+        let data_dir = config.data_dir.clone();
+        let protected = blocking(move || ProtectedFolders::detect(&data_dir)).await?;
+        let events = EventBus::new();
+        let index = IndexService::new(db.clone(), events.clone());
+        let snapshots = SnapshotStore::read_only(&config.data_dir, SnapshotPolicy::default())?;
+        Ok(Self {
+            config,
+            started_at: Instant::now(),
+            db,
+            protected,
+            events,
+            index,
+            operations: Operations::new(),
+            snapshots,
+            retention: None,
+            recovery: None,
+            readonly: true,
+            #[cfg(feature = "fault-injection")]
+            injection: std::sync::Mutex::new(None),
+        })
+    }
+
+    /// Whether this core only reads the database (S5-09).
+    #[must_use]
+    pub const fn is_readonly(&self) -> bool {
+        self.readonly
     }
 
     /// Options for the write pipeline. In a normal build they are empty; the `fault-injection`
@@ -222,7 +273,9 @@ impl Core {
 
     /// Stops all background tasks and closes the database. Later requests fail.
     pub async fn shutdown(&self) {
-        self.retention.abort();
+        if let Some(retention) = &self.retention {
+            retention.abort();
+        }
         self.index.shutdown().await;
         self.db.close().await;
     }

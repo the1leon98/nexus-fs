@@ -557,7 +557,7 @@ async fn load(core: &Core) -> Result<Vec<RootDto>> {
     })
     .await?;
 
-    if !outdated.is_empty() {
+    if !core.is_readonly() && !outdated.is_empty() {
         core.db
             .write(async |conn| {
                 for volume in &outdated {

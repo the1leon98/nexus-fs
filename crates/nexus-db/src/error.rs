@@ -17,6 +17,10 @@ pub enum DbError {
         supported: i64,
     },
 
+    /// A read-only open was requested for a database that does not exist.
+    #[error("database does not exist: {}", .0.display())]
+    ReadOnlyMissing(PathBuf),
+
     /// `PRAGMA quick_check` reported damage.
     #[error("database integrity check failed: {0}")]
     Corrupt(String),

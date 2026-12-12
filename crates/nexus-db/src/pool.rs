@@ -70,6 +70,42 @@ impl Db {
         Ok(db)
     }
 
+    /// Opens an existing database file strictly read-only.
+    ///
+    /// The file is opened with SQLite `mode=ro` and `query_only`; nothing is created, migrated or
+    /// written. A missing file is [`DbError::ReadOnlyMissing`]. WAL databases can be read while a
+    /// normal core keeps the same database open.
+    ///
+    /// # Errors
+    /// Fails if the file does not exist or is not a usable SQLite database.
+    pub async fn open_readonly(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        if !path.exists() {
+            return Err(DbError::ReadOnlyMissing(path.to_path_buf()));
+        }
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .read_only(true)
+            .create_if_missing(false)
+            .foreign_keys(true)
+            .busy_timeout(BUSY_TIMEOUT)
+            .pragma("temp_store", "MEMORY")
+            .pragma("query_only", "ON");
+        let writer = SqlitePoolOptions::new()
+            .max_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options.clone())
+            .await?;
+        let readers = SqlitePoolOptions::new()
+            .max_connections(READ_CONNECTIONS)
+            .connect_with(options)
+            .await?;
+        let db = Self { writer, readers };
+        tracing::info!(sqlite_version = %db.sqlite_version().await?, "database opened read-only");
+        Ok(db)
+    }
+
     /// Applies all pending migrations and fills `file_entries.sort_key` after migration 3.
     ///
     /// If the database already contains tables, a copy is written to `backup_dir` first.

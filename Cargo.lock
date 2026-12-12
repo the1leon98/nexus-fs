@@ -2332,8 +2332,12 @@ dependencies = [
 name = "nexus-cli"
 version = "0.1.0"
 dependencies = [
- "nexus-ipc",
+ "clap",
+ "nexus-core",
  "nexus-protocol",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

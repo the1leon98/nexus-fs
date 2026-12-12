@@ -82,7 +82,7 @@ nexus-ipc     → nexus-protocol            (kennt den Core NICHT; Server bekomm
 
 Programme:
 nexusd         → nexus-core, nexus-ipc
-nexus-cli      → nexus-ipc, nexus-protocol   (Binärname: nexus)
+nexus-cli      → nexus-core, nexus-protocol   (Binärname: nexus)
 nexus-mcp      → nexus-ipc, nexus-protocol
 apps/desktop   → nexus-ipc, nexus-protocol   (Sprint 1–5 zusätzlich nexus-core, siehe 4.3)
 ```
@@ -200,7 +200,7 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 | Programm | Aufgabe | Wichtigste Abhängigkeiten |
 |---|---|---|
 | `nexusd` | Startet Core, bindet Pipe, Einzelinstanz, Leerlauf-Beenden, Logging | nexus-core, nexus-ipc, tracing |
-| `nexus` (Crate `nexus-cli`) | Menschliche Kommandozeile, Ausgabe als Tabelle oder `--json` | nexus-ipc, clap |
+| `nexus` (Crate `nexus-cli`) | Menschliche Kommandozeile, Ausgabe als Tabelle oder `--json`, nur lesend über `Core::open_readonly` | nexus-core, clap |
 | `nexus-mcp` | MCP-Server über stdio, übersetzt Tool-Aufrufe in Protokoll-Requests | nexus-ipc, rmcp |
 | `apps/desktop/src-tauri` | Tauri-Host, generisches Kommando `nexus_call`, ab S2-08 zusätzlich `pick_folder` [D-131] | tauri, tauri-plugin-dialog (ab S2-08), nexus-ipc |
 

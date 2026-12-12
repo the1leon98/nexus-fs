@@ -42,7 +42,7 @@ $allowedEdges = @{
     'nexus-core'       = @('nexus-filesystem', 'nexus-db', 'nexus-index', 'nexus-ai', 'nexus-protocol')
     'nexus-ipc'        = @('nexus-protocol')
     'nexusd'           = @('nexus-core', 'nexus-ipc')
-    'nexus-cli'        = @('nexus-ipc', 'nexus-protocol')
+    'nexus-cli'        = @('nexus-core', 'nexus-protocol')
     'nexus-mcp'        = @('nexus-ipc', 'nexus-protocol')
     # Sprint 1-5: the desktop host also owns the core and runs it in-process (ARCHITECTURE.md 3.1, 4.3).
     'nexus-desktop'    = @('nexus-core', 'nexus-ipc', 'nexus-protocol')
@@ -112,7 +112,7 @@ if ($SelfTest) {
             [pscustomobject]@{
                 name         = 'nexus-cli'
                 dependencies = @(
-                    [pscustomobject]@{ name = 'nexus-ipc' },
+                    [pscustomobject]@{ name = 'nexus-core' },
                     [pscustomobject]@{ name = 'nexus-protocol' }
                 )
             }

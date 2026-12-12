@@ -15,6 +15,12 @@ pub(crate) async fn dispatch(
     context: &RequestContext,
     request: Request,
 ) -> Result<Response> {
+    if core.is_readonly() && changes(&request) {
+        return Err(NexusError::new(
+            ErrorCode::PermissionDenied,
+            "The database is open read-only; this client cannot change anything",
+        ));
+    }
     match request {
         Request::SystemStatus(_) => core.status().await.map(Response::SystemStatus),
         Request::RootsList(_) => roots::list(core, context).await.map(Response::RootsList),
@@ -211,4 +217,28 @@ fn require_user(context: &RequestContext) -> Result<()> {
             "Only the user may do this",
         ))
     }
+}
+
+/// Whether a request would change NEXUS data or files.
+///
+/// A read-only core refuses these before any other check, so a write never reaches the pipeline.
+const fn changes(request: &Request) -> bool {
+    !matches!(
+        request,
+        Request::SystemStatus(_)
+            | Request::RootsList(_)
+            | Request::VolumesList(_)
+            | Request::FilesList(_)
+            | Request::FilesGetMetadata(_)
+            | Request::FilesRead(_)
+            | Request::FilesOpenExternal(_)
+            | Request::OpsHistory(_)
+            | Request::OpsGet(_)
+            | Request::SearchFiles(_)
+            | Request::SearchContent(_)
+            | Request::TagsList(_)
+            | Request::UiPinsList(_)
+            | Request::UiRecentList(_)
+            | Request::SettingsGet(_)
+    )
 }

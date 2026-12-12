@@ -158,6 +158,31 @@ impl SnapshotStore {
         })
     }
 
+    /// Opens the store for a read-only core: no folder is created.
+    ///
+    /// # Errors
+    /// Fails if the data folder is not valid Unicode or not an absolute path.
+    pub fn read_only(
+        data_dir: &Path,
+        policy: SnapshotPolicy,
+    ) -> Result<Self, nexus_protocol::NexusError> {
+        let text = data_dir.to_str().ok_or_else(|| {
+            nexus_protocol::NexusError::new(
+                nexus_protocol::ErrorCode::Internal,
+                "The data folder is not valid Unicode",
+            )
+        })?;
+        let base = NormalizedPath::parse(text)
+            .and_then(|path| NormalizedPath::join_relative(&path, r"safety\snapshots"))
+            .map_err(|error| crate::error::fs_error(error.into()))?;
+        Ok(Self {
+            base,
+            policy,
+            #[cfg(test)]
+            fail: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
     /// Returns the snapshot base folder.
     #[must_use]
     pub const fn base(&self) -> &NormalizedPath {
