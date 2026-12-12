@@ -135,6 +135,31 @@ Lesende Dateimethoden (S2-07):
 - `files.open_external` lehnt Programme, Skripte und Verknüpfungen ab (`details.reason = blocked_type`).
 - Aufrufer ohne Recht erhalten `PERMISSION_DENIED`, auch für Dateien und Roots, die es nicht gibt.
 
+Schreibende Dateimethoden (S5-04):
+- `files.create { target, kind?, content?, conflict?, dry_run? }` legt eine Datei (`kind = "file"`, Standard) mit
+  UTF-8-Text bis 8 MiB oder einen Ordner (`kind = "folder"`) an. Der Elternordner muss existieren.
+- `files.edit { target, expected_hash, edits?[], replace_all?, dry_run? }` ändert nur UTF-8-Text bis 8 MiB.
+  `expected_hash` ist Pflicht und hat die Form `blake3:<hex>` aus `files.get_metadata`. Jeder `old_text` muss
+  genau einmal vorkommen; sonst `INVALID_ARGUMENT`. Entweder `edits[]` oder `replace_all`, nicht beides.
+  Passt der Hash nicht, ist das `CONFLICT` und die Datei bleibt unverändert (SEC-19).
+- `files.rename { target, new_name, dry_run? }` benennt im selben Ordner um; ein vorhandener Name ist `ALREADY_EXISTS`.
+- `files.move { targets[], target_dir, conflict?, dry_run? }` und `files.copy { targets[], target_dir, conflict?, dry_run? }`
+  arbeiten innerhalb **eines** Roots. `targets[]` enthält höchstens 1000 Pfade. Ein Ordner wird beim Kopieren rekursiv
+  kopiert (Grenze 1000 Elemente). Verschieben über Volumes hinweg ist `INVALID_ARGUMENT` (`reason = "cross_volume"`).
+- `files.delete { targets[], dry_run? }` legt ausschließlich in den Windows-Papierkorb. Ein Datenträger ohne Papierkorb
+  ergibt `NOT_SUPPORTED` mit `details.reason = "no_recycle_bin"`; endgültig gelöscht wird nie (D-109, D-142).
+- `conflict`: `"fail"` (Standard) → `ALREADY_EXISTS`, `"rename"` → `name (2).ext`, `"replace"` → bis S5-05
+  `NOT_SUPPORTED` (Snapshots fehlen noch).
+- Alle sechs Methoden haben `dry_run`. `dry_run = true` speichert nur eine Operation mit Status `previewed` und
+  ändert keine Datei. Sonst läuft die Operation durch die Write-Ahead-Pipeline (S5-02); die Antwort ist
+  `OperationResult { op_id, status, summary, items[] }`. Ein einzelner fehlgeschlagener Schritt wird zusätzlich als
+  Protokollfehler gemeldet (z. B. `CONFLICT`, `ALREADY_EXISTS`, `NOT_SUPPORTED`).
+- Rechte und Schutzliste (SECURITY.md 3) werden **vor** jeder Wirkung geprüft; Agenten erhalten `PERMISSION_DENIED`.
+  Nach Erfolg wird der Index für genau die geänderten Pfade aktualisiert und `index.changed` gesendet; `uid`, Tags,
+  Farbe und Pin bleiben bei Umbenennen und Verschieben erhalten (D-137).
+- Sperren umfassen zusätzlich alle Vorfahren der betroffenen Pfade. Eine Operation auf einem Ordner und eine
+  Operation in seinem Unterbaum laufen deshalb nacheinander und nicht gleichzeitig.
+
 Suche (S4-03/S4-04):
 - `search.files` und `search.content` nehmen `query` (höchstens 200 Zeichen, getrimmt), `root_ids?`, `filter?`
   (`kind`, `ext[]`, `modified_after`/`modified_before` in Unix-ms, `min_size`/`max_size`, `tag_ids[]` – alle genannten
