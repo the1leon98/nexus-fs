@@ -4,6 +4,43 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
+## [Unreleased]
+
+### Added
+- The desktop window remembers its size, position and “maximized” state in the text setting
+  `ui.window_state`. The host reads and writes it through `settings.get`/`settings.set`, the same
+  call path the frontend uses, so a later transport change does not touch the window code. A stored
+  position that no monitor can show starts centered, and damaged values are ignored (S6-00).
+- The Explorer selects every entry of a folder with Ctrl+A, not only the loaded page: the status bar
+  counts the whole folder and the paths are fetched page by page only when an action needs them.
+  Above the 1000-entry limit of one operation the hint appears and nothing is sent (S6-00).
+- `nexus-bench operations` measures renaming and moving with the phase spans of the core
+  (`ops.check`, `ops.write_ahead`, `ops.fs`, `ops.audit`, `index.update`) and prints a phase table
+  (BUG-005).
+
+### Changed
+- Every toast disappears on its own: success after 4 s, an error after 8 s, and each toast has a
+  close button. While the mouse is over a toast its timer pauses, so an “Undo” cannot vanish under
+  the pointer (S6-00).
+- In the Explorer a single click selects a folder card and a double click opens it, like Explorer.
+  A double click no longer marks the page text, and Ctrl+C works on a selected folder card (S6-00).
+- A right click on a row or card outside the selection selects exactly that entry; inside the
+  selection it keeps the multi-selection (S6-00).
+- The CLI prints operation times in local time with the UTC offset (for example
+  `2026-12-13 16:21:00 +01:00`); `--json` keeps the raw UTC epoch value (`docs/cli.md`).
+- The content index now uses the same protection list as writing. Browser profiles and local
+  databases below `%APPDATA%` are no longer indexed (S6-00).
+
+### Fixed
+- Renaming and moving no longer cost time that grows with the storage area: the moved subtree is
+  found with a range on `rel_path_key` (index `idx_file_entries_root_rel_path`) instead of walking
+  every entry. Renaming a file on DS-100K fell from 117 ms to 10.6 ms, moving 100 files from 44.5 s
+  to 0.64 s; the watcher compares the affected folders instead of the whole root after a batch
+  operation, which also brought the 10,000-file load test on DS-100K from 23.3 s to 6.7 s
+  (BUG-005, `docs/benchmarks/2026-12-13_BUG-005_3c9e15b.md`).
+- A folder comparison defers the deletion of a missing entry with a stable file ID, so a file that
+  moves between two compared folders keeps its identity, tags, colour and pin (D-140).
+
 ## [0.1.0-dev.5] - 2026-12-13
 
 ### Added

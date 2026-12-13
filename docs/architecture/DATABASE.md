@@ -494,8 +494,11 @@ Beim Start von `nexusd`:
 - **Ausstehende Löschung (D-140):** Ein fehlender Eintrag mit stabiler `fs_file_id` wird bis zu zwei Sekunden als ausstehend
   geführt, bevor er gelöscht wird. Taucht die Datei oder der Ordner in dieser Zeit unter einem anderen Pfad auf, wird sie/er über die
   `fs_file_id` verschoben; `uid`, Tags, Farbe und Anheftung bleiben. Einträge ohne `fs_file_id` und Volumes ohne stabile
-  Datei-IDs werden weiterhin sofort gelöscht. Fehlende Ordner mit `fs_file_id` schiebt auch der Abgleich des Elternordners auf;
-  ohne stabile ID behandelt sie der Elternabgleich wie bisher.
+  Datei-IDs werden weiterhin sofort gelöscht. Fehlende Einträge mit `fs_file_id` schiebt auch der Abgleich des Elternordners auf
+  (Datei und Ordner, BUG-005); ohne stabile ID behandelt sie der Elternabgleich wie bisher.
+- **Schwung von Pfaden (BUG-005):** Über 100 Pfade in einem Watcher-Batch vergleicht der Indexer die betroffenen Elternordner,
+  solange es höchstens 100 sind; nur ein Schwung über mehr als 100 Ordner vergleicht den ganzen Root. Ein Verschieben von 100
+  Dateien nennt 200 Pfade in zwei Ordnern und kostet damit so viel wie diese zwei Ordner, nicht wie der Speicherbereich.
 - Offline-Roots: Einträge bleiben unverändert, UI kennzeichnet sie.
 - API-Antworten enthalten `index_fresh_at`, damit Agenten wissen, wie alt die Daten sind.
 - Vor jeder **schreibenden** Operation prüft der Core den Ist-Zustand auf der Platte – der Index ist

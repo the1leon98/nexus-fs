@@ -164,6 +164,11 @@ Erzeugung reproduzierbar mit festem Seed; Datensätze liegen **nicht** im Reposi
 7. Kalter Cache: nach Neustart des Rechners (einzige zuverlässige Methode ohne Zusatzwerkzeuge;
    optional Sysinternals RAMMap „Empty Standby List“). Ergebnisse getrennt ausweisen.
 
+Zusätzlich `nexus-bench operations <datensatz> --runs N --batch N` für eine einzelne Dateiaktion: Umbenennen
+einzeln und Verschieben als Sammelaufruf, dazu eine Tabelle der `tracing`-Phasen des Core (`ops.check`,
+`ops.write_ahead`, `ops.fs`, `ops.audit`, `index.update`). Damit lässt sich belegen, ob die Dauer einer Aktion
+von den betroffenen Einträgen oder von der Größe des Speicherbereichs abhängt (BUG-005).
+
 ### 6.4 Ergebnisse
 Ablage: `docs/benchmarks/<datum>_<sprint>_<commit>.md` mit Hardware (CPU, RAM, SSD/HDD-Typ,
 Dateisystem), Windows-Build, Build-Profil (`release`), Rohwerten und Vergleich zum vorherigen Lauf.
