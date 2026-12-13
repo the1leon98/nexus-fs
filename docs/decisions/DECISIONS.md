@@ -439,6 +439,29 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** ARCHITECTURE.md 4 und 11 nennen `windows-core`. Beim Aktualisieren von `windows` wird `windows-core` mitgezogen.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-12.
 
+### D-144 `rmcp` als MCP-SDK — accepted
+- **Kontext:** `nexus-mcp` (Sprint 6) braucht eine MCP-Implementierung. ARCHITECTURE.md 11 nennt `rmcp` mit dem Hinweis, die Version
+  bei Bedarf zu prüfen.
+- **Entscheidung:** `rmcp` 3.x, nur in `bins/nexus-mcp`, mit `default-features = false` und ausschließlich den Features `server`,
+  `macros`, `transport-io` und `schemars`. Transport nur stdio: Der MCP-Client startet `nexus-mcp` als Kindprozess.
+- **Begründung:** Offizielles Rust-SDK des Model Context Protocol; nutzt `schemars` 1 wie das übrige Projekt, sodass die
+  Werkzeug-Schemas direkt aus `nexus-protocol` entstehen (D-110).
+- **Alternativen:** MCP von Hand über JSON-RPC – mehr eigener Protokollcode, der mit der Spezifikation Schritt halten müsste.
+- **Konsequenzen:** Kein HTTP-Transport, kein OAuth in v0.1. Die genaue Version und die transitiven Abhängigkeiten werden bei der
+  Umsetzung geprüft und dokumentiert.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-13.
+
+### D-145 Menschen-Principals ohne Rechte-Einträge — accepted
+- **Kontext:** DATABASE.md 6.13 sah vor, dass `user:*`-Principals beim Anlegen eines Roots automatisch alle Rechte als Zeilen in
+  `permission_grants` erhalten.
+- **Entscheidung:** Menschen (`user:*`) haben im Code alle Rechte; `permission_grants` enthält nur Einträge für Agenten. Methoden,
+  die nur `user:desktop` darf (`approvals.decide`, `grants.*`, `profiles.*`), bleiben für `user:cli` gesperrt.
+- **Begründung:** Eine fehlende oder beschädigte Zeile kann den Menschen nicht aus seinen eigenen Dateien aussperren; die Migration
+  braucht keine Nachträge für bestehende Roots.
+- **Alternativen:** Zeilen für Menschen wie ursprünglich geplant – mehr Daten ohne Nutzen und ein zusätzlicher Fehlerfall.
+- **Konsequenzen:** DATABASE.md 6.13 wird mit der Migration 0005 angepasst.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-13.
+
 ---
 
 ## Offene technische Fragen

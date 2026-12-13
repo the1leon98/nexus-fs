@@ -396,7 +396,7 @@ Neue Abhängigkeiten außerhalb dieser Liste brauchen einen Eintrag in `docs/dec
 | Schema | schemars | JSON-Schema für TS-Typen und MCP [D-110] |
 | CLI | clap | gemäß Stack |
 | Desktop-Host | tauri-plugin-dialog (nur `apps/desktop/src-tauri`) | Ordnerauswahl, ab S2-08 [D-131] |
-| MCP | rmcp (offizielles Rust-SDK) | ab Sprint 6, Version dann prüfen |
+| MCP | rmcp 3.x (offizielles Rust-SDK), nur `bins/nexus-mcp`, Features `server`, `macros`, `transport-io`, `schemars` [D-144] | ab Sprint 6 |
 | KI | reqwest (rustls), keyring | ab Sprint 7 |
 | Tests (dev) | tempfile, proptest, insta (Golden-Files) | |
 | Frontend | react, react-dom, typescript, vite, tailwindcss, @tauri-apps/api, @tanstack/react-query, @tanstack/react-virtual, lucide-react | |
