@@ -198,10 +198,20 @@ async fn recover_operation(
         .iter()
         .filter(|item| item.status == ItemStatus::Done)
         .count();
+    // Steps are recorded only right before they run, so a step that never started has no row.
+    // Older operations without `planned_steps` keep the previous behaviour.
+    let planned = operation
+        .request
+        .get("planned_steps")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(items.len());
+    let not_started = planned.saturating_sub(items.len());
     let failed = items
         .iter()
         .filter(|item| item.status == ItemStatus::Failed)
-        .count();
+        .count()
+        + not_started;
     let status = if failed == 0 && done > 0 {
         OperationStatus::Succeeded
     } else if done > 0 {
@@ -216,11 +226,19 @@ async fn recover_operation(
             .iter()
             .find(|item| item.status == ItemStatus::Failed)
             .and_then(|item| item.error_code.clone())
-            .or_else(|| Some("RECOVERY_UNCLEAR".to_owned()))
+            .or_else(|| {
+                let code = if not_started > 0 {
+                    "RECOVERY_NOT_EXECUTED"
+                } else {
+                    "RECOVERY_UNCLEAR"
+                };
+                Some(code.to_owned())
+            })
     };
     let result = json!({
         "status": format!("{status:?}"),
         "recovered": true,
+        "not_started": not_started,
         "items": items.iter().map(|item| json!({
             "seq": item.seq,
             "action": format!("{:?}", item.action),

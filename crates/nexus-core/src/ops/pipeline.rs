@@ -382,7 +382,7 @@ impl Operations {
                     session_id: context.session_id.to_string(),
                     root_id: plan.root_id,
                     summary: plan.summary.clone(),
-                    request: plan.request.clone(),
+                    request: stored_request(plan),
                     created_at: now_ms(),
                     undo_of: plan.undo_of,
                 },
@@ -687,6 +687,21 @@ fn result_item(
 }
 
 /// Creates the database connection used by the pipeline tests.
+
+/// The request as stored for an executed operation. It also records how many steps were planned:
+/// steps are written only right before they run, so the startup recovery needs this number to
+/// tell that some never started (S5-12).
+fn stored_request(plan: &OperationPlan) -> serde_json::Value {
+    let mut request = plan.request.clone();
+    if let serde_json::Value::Object(fields) = &mut request {
+        fields.insert(
+            "planned_steps".to_owned(),
+            serde_json::json!(plan.steps.len()),
+        );
+    }
+    request
+}
+
 #[cfg(test)]
 pub(crate) async fn test_db() -> (Db, tempfile::TempDir) {
     let temp = tempfile::tempdir().unwrap();

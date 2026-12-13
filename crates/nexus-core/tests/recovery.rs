@@ -19,8 +19,8 @@ use nexus_db::Db;
 use nexus_db::repo::audit::{self, AuditEventType};
 use nexus_db::repo::operations::{self, ItemStatus, OperationStatus};
 use nexus_protocol::{
-    ErrorCode, FilesEditParams, PathRef, Request, Response, RootId, RootsAddParams, StatusInfo,
-    TextEdit,
+    ConflictPolicy, ErrorCode, FilesCopyParams, FilesEditParams, PathRef, Request, Response,
+    RootId, RootsAddParams, StatusInfo, TextEdit,
 };
 use tempfile::TempDir;
 
@@ -210,6 +210,49 @@ async fn rec_01_a_crash_after_pending_leaves_the_file_unchanged() {
     );
     assert!(recovery_audit_events(&temp).await >= 1);
     assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"alpha");
+}
+
+#[tokio::test]
+async fn rec_05_steps_that_never_started_do_not_count_as_succeeded() {
+    let (temp, folder, core, root_id) = setup().await;
+    fs::write(folder.join(r"docs\b.txt"), "beta").unwrap();
+    fs::create_dir_all(folder.join("dest")).unwrap();
+    let path = |rel_path: &str| PathRef::Root {
+        root_id,
+        rel_path: rel_path.to_owned(),
+    };
+    // The crash hits after the first of two copies; the second step is never even recorded.
+    core.inject_fault(Fault::BeforeDone);
+    let result = core
+        .handle(
+            &user(),
+            Request::FilesCopy(FilesCopyParams {
+                targets: vec![path(r"docs\a.txt"), path(r"docs\b.txt")],
+                target_dir: path("dest"),
+                conflict: ConflictPolicy::Fail,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await;
+    assert_eq!(
+        result.map(|_| ()).map_err(|error| error.code),
+        Err(ErrorCode::Internal)
+    );
+    core.shutdown().await;
+    assert!(folder.join(r"dest\a.txt").exists());
+    assert!(!folder.join(r"dest\b.txt").exists());
+
+    let core = start(&temp).await;
+    let report = status(&core).await.recovery.expect("a recovery notice");
+    assert_eq!(report.operations, 1);
+    assert_eq!(report.items_done, 1);
+    assert_eq!(report.items_failed, 1);
+    core.shutdown().await;
+
+    let (status, item_status, _) = inspect(&temp).await;
+    assert_eq!(status, OperationStatus::PartiallyFailed);
+    assert_eq!(item_status, ItemStatus::Done);
 }
 
 #[tokio::test]
