@@ -30,6 +30,10 @@ test.describe("file actions", () => {
     await expect(
       page.getByRole("main").getByRole("button", { name: /^Client Archive/ }),
     ).toBeVisible();
+    // The folder tree in the sidebar shows the new folder at once, too.
+    await expect(
+      page.getByRole("region", { name: "Folders" }).getByText("Client Archive"),
+    ).toBeVisible();
 
     // Undo of a created folder warns that the whole folder goes to the recycle bin.
     await page

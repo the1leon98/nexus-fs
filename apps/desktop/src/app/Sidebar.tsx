@@ -6,6 +6,7 @@ import type { FolderColor } from "../demo/demoData";
 import { formatBytes } from "../lib/fileList";
 import { useFolderTree } from "../data/useFolderTree";
 import { useProjects } from "../data/useProjects";
+import { useOperations } from "../data/useOperations";
 import { PromptDialog } from "../components/PromptDialog";
 import { useUiData } from "./uiData";
 import { useWorkspace } from "./workspace";
@@ -30,7 +31,11 @@ interface SidebarProps {
  * Favorites are pinned entries with placement `sidebar` or `both`; the tree loads a folder's
  * subfolders when it is expanded; tags open the Search page filtered by the tag.
  */
-export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarProps) {
+export function Sidebar({
+  onOpenExplorer,
+  onOpenTag,
+  onOpenProject,
+}: SidebarProps) {
   const {
     roots,
     rootsLoading,
@@ -45,11 +50,19 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
     clearActionError,
   } = useWorkspace();
   const ui = useUiData();
-  const tree = useFolderTree(currentRoot?.root_id ?? null, relPath, ui.revision);
+  const operations = useOperations();
+  // Both counters only grow, so their sum changes whenever pins, colours or files change.
+  const tree = useFolderTree(
+    currentRoot?.root_id ?? null,
+    relPath,
+    ui.revision + operations.revision,
+  );
   const projects = useProjects();
   const [projectPrompt, setProjectPrompt] = useState(false);
 
-  const favorites = ui.pins.filter((pin) => pin.kind === "folder" && pin.placement !== "home");
+  const favorites = ui.pins.filter(
+    (pin) => pin.kind === "folder" && pin.placement !== "home",
+  );
   const rootChildren = tree.childrenOf("");
 
   function openStorage(rootId: string) {
@@ -86,10 +99,14 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
       <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2.5 pb-4 pt-3.5">
         <Section label="Storage">
           {rootsLoading && roots.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-text-placeholder">Loading storage…</p>
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              Loading storage…
+            </p>
           ) : roots.length === 0 ? (
             <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border-strong px-2.5 py-3">
-              <p className="m-0 text-sm text-text-placeholder">Add a folder to get started.</p>
+              <p className="m-0 text-sm text-text-placeholder">
+                Add a folder to get started.
+              </p>
               <button
                 type="button"
                 onClick={() => void addRootFromDialog()}
@@ -120,9 +137,18 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
                   current={root.root_id === currentRoot?.root_id}
                   onClick={() => openStorage(root.root_id)}
                 >
-                  <HardDrive size={16} strokeWidth={1.75} className="flex-none" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">{root.display_name}</span>
-                  <span className="text-sm text-text-placeholder">{detail}</span>
+                  <HardDrive
+                    size={16}
+                    strokeWidth={1.75}
+                    className="flex-none"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {root.display_name}
+                  </span>
+                  <span className="text-sm text-text-placeholder">
+                    {detail}
+                  </span>
                 </Row>
               );
             })
@@ -133,7 +159,10 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
             </p>
           )}
           {actionError === null ? null : (
-            <div role="alert" className="flex items-start gap-1 px-2 py-1 text-sm text-text-danger">
+            <div
+              role="alert"
+              className="flex items-start gap-1 px-2 py-1 text-sm text-text-danger"
+            >
               <span className="flex-1">{actionError}</span>
               <button
                 type="button"
@@ -176,13 +205,17 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
 
         <Section label="Folders">
           {currentRoot === null ? (
-            <p className="px-2 py-1 text-sm text-text-placeholder">Select a storage area.</p>
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              Select a storage area.
+            </p>
           ) : rootChildren === undefined ? (
             <p className="px-2 py-1 text-sm text-text-placeholder">
               {tree.loading ? "Loading folders…" : "No subfolders."}
             </p>
           ) : rootChildren.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-text-placeholder">No subfolders.</p>
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              No subfolders.
+            </p>
           ) : (
             rootChildren.map((entry) => (
               <TreeRow
@@ -199,13 +232,25 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
 
         <Section label="Projects">
           {projects.projects.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-text-placeholder">No projects yet.</p>
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              No projects yet.
+            </p>
           ) : (
             projects.projects.map((project) => (
-              <Row key={project.project_id} onClick={() => onOpenProject(project.project_id)}>
-                <Folder size={16} strokeWidth={1.6} className="flex-none" aria-hidden="true" />
+              <Row
+                key={project.project_id}
+                onClick={() => onOpenProject(project.project_id)}
+              >
+                <Folder
+                  size={16}
+                  strokeWidth={1.6}
+                  className="flex-none"
+                  aria-hidden="true"
+                />
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                <span className="text-sm text-text-placeholder">{project.files.length}</span>
+                <span className="text-sm text-text-placeholder">
+                  {project.files.length}
+                </span>
               </Row>
             ))
           )}
@@ -227,7 +272,9 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
 
         <Section label="Tags">
           {ui.tags.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-text-placeholder">No tags yet.</p>
+            <p className="px-2 py-1 text-sm text-text-placeholder">
+              No tags yet.
+            </p>
           ) : (
             ui.tags.map((tag) => (
               <button
@@ -279,7 +326,9 @@ export function Sidebar({ onOpenExplorer, onOpenTag, onOpenProject }: SidebarPro
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-0.5">
-      <div className="select-none px-2 pb-1.5 text-md font-medium text-text-placeholder">{label}</div>
+      <div className="select-none px-2 pb-1.5 text-md font-medium text-text-placeholder">
+        {label}
+      </div>
       {children}
     </section>
   );
@@ -337,7 +386,9 @@ function TreeRow({
       return;
     }
     const rows = Array.from(
-      row.closest('section[aria-label="Folders"]')?.querySelectorAll<HTMLElement>("[data-tree-row]") ?? [],
+      row
+        .closest('section[aria-label="Folders"]')
+        ?.querySelectorAll<HTMLElement>("[data-tree-row]") ?? [],
     );
     const index = rows.indexOf(row);
 
@@ -357,7 +408,9 @@ function TreeRow({
         .slice(index + 1)
         .find((candidate) => {
           const path = candidate.dataset.treeRow ?? "";
-          return path.startsWith(prefix) && !path.slice(prefix.length).includes("\\");
+          return (
+            path.startsWith(prefix) && !path.slice(prefix.length).includes("\\")
+          );
         })
         ?.focus();
       return;
@@ -438,7 +491,9 @@ function TreeRow({
           {count === undefined ? null : (
             <span
               className={`flex h-5 min-w-6 items-center justify-center rounded-sm px-1.5 text-xs font-medium ${
-                current ? "bg-border-strong text-text-primary" : "bg-surface-hover text-text-faint"
+                current
+                  ? "bg-border-strong text-text-primary"
+                  : "bg-surface-hover text-text-faint"
               }`}
             >
               {count}
