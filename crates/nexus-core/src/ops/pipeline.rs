@@ -371,24 +371,32 @@ impl Operations {
         let _locks = self.locks.acquire(&plan.lock_keys(), LOCK_TIMEOUT).await?;
 
         let op_id = OperationId::new();
-        db.write(async |conn| {
-            operations::create(
-                conn,
-                &NewOperation {
-                    op_id,
-                    kind: plan.kind,
-                    status: OperationStatus::Running,
-                    principal: context.principal.to_string(),
-                    session_id: context.session_id.to_string(),
-                    root_id: plan.root_id,
-                    summary: plan.summary.clone(),
-                    request: stored_request(plan),
-                    created_at: now_ms(),
-                    undo_of: plan.undo_of,
-                },
-            )
-            .await
-        })
+        // Write-ahead: the operation row is stored before any file changes.
+        tracing::Instrument::instrument(
+            async {
+                db.write(async |conn| {
+                    operations::create(
+                        conn,
+                        &NewOperation {
+                            op_id,
+                            kind: plan.kind,
+                            status: OperationStatus::Running,
+                            principal: context.principal.to_string(),
+                            session_id: context.session_id.to_string(),
+                            root_id: plan.root_id,
+                            summary: plan.summary.clone(),
+                            request: stored_request(plan),
+                            created_at: now_ms(),
+                            undo_of: plan.undo_of,
+                        },
+                    )
+                    .await
+                })
+                .await?;
+                Ok::<(), OperationError>(())
+            },
+            tracing::info_span!("ops.write_ahead"),
+        )
         .await?;
 
         let mut items = Vec::with_capacity(plan.steps.len());
@@ -461,16 +469,18 @@ impl Operations {
                 return Err(OperationError::Injected);
             }
 
-            match action
-                .execute(StepCall {
+            match tracing::Instrument::instrument(
+                action.execute(StepCall {
                     db,
                     op_id,
                     seq,
                     step,
                     #[cfg(any(test, feature = "fault-injection"))]
                     write_crash: options.write_crash,
-                })
-                .await
+                }),
+                tracing::info_span!("ops.fs"),
+            )
+            .await
             {
                 Ok(post) => {
                     // The observed state is stored while the item is still pending, so a crash
@@ -572,41 +582,45 @@ impl Operations {
                 "error_code": item.error_code,
             })).collect::<Vec<_>>(),
         });
-        db.write(async |conn| {
-            operations::finish(
-                conn,
-                op_id,
-                &OperationCompletion {
-                    status,
-                    result: Some(stored),
-                    error_code: error_code.as_deref(),
-                },
-                now_ms(),
-            )
-            .await?;
-            let event_type = if status == OperationStatus::Succeeded {
-                AuditEventType::OpExecuted
-            } else {
-                AuditEventType::OpFailed
-            };
-            audit::insert(
-                conn,
-                &NewAuditEvent {
-                    ts: now_ms(),
-                    principal: context.principal.to_string(),
-                    event_type,
-                    op_id: Some(op_id),
-                    target: Some(plan.summary.clone()),
-                    details: Some(json!({
-                        "kind": format!("{:?}", plan.kind),
-                        "status": format!("{status:?}"),
-                        "error_code": error_code,
-                    })),
-                },
-            )
-            .await?;
-            Ok(())
-        })
+        // Finish row and audit event share one transaction; this is the audit phase of a call.
+        tracing::Instrument::instrument(
+            db.write(async |conn| {
+                operations::finish(
+                    conn,
+                    op_id,
+                    &OperationCompletion {
+                        status,
+                        result: Some(stored),
+                        error_code: error_code.as_deref(),
+                    },
+                    now_ms(),
+                )
+                .await?;
+                let event_type = if status == OperationStatus::Succeeded {
+                    AuditEventType::OpExecuted
+                } else {
+                    AuditEventType::OpFailed
+                };
+                audit::insert(
+                    conn,
+                    &NewAuditEvent {
+                        ts: now_ms(),
+                        principal: context.principal.to_string(),
+                        event_type,
+                        op_id: Some(op_id),
+                        target: Some(plan.summary.clone()),
+                        details: Some(json!({
+                            "kind": format!("{:?}", plan.kind),
+                            "status": format!("{status:?}"),
+                            "error_code": error_code,
+                        })),
+                    },
+                )
+                .await?;
+                Ok(())
+            }),
+            tracing::info_span!("ops.audit"),
+        )
         .await?;
         Ok(result)
     }

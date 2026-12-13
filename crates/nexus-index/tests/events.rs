@@ -740,3 +740,94 @@ async fn a_burst_of_ten_thousand_files_ends_with_a_complete_index() {
 
     fixture.close().await;
 }
+
+/// A move of 100 files names 200 paths but only two folders. Comparing those folders is cheap;
+/// comparing the whole root makes the watcher follow-up cost as much as the storage area (BUG-005).
+#[tokio::test]
+async fn a_move_burst_is_compared_per_folder_not_per_root() {
+    let fixture = common::create(true).await;
+    for folder in ["from", "to"] {
+        fs::create_dir_all(fixture.dir.join(folder)).unwrap();
+    }
+    for index in 0..60 {
+        fs::write(fixture.dir.join(format!(r"from\move-{index:03}.txt")), b"x").unwrap();
+    }
+    fs::write(fixture.dir.join(r"to\stay.txt"), b"stay").unwrap();
+    let indexer = scan(&fixture).await;
+    let moved_uid = common::entry(&fixture, r"from\move-000.txt")
+        .await
+        .unwrap()
+        .entry
+        .uid;
+
+    let mut batch = Vec::new();
+    for index in 0..60 {
+        let name = format!("move-{index:03}.txt");
+        fs::rename(
+            fixture.dir.join("from").join(&name),
+            fixture.dir.join("to").join(&name),
+        )
+        .unwrap();
+        batch.push(FsEvent::Removed(format!(r"from\{name}")));
+        batch.push(FsEvent::Created(format!(r"to\{name}")));
+    }
+
+    let summary = indexer
+        .apply_events(&fixture.root, &batch, 2)
+        .await
+        .unwrap();
+
+    assert!(
+        !summary.full_reconcile,
+        "two affected folders must not cause a whole-root comparison"
+    );
+    assert!(
+        summary.content_reconcile,
+        "a compared folder may hold changed content, so the content run is told"
+    );
+    assert_eq!(common::entry(&fixture, r"from\move-000.txt").await, None);
+    let moved = common::entry(&fixture, r"to\move-000.txt").await.unwrap();
+    assert_eq!(
+        moved.entry.uid, moved_uid,
+        "the move keeps the file identity"
+    );
+
+    fixture.close().await;
+}
+
+/// A burst over more folders than the limit still compares the whole root, because comparing every
+/// single folder would read the storage area folder by folder.
+#[tokio::test]
+async fn a_burst_across_many_folders_still_compares_the_whole_root() {
+    let fixture = common::create(true).await;
+    for index in 0..120 {
+        let folder = fixture.dir.join(format!("f{index:03}"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("file.txt"), b"x").unwrap();
+    }
+    let indexer = scan(&fixture).await;
+
+    let mut batch = Vec::new();
+    for index in 0..120 {
+        let rel_path = format!(r"f{index:03}\file.txt");
+        fs::remove_file(fixture.dir.join(&rel_path)).unwrap();
+        batch.push(FsEvent::Removed(rel_path));
+    }
+
+    let summary = indexer
+        .apply_events(&fixture.root, &batch, 2)
+        .await
+        .unwrap();
+
+    assert!(
+        summary.full_reconcile,
+        "120 folders exceed the folder limit"
+    );
+    let indexed = common::indexed_map(&fixture).await;
+    assert!(
+        indexed.keys().all(|path| !path.ends_with("file.txt")),
+        "the removed files are gone: {indexed:?}"
+    );
+
+    fixture.close().await;
+}

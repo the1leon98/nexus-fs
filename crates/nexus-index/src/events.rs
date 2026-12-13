@@ -103,20 +103,34 @@ impl Indexer {
         }
 
         let paths = affected_paths(events);
+        // A burst of many paths is cheaper to compare as folders. One operation on 100 entries
+        // (a move) names 200 paths but only two folders; comparing those folders costs as much as
+        // the operation itself, comparing the whole root costs as much as the storage area
+        // (BUG-005). Only a burst across many folders still needs the whole root.
+        let parents: BTreeSet<String> = paths.iter().map(|path| parent_of(path)).collect();
+        let mut bulk = false;
         if paths.len() > MAX_WATCH_PATHS {
-            return self.reconcile_whole_root(root, generation).await;
+            if parents.len() > MAX_WATCH_PATHS {
+                return self.reconcile_whole_root(root, generation).await;
+            }
+            bulk = true;
         }
 
         let context = Arc::new(open_root(&self.db, root).await?);
         let supports_file_ids = context.supports_file_ids;
         let mut summary = EventSummary::default();
         let mut folders = BTreeSet::new();
-        let mut fallback = BTreeSet::new();
+        let mut fallback: BTreeSet<String> = if bulk { parents } else { BTreeSet::new() };
 
         // Read every path first, then apply the existing entries before the missing ones: a rename
-        // must find the old entry by its file ID before the old path is deleted.
+        // must find the old entry by its file ID before the old path is deleted. A bulk of paths is
+        // compared per folder instead, so no single path has to be read.
         let mut inspected = Vec::with_capacity(paths.len());
-        for path in paths {
+        for path in if bulk {
+            Vec::new()
+        } else {
+            paths.into_iter().collect()
+        } {
             let inspection = self.inspect_path(&context, &path).await?;
             let rank = match &inspection {
                 EntryInspection::Entry(_) => 0,

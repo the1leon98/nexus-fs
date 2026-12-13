@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::time::Duration;
 
-use crate::measure::{BenchResult, Stats};
+use crate::measure::{BenchResult, OperationReport, Stats};
 
 #[derive(Debug, Clone)]
 pub struct Environment {
@@ -321,5 +321,92 @@ der Ausgangspunkt für die nächste Runde.
             "keine Vorgabe",
             result.undo_edit
         ),
+    )
+}
+
+/// Renders the focused rename/move report with the phase table (BUG-005).
+pub fn render_operations(result: &OperationReport, environment: &Environment) -> String {
+    let phase_rows: String = result
+        .phases
+        .iter()
+        .map(|(name, stats)| {
+            format!(
+                "| `{name}` | {} | {} | {} | {} |",
+                millis(stats.p50_ms),
+                millis(stats.p95_ms),
+                millis(stats.max_ms),
+                stats.runs
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let build = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+
+    format!(
+        r#"# Benchmark – Dateiaktionen mit Phasen ({dataset})
+
+- Datum: {date}
+- Commit: `{commit}`
+- Datensatz: `{dataset}` ({files} Dateien, {folders} Ordner)
+- Build: `{build}` (`cargo run --release -p nexus-bench`)
+- Läufe je Wert: {runs}; Dateien je Aktion: {batch}
+- Werkzeug: `nexus-bench operations <datensatz>` (Core im selben Prozess, Spans des Core)
+
+## Hardware und System
+
+| Feld | Wert |
+|---|---|
+| CPU | {cpu} |
+| RAM | {ram_gb} GB |
+| Windows | {os} |
+| Datenträger | {disk} |
+
+## Messung
+
+| Messung | p50 | p95 | max | Läufe |
+|---|---|---|---|---|
+| Umbenennen einer Datei | {rename_p50} | {rename_p95} | {rename_max} | {rename_runs} |
+| Verschieben von {batch} Dateien (ein Aufruf) | {move_p50} | {move_p95} | {move_max} | {move_runs} |
+
+## Phasen (je Lauf summiert, p50/p95/max über die Läufe)
+
+| Phase | p50 | p95 | max | Werte |
+|---|---|---|---|---|
+{phase_rows}
+
+`ops.check` = Recht, Schutzliste, Zustand auf der Platte und Konfliktprüfung; `ops.write_ahead` = Zeile
+der Operation vor der ersten Änderung; `ops.fs` = die Dateisystem-Aktion der Pipeline; `ops.audit` =
+Abschluss der Operation und Audit-Ereignis; `index.update` = gezielte Index-Aktualisierung (D-137).
+
+## Hinweise
+
+- Der Datensatz wird nicht verändert außer den Scratch-Ordnern `ops/rename` und `ops/move-*`.
+- Der lokale Pfad steht nicht im Bericht, damit keine Benutzerpfade veröffentlicht werden.
+"#,
+        dataset = result.dataset,
+        date = environment.date,
+        commit = environment.commit,
+        files = result.files,
+        folders = result.folders,
+        runs = result.runs,
+        batch = result.batch,
+        build = build,
+        cpu = environment.cpu,
+        ram_gb = environment.ram_gb,
+        os = environment.os,
+        disk = environment.disk,
+        rename_p50 = millis(result.rename.p50_ms),
+        rename_p95 = millis(result.rename.p95_ms),
+        rename_max = millis(result.rename.max_ms),
+        rename_runs = result.rename.runs,
+        move_p50 = millis(result.moved.p50_ms),
+        move_p95 = millis(result.moved.p95_ms),
+        move_max = millis(result.moved.max_ms),
+        move_runs = result.moved.runs,
+        phase_rows = phase_rows,
     )
 }

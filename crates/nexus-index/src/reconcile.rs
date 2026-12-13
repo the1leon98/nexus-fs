@@ -327,13 +327,10 @@ impl Indexer {
                 if seen.contains(&entry.entry_id) {
                     continue;
                 }
-                // A missing folder with a stable file ID may be the old location of a folder that
-                // moves into this one in a later watcher batch (D-140). It is deleted only after
-                // the grace period, like a single file.
-                if entry.entry.kind == entries::EntryKind::Dir
-                    && supports_file_ids
-                    && entry.entry.fs_file_id.is_some()
-                {
+                // A missing entry with a stable file ID may be the old location of an entry that
+                // moves into this folder in the same or a later comparison (D-140, BUG-005). It is
+                // deleted only after the grace period, like a single path event.
+                if supports_file_ids && entry.entry.fs_file_id.is_some() {
                     summary.pending_deletes.push(entry.entry.rel_path.clone());
                     continue;
                 }

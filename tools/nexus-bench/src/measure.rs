@@ -651,6 +651,97 @@ struct OperationStats {
     undo: Stats,
 }
 
+/// Result of the focused rename/move run (BUG-005).
+#[derive(Debug, Clone)]
+pub struct OperationReport {
+    pub dataset: String,
+    pub files: usize,
+    pub folders: usize,
+    pub runs: usize,
+    pub batch: usize,
+    pub rename: Stats,
+    pub moved: Stats,
+    /// Durations of the tracing phases, in the order the core runs them.
+    pub phases: Vec<(String, Stats)>,
+}
+
+/// The phase spans of the core in pipeline order; the report keeps this order even when a span is
+/// empty for a run.
+const PHASE_ORDER: [&str; 6] = [
+    "files.rename",
+    "ops.check",
+    "ops.write_ahead",
+    "ops.fs",
+    "ops.audit",
+    "index.update",
+];
+
+/// Measures only renaming and moving on an existing dataset, with the phase spans of the core.
+///
+/// This is the before/after measurement of BUG-005: one fresh data folder per run, one full index,
+/// then the same scratch folders as [`measure_operations`].
+pub async fn run_operations(
+    dataset: &Path,
+    runs: usize,
+    batch: usize,
+    phase_samples: impl FnOnce() -> std::collections::BTreeMap<String, Vec<Duration>>,
+) -> Result<OperationReport> {
+    if runs == 0 {
+        bail!("--runs must be at least 1");
+    }
+    if batch == 0 || batch > 1000 {
+        bail!("--batch must be between 1 and 1000");
+    }
+    let absolute =
+        std::path::absolute(dataset).with_context(|| format!("resolving {}", dataset.display()))?;
+    let (files, folders, _bytes) = generate::count_entries(&absolute)?;
+    if files == 0 {
+        bail!("{} contains no files", absolute.display());
+    }
+
+    let data_dir = temporary_data_dir()?;
+    let context = context();
+    let core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    core.handle(
+        &context,
+        Request::SettingsSet(nexus_protocol::SettingsSetParams {
+            key: "index.content.enabled".to_owned(),
+            value: nexus_protocol::SettingValue::Bool(false),
+        }),
+    )
+    .await?;
+    let root = add_root(&core, &context, &absolute).await?;
+    wait_until_indexed(&core, &context).await?;
+
+    let rename = measure_rename(&core, &context, &absolute, root.root_id, runs, batch).await?;
+    let moved = measure_move(&core, &context, &absolute, root.root_id, runs, batch).await?;
+    let samples = phase_samples();
+    let phases = PHASE_ORDER
+        .iter()
+        .filter_map(|name| {
+            samples
+                .get(*name)
+                .map(|values| ((*name).to_owned(), stats(values)))
+        })
+        .collect();
+
+    core.shutdown().await;
+    let _ = fs::remove_dir_all(&data_dir);
+    Ok(OperationReport {
+        dataset: absolute.file_name().map_or_else(
+            || absolute.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        files,
+        folders,
+        runs,
+        batch,
+        rename,
+        moved,
+        phases,
+    })
+}
+
 /// Measures renaming and moving 100 files, plus editing 1 MiB with a snapshot and undo.
 async fn measure_operations(
     core: &Core,
@@ -685,6 +776,8 @@ async fn measure_rename(
         let path = dir.join(format!("rename-{index:03}-a.txt"));
         fs::write(&path, b"rename").with_context(|| format!("writing {}", path.display()))?;
     }
+    // Let the watcher settle after the setup so the first sample measures the rename only (BUG-005).
+    tokio::time::sleep(Duration::from_millis(500)).await;
 
     let mut samples = Vec::with_capacity(runs);
     for run in 0..runs {
@@ -730,6 +823,8 @@ async fn measure_move(
         let path = from.join(format!("move-{index:03}.txt"));
         fs::write(&path, b"move").with_context(|| format!("writing {}", path.display()))?;
     }
+    // Same settle time as for the rename batch (BUG-005).
+    tokio::time::sleep(Duration::from_millis(500)).await;
 
     let mut samples = Vec::with_capacity(runs);
     for run in 0..runs {

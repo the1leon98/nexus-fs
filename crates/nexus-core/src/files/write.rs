@@ -174,6 +174,41 @@ pub(crate) async fn rename_entry(
     context: &RequestContext,
     params: FilesRenameParams,
 ) -> Result<OperationResultDto> {
+    tracing::Instrument::instrument(
+        rename_entry_inner(core, context, params),
+        tracing::info_span!("files.rename"),
+    )
+    .await
+}
+
+/// The work of `files.rename`; the caller wraps it in the `files.rename` span (BUG-005).
+async fn rename_entry_inner(
+    core: &Core,
+    context: &RequestContext,
+    params: FilesRenameParams,
+) -> Result<OperationResultDto> {
+    // Everything before the plan is the "check" phase: permission, protection list, state on disk
+    // and the conflict check. It must not grow with the size of the storage root.
+    let check = tracing::info_span!("ops.check");
+    let dry_run = params.dry_run;
+    let prepared =
+        tracing::Instrument::instrument(prepare_rename(core, context, params), check).await?;
+    let (root, root_path, plan) = prepared;
+    let action = FileAction::new(
+        root_path,
+        vec![Payload::None],
+        core.snapshots.clone(),
+        false,
+    );
+    run(core, context, &root, plan, &action, dry_run).await
+}
+
+/// Resolves the rename target and builds the plan.
+async fn prepare_rename(
+    core: &Core,
+    context: &RequestContext,
+    params: FilesRenameParams,
+) -> Result<(StorageRoot, NormalizedPath, OperationPlan)> {
     let (root, rel_path, path) = locate(core, context, params.target, PermissionKind::Move).await?;
     ensure_safe(&path)?;
     validate_new_name(&params.new_name).map_err(|error| fs_error(error.into()))?;
@@ -204,13 +239,7 @@ pub(crate) async fn rename_entry(
             .source(path.as_str())
             .target(final_path.as_str()),
     );
-    let action = FileAction::new(
-        root_path,
-        vec![Payload::None],
-        core.snapshots.clone(),
-        false,
-    );
-    run(core, context, &root, plan, &action, params.dry_run).await
+    Ok((root, root_path, plan))
 }
 
 /// `files.move`
@@ -219,7 +248,11 @@ pub(crate) async fn move_entries(
     context: &RequestContext,
     params: FilesMoveParams,
 ) -> Result<OperationResultDto> {
-    move_or_copy(core, context, params, false).await
+    tracing::Instrument::instrument(
+        move_or_copy(core, context, params, false),
+        tracing::info_span!("files.move"),
+    )
+    .await
 }
 
 /// `files.copy`
@@ -228,17 +261,20 @@ pub(crate) async fn copy_entries(
     context: &RequestContext,
     params: FilesCopyParams,
 ) -> Result<OperationResultDto> {
-    move_or_copy(
-        core,
-        context,
-        FilesMoveParams {
-            targets: params.targets,
-            target_dir: params.target_dir,
-            conflict: params.conflict,
-            confirm_no_snapshot: params.confirm_no_snapshot,
-            dry_run: params.dry_run,
-        },
-        true,
+    tracing::Instrument::instrument(
+        move_or_copy(
+            core,
+            context,
+            FilesMoveParams {
+                targets: params.targets,
+                target_dir: params.target_dir,
+                conflict: params.conflict,
+                confirm_no_snapshot: params.confirm_no_snapshot,
+                dry_run: params.dry_run,
+            },
+            true,
+        ),
+        tracing::info_span!("files.copy"),
     )
     .await
 }
@@ -919,6 +955,19 @@ async fn run(
 
 /// Sends the changed paths of a finished operation to the index straight away (D-137).
 pub(crate) async fn update_index(
+    core: &Core,
+    root: &StorageRoot,
+    plan: &OperationPlan,
+    result: &crate::ops::OperationResult,
+) {
+    tracing::Instrument::instrument(
+        update_index_inner(core, root, plan, result),
+        tracing::info_span!("index.update"),
+    )
+    .await;
+}
+
+async fn update_index_inner(
     core: &Core,
     root: &StorageRoot,
     plan: &OperationPlan,

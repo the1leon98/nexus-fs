@@ -672,8 +672,10 @@ pub async fn count_children(conn: &mut SqliteConnection, parent_id: i64) -> Resu
 ///
 /// Only `rel_path` and `rel_path_key` are changed; the moved folder's `parent_id`, `name` and
 /// `name_key` are updated separately (for example with [`upsert_batch`]). Call this from
-/// [`crate::Db::write`] so that the whole subtree changes in one transaction. `%`, `_` and `\`
-/// in the old path are escaped, so a sibling whose name only looks similar is not touched.
+/// [`crate::Db::write`] so that the whole subtree changes in one transaction.
+///
+/// Both statements use a range on `idx_file_entries_root_rel_path`, so the work depends on the
+/// moved subtree and not on the size of the storage area (BUG-005).
 ///
 /// Returns the number of changed rows.
 ///
@@ -687,25 +689,50 @@ pub async fn move_subtree(
     new_rel_path: &str,
     new_rel_path_key: &str,
 ) -> Result<u64> {
-    // A plain prefix comparison instead of `LIKE`: SQLite's `LIKE` ignores ASCII case, which would
-    // also move `a\…` when `A` is moved in a case-sensitive folder.
+    // A range instead of `substr(rel_path_key, 1, length(?)) = ?` or `LIKE`: only `>=`/`<=` on the
+    // key lets SQLite use the index. `LIKE` would additionally ignore ASCII case and move `a\…`
+    // when `A` moves in a case-sensitive folder.
     let prefix = format!("{old_rel_path_key}\\");
-    let result = sqlx::query(
-        "UPDATE file_entries \
-         SET rel_path = ?4 || substr(rel_path, length(?3) + 1), \
-             rel_path_key = ?6 || substr(rel_path_key, length(?5) + 1) \
-         WHERE root_id = ?1 AND (rel_path_key = ?5 OR substr(rel_path_key, 1, length(?2)) = ?2)",
-    )
-    .bind(root_id.to_string())
-    .bind(&prefix)
-    .bind(old_rel_path)
-    .bind(new_rel_path)
-    .bind(old_rel_path_key)
-    .bind(new_rel_path_key)
-    .execute(&mut *conn)
-    .await?;
-    Ok(result.rows_affected())
+    // Every descendant key is `prefix` followed by at least one character, so `prefix` plus the
+    // largest character is an inclusive upper bound that no other key can cross.
+    let descendants = format!("{prefix}\u{10FFFF}");
+    let updated_self = sqlx::query(MOVE_SUBTREE_SELF)
+        .bind(root_id.to_string())
+        .bind(old_rel_path_key)
+        .bind(new_rel_path)
+        .bind(new_rel_path_key)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+    let updated_children = sqlx::query(MOVE_SUBTREE_DESCENDANTS)
+        .bind(root_id.to_string())
+        .bind(&prefix)
+        .bind(&descendants)
+        .bind(old_rel_path)
+        .bind(new_rel_path)
+        .bind(old_rel_path_key)
+        .bind(new_rel_path_key)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+    Ok(updated_self + updated_children)
 }
+
+/// The statements that [`move_subtree`] runs, exposed so the query-plan test can explain them
+/// (BUG-005).
+#[must_use]
+pub fn move_subtree_plan_queries() -> [&'static str; 2] {
+    [MOVE_SUBTREE_SELF, MOVE_SUBTREE_DESCENDANTS]
+}
+
+const MOVE_SUBTREE_SELF: &str = "UPDATE file_entries \
+     SET rel_path = ?3, rel_path_key = ?4 \
+     WHERE root_id = ?1 AND rel_path_key = ?2";
+
+const MOVE_SUBTREE_DESCENDANTS: &str = "UPDATE file_entries \
+     SET rel_path = ?5 || substr(rel_path, length(?4) + 1), \
+         rel_path_key = ?7 || substr(rel_path_key, length(?6) + 1) \
+     WHERE root_id = ?1 AND rel_path_key >= ?2 AND rel_path_key <= ?3";
 
 /// Inserts or updates any number of entries in batches of at most [`MAX_BATCH_SIZE`].
 ///

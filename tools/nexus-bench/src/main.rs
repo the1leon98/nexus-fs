@@ -9,6 +9,7 @@
 
 mod generate;
 mod measure;
+mod phases;
 mod report;
 
 use std::fs;
@@ -16,6 +17,8 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use phases::PhaseRecorder;
+use tracing_subscriber::layer::SubscriberExt;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -58,6 +61,23 @@ enum Command {
         #[arg(long)]
         commit: Option<String>,
     },
+    /// Measures renaming and moving with the phase spans of the core (BUG-005).
+    Operations {
+        /// Folder created by `generate`.
+        datensatz: PathBuf,
+        /// Runs per value.
+        #[arg(long, default_value_t = 20)]
+        runs: usize,
+        /// Files per rename batch and per move call.
+        #[arg(long, default_value_t = 100)]
+        batch: usize,
+        /// Writes the Markdown report to this file instead of stdout.
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Commit shown in the report (default: `git rev-parse --short HEAD`).
+        #[arg(long)]
+        commit: Option<String>,
+    },
 }
 
 #[tokio::main]
@@ -88,19 +108,43 @@ async fn main() -> Result<()> {
             let result = measure::run(&datensatz, runs).await?;
             let environment = report::environment(commit.as_deref());
             let markdown = report::render(&result, &environment);
-            match output {
-                Some(path) => {
-                    if let Some(parent) = path.parent() {
-                        fs::create_dir_all(parent)
-                            .with_context(|| format!("creating {}", parent.display()))?;
-                    }
-                    fs::write(&path, markdown)
-                        .with_context(|| format!("writing {}", path.display()))?;
-                    println!("wrote {}", path.display());
-                }
-                None => println!("{markdown}"),
-            }
+            write_or_print(output, markdown)?;
         }
+        Command::Operations {
+            datensatz,
+            runs,
+            batch,
+            output,
+            commit,
+        } => {
+            // The recorder must be global: the spans of the core are created on every worker
+            // thread of the async runtime, not only on the thread that started the run.
+            let recorder = PhaseRecorder::default();
+            tracing::subscriber::set_global_default(
+                tracing_subscriber::registry().with(recorder.clone()),
+            )
+            .ok();
+            let result =
+                measure::run_operations(&datensatz, runs, batch, || recorder.samples()).await?;
+            let environment = report::environment(commit.as_deref());
+            let markdown = report::render_operations(&result, &environment);
+            write_or_print(output, markdown)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_or_print(output: Option<PathBuf>, markdown: String) -> Result<()> {
+    match output {
+        Some(path) => {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("creating {}", parent.display()))?;
+            }
+            fs::write(&path, markdown).with_context(|| format!("writing {}", path.display()))?;
+            println!("wrote {}", path.display());
+        }
+        None => println!("{markdown}"),
     }
     Ok(())
 }
