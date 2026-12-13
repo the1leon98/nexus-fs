@@ -686,8 +686,6 @@ fn result_item(
     }
 }
 
-/// Creates the database connection used by the pipeline tests.
-
 /// The request as stored for an executed operation. It also records how many steps were planned:
 /// steps are written only right before they run, so the startup recovery needs this number to
 /// tell that some never started (S5-12).
@@ -702,6 +700,7 @@ fn stored_request(plan: &OperationPlan) -> serde_json::Value {
     request
 }
 
+/// Creates the database connection used by the pipeline tests.
 #[cfg(test)]
 pub(crate) async fn test_db() -> (Db, tempfile::TempDir) {
     let temp = tempfile::tempdir().unwrap();
