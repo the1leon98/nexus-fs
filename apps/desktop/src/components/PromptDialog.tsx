@@ -79,6 +79,8 @@ export function PromptDialog({
           aria-label={label}
           value={value}
           autoFocus
+          // The suggested name is selected, so typing replaces it.
+          onFocus={(event) => event.currentTarget.select()}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             // File shortcuts must not see the typing; Escape still reaches the dialog to cancel.

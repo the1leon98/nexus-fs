@@ -95,6 +95,9 @@ test.describe("file actions", () => {
     await page.getByRole("button", { name: "New folder" }).click();
     const dialog = page.getByRole("dialog", { name: "New folder" });
     await expect(dialog.getByLabel("Folder name")).toBeFocused();
+    // The suggested name is selected, so typing replaces it.
+    await page.keyboard.type("Typed");
+    await expect(dialog.getByLabel("Folder name")).toHaveValue("Typed");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
