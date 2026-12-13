@@ -260,7 +260,8 @@ async fn move_or_copy(
     } else {
         PermissionKind::Move
     };
-    let (root, dest_rel, _dest_path) = locate(core, context, params.target_dir, permission).await?;
+    // The destination may be the top level of the root; only the entries themselves may not.
+    let (root, dest_rel) = locate_dir(core, context, params.target_dir, permission).await?;
     let root_path = root_path(&root).await?;
     // The destination folder must exist even when there is no target to resolve its name.
     if entry_kind(root_path.clone(), dest_rel.clone()).await? != EntryKind::Dir {
@@ -543,6 +544,18 @@ fn count_tree(root: &RootHandle, entry: &ScopedPath, left: &mut usize) -> Result
         }
     }
     Ok(())
+}
+
+/// Finds a destination folder; unlike [`locate`], the top level of the root is allowed.
+async fn locate_dir(
+    core: &Core,
+    context: &RequestContext,
+    target: PathRef,
+    permission: PermissionKind,
+) -> Result<(StorageRoot, String)> {
+    let (root, rel_path) =
+        files::locate_with(core, context, target, permission.permission()).await?;
+    Ok((root, rel_path.trim_matches('\\').to_owned()))
 }
 
 /// Splits a path relative to the root into its folder and its name.

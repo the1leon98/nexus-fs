@@ -636,6 +636,41 @@ async fn move_and_copy_honour_the_conflict_policy_and_a_dry_run() {
 }
 
 #[tokio::test]
+async fn entries_can_be_copied_and_moved_to_the_top_level_of_a_root() {
+    let setup = Setup::new().await;
+    let result = setup
+        .operation(Request::FilesCopy(FilesCopyParams {
+            targets: vec![setup.target(r"source\one.txt")],
+            target_dir: setup.target(""),
+            conflict: ConflictPolicy::Fail,
+            dry_run: false,
+            confirm_no_snapshot: false,
+        }))
+        .await
+        .unwrap();
+    assert_eq!(result.status, OperationStatusDto::Succeeded);
+    assert_eq!(
+        fs::read_to_string(setup.folder.join("one.txt")).unwrap(),
+        "one"
+    );
+
+    let result = setup
+        .operation(Request::FilesMove(FilesMoveParams {
+            targets: vec![setup.target(r"source\two.txt")],
+            target_dir: setup.target(""),
+            conflict: ConflictPolicy::Fail,
+            dry_run: false,
+            confirm_no_snapshot: false,
+        }))
+        .await
+        .unwrap();
+    assert_eq!(result.status, OperationStatusDto::Succeeded);
+    assert!(setup.folder.join("two.txt").exists());
+    assert!(!setup.folder.join(r"source\two.txt").exists());
+    setup.close().await;
+}
+
+#[tokio::test]
 async fn a_folder_cannot_be_copied_or_moved_into_itself() {
     let setup = Setup::new().await;
     fs::create_dir_all(setup.folder.join(r"source\inner")).unwrap();
