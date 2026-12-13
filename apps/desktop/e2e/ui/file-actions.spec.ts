@@ -32,7 +32,10 @@ test.describe("file actions", () => {
     ).toBeVisible();
 
     // Undo of a created folder warns that the whole folder goes to the recycle bin.
-    await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+    await page
+      .getByRole("status")
+      .getByRole("button", { name: "Undo" })
+      .click();
     const warning = page.getByRole("dialog", { name: "Undo this operation?" });
     await expect(warning).toBeVisible();
     await expect(warning).toContainText("whole folder");
@@ -42,7 +45,10 @@ test.describe("file actions", () => {
     ).toBeVisible();
 
     // Confirming the warning really removes it.
-    await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+    await page
+      .getByRole("status")
+      .getByRole("button", { name: "Undo" })
+      .click();
     await page
       .getByRole("dialog", { name: "Undo this operation?" })
       .getByRole("button", { name: "Undo" })
@@ -78,11 +84,36 @@ test.describe("file actions", () => {
     await expect(page.getByTitle("Campaign Brief Q1.pdf")).toHaveCount(0);
   });
 
-  test("offers skip, keep both and replace in the conflict dialog", async ({ page }) => {
+  test("pastes a copied file into another folder", async ({ page }) => {
     await page.getByTitle("Campaign Brief Q1.pdf").click();
     await page.getByRole("grid", { name: "Files" }).focus();
     await page.keyboard.press("Control+c");
-    await expect(page.getByRole("status")).toContainText("1 entry ready to paste");
+    await expect(page.getByRole("status")).toContainText(
+      "1 entry ready to paste",
+    );
+
+    // The clipboard keeps the copied entry; the target folder does not have to contain it.
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /^Logos/ })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Logos", level: 1 }),
+    ).toBeVisible();
+    await page.getByRole("grid", { name: "Files" }).focus();
+    await page.keyboard.press("Control+v");
+    await expect(page.getByRole("status")).toContainText("Copied 1 entry");
+  });
+
+  test("offers skip, keep both and replace in the conflict dialog", async ({
+    page,
+  }) => {
+    await page.getByTitle("Campaign Brief Q1.pdf").click();
+    await page.getByRole("grid", { name: "Files" }).focus();
+    await page.keyboard.press("Control+c");
+    await expect(page.getByRole("status")).toContainText(
+      "1 entry ready to paste",
+    );
 
     // Skip: nothing changes.
     await page.keyboard.press("Control+v");
@@ -90,7 +121,9 @@ test.describe("file actions", () => {
     await expect(conflict).toBeVisible();
     await expect(conflict).toContainText("safety copy");
     await conflict.getByRole("button", { name: "Skip" }).click();
-    await expect(page.getByRole("status")).toContainText("Nothing was changed.");
+    await expect(page.getByRole("status")).toContainText(
+      "Nothing was changed.",
+    );
     await expect(page.getByTitle("Campaign Brief Q1 (2).pdf")).toHaveCount(0);
 
     // Keep both: the copy gets a numbered name.
@@ -110,7 +143,9 @@ test.describe("file actions", () => {
     await expect(page.getByRole("status")).toContainText("Copied 1 entry");
   });
 
-  test("moves a file with Ctrl+Shift+M and undoes it from Activity", async ({ page }) => {
+  test("moves a file with Ctrl+Shift+M and undoes it from Activity", async ({
+    page,
+  }) => {
     await page.getByTitle("Campaign Brief Q1.pdf").click();
     await page.getByRole("grid", { name: "Files" }).focus();
     await page.keyboard.press("Control+Shift+M");
@@ -126,14 +161,18 @@ test.describe("file actions", () => {
       .getByRole("navigation", { name: "Primary" })
       .getByRole("button", { name: "Activity" })
       .click();
-    await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Activity", level: 1 }),
+    ).toBeVisible();
 
     const entry = page
       .locator("[data-op-id]")
       .filter({ hasText: "Move 1 entry to Logos" });
     await expect(entry).toBeVisible();
     await entry.getByRole("button", { name: /^Undo/ }).click();
-    await expect(page.getByRole("status")).toContainText("The operation was undone.");
+    await expect(page.getByRole("status")).toContainText(
+      "The operation was undone.",
+    );
 
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -142,14 +181,20 @@ test.describe("file actions", () => {
     await expect(page.getByTitle("Campaign Brief Q1.pdf")).toBeVisible();
   });
 
-  test("asks before deleting and never offers an undo for a deletion", async ({ page }) => {
+  test("asks before deleting and never offers an undo for a deletion", async ({
+    page,
+  }) => {
     await page.getByTitle("Budget Overview.xlsx").click();
     await page.getByRole("grid", { name: "Files" }).focus();
     await page.keyboard.press("Delete");
 
-    const dialog = page.getByRole("dialog", { name: "Move to the recycle bin?" });
+    const dialog = page.getByRole("dialog", {
+      name: "Move to the recycle bin?",
+    });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Move 1 entry to the Windows recycle bin?");
+    await expect(dialog).toContainText(
+      "Move 1 entry to the Windows recycle bin?",
+    );
     await dialog.getByRole("button", { name: "Move to recycle bin" }).click();
 
     const toast = page.getByRole("status");
@@ -165,7 +210,9 @@ test.describe("file actions", () => {
       .getByRole("navigation", { name: "Primary" })
       .getByRole("button", { name: "Activity" })
       .click();
-    await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Activity", level: 1 }),
+    ).toBeVisible();
 
     const recovered = page
       .locator("[data-op-id]")

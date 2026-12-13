@@ -8,12 +8,21 @@ import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
 import { useUiData } from "../app/uiData";
 import { getPreferenceStorage } from "../app/sidebarState";
-import { readViewPreference, writeViewPreference, type ExplorerView } from "../app/viewState";
+import {
+  readViewPreference,
+  writeViewPreference,
+  type ExplorerView,
+} from "../app/viewState";
 import { NexusCallError, nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import { describeOperationError } from "../lib/operationText";
 import { operationTouchesFolder } from "../lib/operations";
-import { baseName, isEditableTarget, isPlainControl, joinRelative } from "../lib/shortcuts";
+import {
+  baseName,
+  isEditableTarget,
+  isPlainControl,
+  joinRelative,
+} from "../lib/shortcuts";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
 import { summaryKey, useFolderSummaries } from "../data/useFolderSummaries";
 import { keepSelection, sameSelection } from "../lib/selection";
@@ -66,8 +75,8 @@ interface UndoConfirmState {
 
 interface ClipboardState {
   readonly rootId: string;
-  readonly targets: readonly PathRef[];
-  readonly names: readonly string[];
+  /** The copied entries themselves, so they can be pasted into any folder of the same root. */
+  readonly files: readonly ExplorerFile[];
 }
 
 interface ExplorerPageProps {
@@ -87,7 +96,11 @@ function isAlreadyExists(reason: unknown): boolean {
 }
 
 /** Explorer with real folders and files from the core (UI_SPEC.md 4.2). */
-export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: ExplorerPageProps) {
+export function ExplorerPage({
+  detailsOpen,
+  onCloseDetails,
+  onOpenDetails,
+}: ExplorerPageProps) {
   const {
     roots,
     rootsLoading,
@@ -120,18 +133,27 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   const [toast, setToast] = useState<ToastState | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [deleteFiles, setDeleteFiles] = useState<readonly ExplorerFile[] | null>(null);
+  const [deleteFiles, setDeleteFiles] = useState<
+    readonly ExplorerFile[] | null
+  >(null);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
-  const [moveFiles, setMoveFiles] = useState<readonly ExplorerFile[] | null>(null);
+  const [moveFiles, setMoveFiles] = useState<readonly ExplorerFile[] | null>(
+    null,
+  );
   const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [addToProject, setAddToProject] = useState<readonly PathRef[] | null>(null);
+  const [addToProject, setAddToProject] = useState<readonly PathRef[] | null>(
+    null,
+  );
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirmState | null>(null);
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const previousFiles = useRef<readonly ExplorerFile[]>([]);
 
   const files = useMemo<ExplorerFile[]>(
-    () => listing.items.filter((entry) => entry.kind !== "folder").map((entry) => toExplorerFile(entry)),
+    () =>
+      listing.items
+        .filter((entry) => entry.kind !== "folder")
+        .map((entry) => toExplorerFile(entry)),
     [listing.items],
   );
   const folders = useMemo(
@@ -177,7 +199,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     () => files.filter((file) => selectedIds.includes(file.id)),
     [files, selectedIds],
   );
-  const selectedSizeBytes = selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+  const selectedSizeBytes = selectedFiles.reduce(
+    (sum, file) => sum + file.sizeBytes,
+    0,
+  );
   const reloadListing = listing.reload;
 
   // A new folder or sort starts with a clean selection and status line.
@@ -249,7 +274,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     clearReveal();
   }, [clearReveal, currentRoot?.root_id, files, reveal]);
 
-  useEffect(() => () => setSelection({ count: 0, sizeBytes: 0 }), [setSelection]);
+  useEffect(
+    () => () => setSelection({ count: 0, sizeBytes: 0 }),
+    [setSelection],
+  );
 
   function handleSelection(ids: string[], anchor: string | null) {
     setSelectedIds(ids);
@@ -271,7 +299,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       const target = event.target;
       if (
         target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
       ) {
         return;
       }
@@ -308,10 +338,14 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     });
   }
 
-  async function afterOperation(result: {
-    readonly op_id: string;
-    readonly summary: string;
-  }, message: string, undoable = true) {
+  async function afterOperation(
+    result: {
+      readonly op_id: string;
+      readonly summary: string;
+    },
+    message: string,
+    undoable = true,
+  ) {
     reloadListing();
     if (undoable) {
       await operations.record(result.op_id);
@@ -324,7 +358,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
 
   async function requestUndo(opId: string, summary: string) {
     try {
-      const result = await nexusCall({ method: "ops.get", params: { op_id: opId } });
+      const result = await nexusCall({
+        method: "ops.get",
+        params: { op_id: opId },
+      });
       if (await operationTouchesFolder(result.operation)) {
         setUndoConfirm({ opId, summary });
         return;
@@ -367,7 +404,8 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     if (currentRoot === null) {
       return;
     }
-    const previous = (folders.find((folder) => folder.rel_path === folderId)?.color ?? "grey") as FolderColor;
+    const previous = (folders.find((folder) => folder.rel_path === folderId)
+      ?.color ?? "grey") as FolderColor;
     const target = { root_id: currentRoot.root_id, rel_path: folderId };
     try {
       await ui.setAppearance(target, color);
@@ -523,7 +561,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       await afterOperation(result, `Renamed “${file.name}” to “${trimmed}”`);
     } catch (reason) {
       if (isAlreadyExists(reason)) {
-        setToast({ message: "An entry with this name already exists.", tone: "info" });
+        setToast({
+          message: "An entry with this name already exists.",
+          tone: "info",
+        });
       } else {
         setToast({ message: describeOperationError(reason), tone: "info" });
       }
@@ -547,7 +588,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       const result = await nexusCall({
         method: "files.delete",
         params: {
-          targets: filesToDelete.map((file) => targetOf(currentRoot.root_id, file.id)),
+          targets: filesToDelete.map((file) =>
+            targetOf(currentRoot.root_id, file.id),
+          ),
         },
       });
       const entries = count === 1 ? "1 entry" : `${count} entries`;
@@ -567,8 +610,7 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     }
     setClipboard({
       rootId: currentRoot.root_id,
-      targets: filesToCopy.map((file) => targetOf(currentRoot.root_id, file.id)),
-      names: filesToCopy.map((file) => file.name),
+      files: filesToCopy,
     });
     setToast({
       message: `${filesToCopy.length === 1 ? "1 entry" : `${filesToCopy.length} entries`} ready to paste`,
@@ -591,7 +633,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       const result = await nexusCall({
         method: "files.copy",
         params: {
-          targets: filesToCopy.map((file) => targetOf(currentRoot.root_id, file.id)),
+          targets: filesToCopy.map((file) =>
+            targetOf(currentRoot.root_id, file.id),
+          ),
           target_dir: targetOf(currentRoot.root_id, destRel),
           conflict: policy,
         },
@@ -622,18 +666,18 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       });
       return;
     }
-    const sources = files.filter((file) => clipboard.targets.some((target) => "rel_path" in target && target.rel_path === file.id));
-    if (sources.length === 0) {
-      setToast({ message: "The copied entries are no longer in this folder.", tone: "info" });
-      return;
-    }
+    // The copied entries may live in another folder of the same root; the core reports
+    // NOT_FOUND if one of them is gone by now.
+    const sources = clipboard.files;
     if (sources.length > 1) {
       await previewThen(
         async () => {
           const result = await nexusCall({
             method: "files.copy",
             params: {
-              targets: sources.map((file) => targetOf(currentRoot.root_id, file.id)),
+              targets: sources.map((file) =>
+                targetOf(currentRoot.root_id, file.id),
+              ),
               target_dir: targetOf(currentRoot.root_id, relPath),
               conflict: "fail",
               dry_run: true,
@@ -670,7 +714,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
       const result = await nexusCall({
         method: "files.move",
         params: {
-          targets: filesToMove.map((file) => targetOf(currentRoot.root_id, file.id)),
+          targets: filesToMove.map((file) =>
+            targetOf(currentRoot.root_id, file.id),
+          ),
           target_dir: targetOf(currentRoot.root_id, destRel),
           conflict: policy,
         },
@@ -707,7 +753,8 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
           openConflict(conflictAction.names, true, conflictAction.run);
         } else {
           setToast({
-            message: "An entry with this name already exists. Choose the entries again.",
+            message:
+              "An entry with this name already exists. Choose the entries again.",
             tone: "info",
           });
         }
@@ -724,7 +771,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     setMoveFiles(filesToMove);
   }
 
-  async function moveToFolder(filesToMove: readonly ExplorerFile[], destRel: string) {
+  async function moveToFolder(
+    filesToMove: readonly ExplorerFile[],
+    destRel: string,
+  ) {
     setMoveFiles(null);
     if (filesToMove.length < 2) {
       await performMove(filesToMove, destRel, "fail");
@@ -735,7 +785,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
         const result = await nexusCall({
           method: "files.move",
           params: {
-            targets: filesToMove.map((file) => targetOf(currentRoot!.root_id, file.id)),
+            targets: filesToMove.map((file) =>
+              targetOf(currentRoot!.root_id, file.id),
+            ),
             target_dir: targetOf(currentRoot!.root_id, destRel),
             conflict: "fail",
             dry_run: true,
@@ -838,7 +890,13 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
   }
 
   if (rootsError !== null) {
-    return <FolderStateMessage text={rootsError} actionLabel="Try again" onAction={reloadRoots} />;
+    return (
+      <FolderStateMessage
+        text={rootsError}
+        actionLabel="Try again"
+        onAction={reloadRoots}
+      />
+    );
   }
 
   if (roots.length === 0) {
@@ -871,9 +929,12 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
     return <FolderStateMessage text="Loading folder…" />;
   }
 
-  const tableSort: FileTableSortKey = sort === "modified" || sort === "size" ? sort : "name";
+  const tableSort: FileTableSortKey =
+    sort === "modified" || sort === "size" ? sort : "name";
   const folderMenu =
-    menu?.kind === "folder" ? folderCards.find((folder) => folder.id === menu.folderId) : undefined;
+    menu?.kind === "folder"
+      ? folderCards.find((folder) => folder.id === menu.folderId)
+      : undefined;
   const menuFiles =
     menu?.kind === "file" && menu.file
       ? selectedFiles.some((file) => file.id === menu.file!.id)
@@ -883,15 +944,23 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6" onScroll={handleScroll}>
+      <div
+        className="min-w-0 flex-1 overflow-y-auto px-7 py-6"
+        onScroll={handleScroll}
+      >
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="m-0 text-2xl font-semibold tracking-[-0.01em] text-text-primary">
               {currentFolderName}
             </h1>
-            <p className="m-0 mt-1 text-base text-text-subtle" title={currentRoot.path}>
+            <p
+              className="m-0 mt-1 text-base text-text-subtle"
+              title={currentRoot.path}
+            >
               {`${listing.files} files · ${listing.folders} folders here`}
-              {listing.skipped > 0 ? ` · ${listing.skipped} entries skipped` : ""}
+              {listing.skipped > 0
+                ? ` · ${listing.skipped} entries skipped`
+                : ""}
             </p>
           </div>
 
@@ -909,7 +978,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
               />
               <ViewButton
                 label="Grid"
-                icon={<LayoutGrid size={15} strokeWidth={1.75} aria-hidden="true" />}
+                icon={
+                  <LayoutGrid size={15} strokeWidth={1.75} aria-hidden="true" />
+                }
                 active={view === "grid"}
                 onClick={() => changeView("grid")}
               />
@@ -935,7 +1006,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
 
         <SectionTitle title="Folders" count={listing.folders} />
         {folderCards.length === 0 ? (
-          <p className="m-0 text-base text-text-placeholder">No subfolders in this folder.</p>
+          <p className="m-0 text-base text-text-placeholder">
+            No subfolders in this folder.
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {folderCards.map((folder) => (
@@ -944,7 +1017,12 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
                 folder={folder}
                 onOpen={(target) => openFolder(currentRoot.root_id, target.id)}
                 onContextMenu={(target, event) =>
-                  setMenu({ kind: "folder", folderId: target.id, x: event.clientX, y: event.clientY })
+                  setMenu({
+                    kind: "folder",
+                    folderId: target.id,
+                    x: event.clientX,
+                    y: event.clientY,
+                  })
                 }
               />
             ))}
@@ -972,13 +1050,22 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
             onSortChange={handleSort}
             onOpen={openEntry}
             onContextMenu={(file, position) =>
-              setMenu({ kind: "file", file: file as ExplorerFile, x: position.x, y: position.y })
+              setMenu({
+                kind: "file",
+                file: file as ExplorerFile,
+                x: position.x,
+                y: position.y,
+              })
             }
-            onLoadMore={listing.nextCursor === null ? undefined : listing.loadMore}
+            onLoadMore={
+              listing.nextCursor === null ? undefined : listing.loadMore
+            }
             loadingMore={listing.loadingMore}
             emptyMessage="This folder has no files."
             renamingId={renamingId}
-            onRenameSubmit={(file, name) => void submitRename(file as ExplorerFile, name)}
+            onRenameSubmit={(file, name) =>
+              void submitRename(file as ExplorerFile, name)
+            }
             onRenameCancel={() => setRenamingId(null)}
           />
         ) : (
@@ -989,10 +1076,17 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
             onSelectionChange={handleSelection}
             onOpen={openEntry}
             onContextMenu={(file, position) =>
-              setMenu({ kind: "file", file: file as ExplorerFile, x: position.x, y: position.y })
+              setMenu({
+                kind: "file",
+                file: file as ExplorerFile,
+                x: position.x,
+                y: position.y,
+              })
             }
             renamingId={renamingId}
-            onRenameSubmit={(file, name) => void submitRename(file as ExplorerFile, name)}
+            onRenameSubmit={(file, name) =>
+              void submitRename(file as ExplorerFile, name)
+            }
             onRenameCancel={() => setRenamingId(null)}
           />
         )}
@@ -1042,7 +1136,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
               : undefined
           }
           onAddTag={
-            menu.kind === "file" && menu.file ? () => handleAddTag(menu.file!) : undefined
+            menu.kind === "file" && menu.file
+              ? () => handleAddTag(menu.file!)
+              : undefined
           }
           onAddToProject={
             menu.kind === "file" && currentRoot
@@ -1061,7 +1157,9 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
               : undefined
           }
           onRename={
-            menu.kind === "file" && menu.file ? () => beginRename(menu.file!) : undefined
+            menu.kind === "file" && menu.file
+              ? () => beginRename(menu.file!)
+              : undefined
           }
           onCopy={
             menu.kind === "file" ? () => copyToClipboard(menuFiles) : undefined
@@ -1101,7 +1199,10 @@ export function ExplorerPage({ detailsOpen, onCloseDetails, onOpenDetails }: Exp
           onClose={() => setAddToProject(null)}
           onAdded={(project) => {
             setAddToProject(null);
-            setToast({ message: `Added to “${project.name}”`, tone: "success" });
+            setToast({
+              message: `Added to “${project.name}”`,
+              tone: "success",
+            });
           }}
         />
       ) : null}
@@ -1271,7 +1372,9 @@ function ViewButton({
       aria-pressed={active}
       onClick={onClick}
       className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-base ${
-        active ? "bg-surface-hover-strong text-text-primary" : "text-text-faint hover:text-text-secondary"
+        active
+          ? "bg-surface-hover-strong text-text-primary"
+          : "text-text-faint hover:text-text-secondary"
       }`}
     >
       {icon}
