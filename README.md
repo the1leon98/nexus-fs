@@ -145,7 +145,7 @@ Full documentation:
 - [x] **Sprint 2 – Storage & file engine (read):** storage roots, safe path handling, folder browsing
 - [x] **Sprint 3 – Index:** initial scan, change detection, reconciliation, live desktop updates
 - [x] **Sprint 4 – Search & navigation:** name and content search, grid/list, tags, previews
-- [ ] **Sprint 5 – Operations & safety:** create, edit, rename, move, copy and recycle-bin delete in
+- [x] **Sprint 5 – Operations & safety:** create, edit, rename, move, copy and recycle-bin delete in
   the app; write-ahead operation log, snapshots, one-click undo, crash recovery, managed folder,
   read-only `nexus` CLI and projects
 - [ ] **Sprint 6 – Service & MCP:** background service, CLI, MCP tools, permissions, approvals

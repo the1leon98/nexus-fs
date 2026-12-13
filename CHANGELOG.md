@@ -4,7 +4,7 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [0.1.0-dev.5]
+## [0.1.0-dev.5] - 2026-12-13
 
 ### Added
 - `nexus-bench` measures the Sprint-5 file actions through the core: renaming 100 files, moving 100
@@ -106,6 +106,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   selected file selected after it is renamed outside NEXUS (S5-00).
 
 ### Fixed
+- After a crash, steps of an operation that never started now count as not executed. Before, a copy
+  interrupted after 62 of 500 files was recorded as succeeded; now it is partially failed and the
+  startup notice counts the missing steps (S5-12).
+- Pasting copied entries works in any folder of the same storage area, and the top level of a
+  storage area is a valid destination for copy and move (S5-12).
+- Escape closes every dialog, the name field of a new folder has the focus with its suggested name
+  selected, and the folder tree in the sidebar refreshes after every file action (S5-12).
 - The reproducible screenshots now freeze the clock of the page (`page.clock.setFixedTime`). Before,
   the status bar showed the real end of the mocked index run, so every run rewrote all nine PNGs and
   the README promise of byte-identical images was false. Two consecutive runs are byte-identical
