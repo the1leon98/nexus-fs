@@ -112,7 +112,11 @@ export function StatusBar() {
       : `${listing.folders} folders · ${listing.files} files here`;
   const selectionLabel =
     selection.count > 0
-      ? `${selection.count} selected · ${formatSelectionBytes(selection.sizeBytes)}`
+      ? `${selection.count} selected${
+          selection.sizeBytes === null
+            ? ""
+            : ` · ${formatSelectionBytes(selection.sizeBytes)}`
+        }`
       : null;
 
   return (

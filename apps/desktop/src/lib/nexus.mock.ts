@@ -52,6 +52,33 @@ const fixtures: Readonly<Record<string, unknown>> = {
 
 const baseRoots = (rootsFixture as { roots: RootDto[] }).roots;
 const listings = (filesFixture as { listings: Record<string, FileEntryDto[]> }).listings;
+
+/**
+ * Fixture folder with many files for the Strg+A test (`?mock-bulk-files=1200`, S6-00).
+ *
+ * The Explorer pages through such a folder like the real core, so a test can prove that Ctrl+A
+ * counts the whole folder without loading the rest of the listing.
+ */
+const bulkFileCount = Number(
+  new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get(
+    "mock-bulk-files",
+  ) ?? "",
+);
+if (Number.isInteger(bulkFileCount) && bulkFileCount > 0) {
+  listings[""] = Array.from({ length: bulkFileCount }, (_, index) => {
+    const name = `bulk-${String(index).padStart(4, "0")}.txt`;
+    return {
+      name,
+      rel_path: name,
+      kind: "file" as const,
+      size: 1024,
+      created_at: 1796000000000 + index,
+      modified_at: 1796500000000 + index,
+      hidden: false,
+      read_only: false,
+    };
+  });
+}
 const fileContents = fileContentsFixture as Readonly<Record<string, string>>;
 const fileBinary = fileBinaryFixture as Readonly<Record<string, string>>;
 const demoRootId = baseRoots[0]?.root_id ?? "root-demo-projects";
@@ -323,6 +350,8 @@ function enrich(entry: FileEntryDto): FileEntryDto {
 function listFolder(
   relPath: string,
   filter?: { readonly kind?: "folder" | "file" | "link" | null; readonly ext?: string[] },
+  limit?: number | null,
+  cursor?: string | null,
 ): unknown {
   let items = listings[relPath] ?? [];
   if (filter?.kind !== undefined && filter.kind !== null) {
@@ -336,11 +365,15 @@ function listFolder(
   }
   const folders = items.filter((entry) => entry.kind === "folder").length;
   const files = items.filter((entry) => entry.kind !== "folder").length;
+  // The real core pages with a cursor; `null` means that the page is the last one.
+  const start = cursor === undefined || cursor === null ? 0 : Number(cursor) || 0;
+  const pageSize = limit === undefined || limit === null ? items.length : Math.min(limit, 1000);
+  const page = items.slice(start, start + pageSize);
   return {
-    items: items.map(enrich),
+    items: page.map(enrich),
     folders,
     files,
-    next_cursor: null,
+    next_cursor: start + page.length < items.length ? String(start + page.length) : null,
     index_fresh_at: null,
     skipped: 0,
   };
@@ -1233,7 +1266,12 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       return Promise.resolve(
         result(
           envelope.id,
-          listFolder(envelope.params.rel_path ?? "", envelope.params.filter),
+          listFolder(
+            envelope.params.rel_path ?? "",
+            envelope.params.filter,
+            envelope.params.limit,
+            envelope.params.cursor,
+          ),
         ),
       );
     case "files.read": {

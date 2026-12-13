@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode, UIEvent } from "react";
+import type { MouseEvent, ReactNode, UIEvent } from "react";
 import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
-import type { PathRef } from "../generated/protocol";
+import type { FilesListParams, PathRef } from "../generated/protocol";
 import { useFileMetadata } from "../data/useFolder";
 import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
@@ -24,6 +24,7 @@ import {
   joinRelative,
 } from "../lib/shortcuts";
 import { toExplorerFile, type ExplorerFile } from "../lib/fileRows";
+import { FOLDER_PAGE_SIZE } from "../data/useFolder";
 import { summaryKey, useFolderSummaries } from "../data/useFolderSummaries";
 import { keepSelection, sameSelection } from "../lib/selection";
 import { FileTable, type FileTableSortKey } from "../components/FileTable";
@@ -41,9 +42,12 @@ import { Toast } from "../components/Toast";
 type ViewMode = ExplorerView;
 type ConflictPolicy = "rename" | "replace";
 
+/** Most entries one operation may touch (SECURITY.md 5, `files.delete`/`files.move`). */
+const MAX_OPERATION_ITEMS = 1000;
+
 interface ToastState {
   readonly message: string;
-  readonly tone: "success" | "info";
+  readonly tone: "success" | "info" | "error";
   readonly actionLabel?: string;
   readonly onAction?: () => void;
 }
@@ -76,7 +80,7 @@ interface UndoConfirmState {
 interface ClipboardState {
   readonly rootId: string;
   /** The copied entries themselves, so they can be pasted into any folder of the same root. */
-  readonly files: readonly ExplorerFile[];
+  readonly targets: readonly { readonly relPath: string; readonly name: string }[];
 }
 
 interface ExplorerPageProps {
@@ -85,7 +89,17 @@ interface ExplorerPageProps {
   readonly onOpenDetails: () => void;
 }
 
+/** One entry of a file action: the root-relative path and the name shown in dialogs. */
+interface EntryTarget {
+  readonly relPath: string;
+  readonly name: string;
+}
+
 const NO_LABELS: readonly [string, string] = ["", ""];
+
+function asTargets(files: readonly ExplorerFile[]): EntryTarget[] {
+  return files.map((file) => ({ relPath: file.id, name: file.name }));
+}
 
 function targetOf(rootId: string, relPath: string): PathRef {
   return { root_id: rootId, rel_path: relPath };
@@ -128,17 +142,22 @@ export function ExplorerPage({
   );
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
+  /** Ctrl+A selects the whole folder without loading it; the rows only mark what is loaded. */
+  const [allSelected, setAllSelected] = useState(false);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<readonly string[]>(
+    [],
+  );
   const [detailFileId, setDetailFileId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleteFiles, setDeleteFiles] = useState<
-    readonly ExplorerFile[] | null
+    readonly EntryTarget[] | null
   >(null);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
-  const [moveFiles, setMoveFiles] = useState<readonly ExplorerFile[] | null>(
+  const [moveFiles, setMoveFiles] = useState<readonly EntryTarget[] | null>(
     null,
   );
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -199,15 +218,18 @@ export function ExplorerPage({
     () => files.filter((file) => selectedIds.includes(file.id)),
     [files, selectedIds],
   );
-  const selectedSizeBytes = selectedFiles.reduce(
-    (sum, file) => sum + file.sizeBytes,
-    0,
-  );
+  /** What the status bar and the actions see: every file of the folder or exactly the clicked ones. */
+  const selectedCount = allSelected ? listing.files : selectedIds.length;
+  const selectedSizeBytes = allSelected
+    ? null
+    : selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
   const reloadListing = listing.reload;
 
   // A new folder or sort starts with a clean selection and status line.
   useEffect(() => {
     setSelectedIds([]);
+    setAllSelected(false);
+    setSelectedFolderIds([]);
     setAnchorId(null);
     setDetailFileId(null);
     setTagPickerOpen(false);
@@ -256,8 +278,11 @@ export function ExplorerPage({
   }, [files, listing.loading]);
 
   useEffect(() => {
-    setSelection({ count: selectedFiles.length, sizeBytes: selectedSizeBytes });
-  }, [selectedFiles.length, selectedSizeBytes, setSelection]);
+    setSelection({
+      count: selectedCount,
+      sizeBytes: selectedSizeBytes,
+    });
+  }, [selectedCount, selectedSizeBytes, setSelection]);
 
   // A search result (or a later shortcut) asks the Explorer to select one file after opening its folder.
   useEffect(() => {
@@ -281,8 +306,34 @@ export function ExplorerPage({
 
   function handleSelection(ids: string[], anchor: string | null) {
     setSelectedIds(ids);
+    setAllSelected(false);
+    setSelectedFolderIds([]);
     setAnchorId(anchor);
     setDetailFileId(ids[ids.length - 1] ?? null);
+  }
+
+  /** Ctrl+A: mark the whole folder, including the entries that are not loaded yet. */
+  function selectWholeFolder() {
+    setSelectedIds([]);
+    setAllSelected(true);
+    setSelectedFolderIds([]);
+    setAnchorId(null);
+    setDetailFileId(null);
+  }
+
+  function selectFolder(folder: FolderCardData, event: MouseEvent<HTMLElement>) {
+    setSelectedIds([]);
+    setAllSelected(false);
+    setAnchorId(null);
+    setDetailFileId(null);
+    setSelectedFolderIds((current) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return [folder.id];
+      }
+      return current.includes(folder.id)
+        ? current.filter((id) => id !== folder.id)
+        : [...current, folder.id];
+    });
   }
 
   function changeView(next: ViewMode) {
@@ -312,6 +363,8 @@ export function ExplorerPage({
         return;
       }
       setSelectedIds([]);
+      setAllSelected(false);
+      setSelectedFolderIds([]);
       setAnchorId(null);
       setDetailFileId(null);
     };
@@ -321,6 +374,66 @@ export function ExplorerPage({
 
   function showUnavailable() {
     setToast({ message: "Available in a later version", tone: "info" });
+  }
+
+  function showError(message: string) {
+    setToast({ message, tone: "error" });
+  }
+
+  /**
+   * Paths of the selection, fetched page by page only when an action needs them (S6-00).
+   *
+   * Ctrl+A never loads the rest of the listing into the view. Above the operation limit the hint
+   * appears and nothing is sent, so a bulk action cannot half-succeed at the 1000-entry boundary.
+   */
+  async function selectionTargets(): Promise<readonly ExplorerFile[] | null> {
+    if (!allSelected) {
+      return selectedFiles;
+    }
+    if (currentRoot === null) {
+      return null;
+    }
+    if (listing.files > MAX_OPERATION_ITEMS) {
+      setToast({
+        message: `At most ${MAX_OPERATION_ITEMS} entries can be changed in one operation. Nothing was sent.`,
+        tone: "error",
+      });
+      return null;
+    }
+    try {
+      const collected: ExplorerFile[] = [];
+      let cursor: string | null = null;
+      do {
+        const params: FilesListParams = {
+          root_id: currentRoot.root_id,
+          rel_path: relPath,
+          sort,
+          order,
+          filter: { kind: "file" },
+          limit: FOLDER_PAGE_SIZE,
+        };
+        if (cursor !== null) {
+          params.cursor = cursor;
+        }
+        const page = await nexusCall({ method: "files.list", params });
+        collected.push(...page.items.map((entry) => toExplorerFile(entry)));
+        cursor = page.next_cursor ?? null;
+        if (collected.length > MAX_OPERATION_ITEMS) {
+          break;
+        }
+      } while (cursor !== null);
+      if (collected.length > MAX_OPERATION_ITEMS) {
+        setToast({
+          message: `At most ${MAX_OPERATION_ITEMS} entries can be changed in one operation. Nothing was sent.`,
+          tone: "error",
+        });
+        return null;
+      }
+      return collected;
+    } catch (reason) {
+      showError(describeError(reason));
+      return null;
+    }
   }
 
   function handleSort(key: FileTableSortKey, direction: "asc" | "desc") {
@@ -374,7 +487,7 @@ export function ExplorerPage({
       }
       await performUndo(opId);
     } catch (reason) {
-      setToast({ message: describeOperationError(reason), tone: "info" });
+      showError(describeOperationError(reason));
     }
   }
 
@@ -385,7 +498,7 @@ export function ExplorerPage({
       reloadListing();
       setToast({ message: "The operation was undone.", tone: "success" });
     } catch (reason) {
-      setToast({ message: describeOperationError(reason), tone: "info" });
+      showError(describeOperationError(reason));
     }
   }
 
@@ -425,7 +538,7 @@ export function ExplorerPage({
         },
       });
     } catch (reason) {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
     }
   }
 
@@ -446,7 +559,7 @@ export function ExplorerPage({
         },
       });
     } catch (reason) {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
     }
   }
 
@@ -469,7 +582,7 @@ export function ExplorerPage({
     try {
       await ui.assignTag(tagId, [tagTarget()]);
     } catch (reason) {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
       throw reason;
     }
   }
@@ -479,7 +592,7 @@ export function ExplorerPage({
       const tag = await ui.createTag(name);
       await ui.assignTag(tag.tag_id, [tagTarget()]);
     } catch (reason) {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
       throw reason;
     }
   }
@@ -488,7 +601,7 @@ export function ExplorerPage({
     try {
       await ui.unassignTag(tagId, [tagTarget()]);
     } catch (reason) {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
       throw reason;
     }
   }
@@ -506,7 +619,7 @@ export function ExplorerPage({
       method: "files.open_external",
       params: { target: { root_id: currentRoot.root_id, rel_path: file.id } },
     }).catch((reason: unknown) => {
-      setToast({ message: describeError(reason), tone: "info" });
+      showError(describeError(reason));
     });
   }
 
@@ -535,7 +648,7 @@ export function ExplorerPage({
         // A folder cannot replace another entry; “Keep both” and “Skip” remain useful.
         openConflict([name], false, (next) => void createFolder(name, next));
       } else {
-        setToast({ message: describeOperationError(reason), tone: "info" });
+        showError(describeOperationError(reason));
       }
     }
   }
@@ -567,35 +680,36 @@ export function ExplorerPage({
       await afterOperation(result, `Renamed “${file.name}” to “${trimmed}”`);
     } catch (reason) {
       if (isAlreadyExists(reason)) {
-        setToast({
-          message: "An entry with this name already exists.",
-          tone: "info",
-        });
+        showError("An entry with this name already exists.");
       } else {
-        setToast({ message: describeOperationError(reason), tone: "info" });
+        showError(describeOperationError(reason));
       }
     }
   }
 
-  function requestDelete(filesToDelete: readonly ExplorerFile[]) {
-    if (filesToDelete.length === 0) {
+  function requestDelete(
+    targets: readonly { readonly relPath: string; readonly name: string }[],
+  ) {
+    if (targets.length === 0) {
       return;
     }
-    setDeleteFiles(filesToDelete);
+    setDeleteFiles(targets);
   }
 
-  async function performDelete(filesToDelete: readonly ExplorerFile[]) {
+  async function performDelete(
+    targets: readonly { readonly relPath: string; readonly name: string }[],
+  ) {
     setDeleteFiles(null);
     if (currentRoot === null) {
       return;
     }
-    const count = filesToDelete.length;
+    const count = targets.length;
     try {
       const result = await nexusCall({
         method: "files.delete",
         params: {
-          targets: filesToDelete.map((file) =>
-            targetOf(currentRoot.root_id, file.id),
+          targets: targets.map((target) =>
+            targetOf(currentRoot.root_id, target.relPath),
           ),
         },
       });
@@ -606,47 +720,49 @@ export function ExplorerPage({
         false,
       );
     } catch (reason) {
-      setToast({ message: describeOperationError(reason), tone: "info" });
+      showError(describeOperationError(reason));
     }
   }
 
-  function copyToClipboard(filesToCopy: readonly ExplorerFile[]) {
-    if (currentRoot === null || filesToCopy.length === 0) {
+  function copyToClipboard(
+    targets: readonly { readonly relPath: string; readonly name: string }[],
+  ) {
+    if (currentRoot === null || targets.length === 0) {
       return;
     }
     setClipboard({
       rootId: currentRoot.root_id,
-      files: filesToCopy,
+      targets,
     });
     setToast({
-      message: `${filesToCopy.length === 1 ? "1 entry" : `${filesToCopy.length} entries`} ready to paste`,
+      message: `${targets.length === 1 ? "1 entry" : `${targets.length} entries`} ready to paste`,
       tone: "info",
     });
   }
 
   async function performCopy(
-    filesToCopy: readonly ExplorerFile[],
+    targets: readonly { readonly relPath: string; readonly name: string }[],
     destRel: string,
     policy: ConflictPolicy | "fail",
   ) {
     if (currentRoot === null) {
       return;
     }
-    const names = filesToCopy.map((file) => file.name);
+    const names = targets.map((target) => target.name);
     const run = (next: ConflictPolicy | "fail") =>
-      performCopy(filesToCopy, destRel, next);
+      performCopy(targets, destRel, next);
     try {
       const result = await nexusCall({
         method: "files.copy",
         params: {
-          targets: filesToCopy.map((file) =>
-            targetOf(currentRoot.root_id, file.id),
+          targets: targets.map((target) =>
+            targetOf(currentRoot.root_id, target.relPath),
           ),
           target_dir: targetOf(currentRoot.root_id, destRel),
           conflict: policy,
         },
       });
-      const count = filesToCopy.length;
+      const count = targets.length;
       await afterOperation(
         result,
         `Copied ${count === 1 ? "1 entry" : `${count} entries`}`,
@@ -655,7 +771,7 @@ export function ExplorerPage({
       if (isAlreadyExists(reason)) {
         openConflict(names, true, run);
       } else {
-        setToast({ message: describeOperationError(reason), tone: "info" });
+        showError(describeOperationError(reason));
       }
     }
   }
@@ -666,23 +782,26 @@ export function ExplorerPage({
       return;
     }
     if (currentRoot === null || clipboard.rootId !== currentRoot.root_id) {
-      setToast({
-        message: "Copying is only possible within the same storage area.",
-        tone: "info",
-      });
+      showError("Copying is only possible within the same storage area.");
       return;
     }
     // The copied entries may live in another folder of the same root; the core reports
     // NOT_FOUND if one of them is gone by now.
-    const sources = clipboard.files;
+    const sources = clipboard.targets;
+    if (sources.length > MAX_OPERATION_ITEMS) {
+      showError(
+        `At most ${MAX_OPERATION_ITEMS} entries can be changed in one operation. Nothing was sent.`,
+      );
+      return;
+    }
     if (sources.length > 1) {
       await previewThen(
         async () => {
           const result = await nexusCall({
             method: "files.copy",
             params: {
-              targets: sources.map((file) =>
-                targetOf(currentRoot.root_id, file.id),
+              targets: sources.map((target) =>
+                targetOf(currentRoot.root_id, target.relPath),
               ),
               target_dir: targetOf(currentRoot.root_id, relPath),
               conflict: "fail",
@@ -696,7 +815,7 @@ export function ExplorerPage({
         `Copy ${sources.length} entries?`,
         () => void performCopy(sources, relPath, "fail"),
         {
-          names: sources.map((file) => file.name),
+          names: sources.map((target) => target.name),
           run: (policy) => void performCopy(sources, relPath, policy),
         },
       );
@@ -706,28 +825,28 @@ export function ExplorerPage({
   }
 
   async function performMove(
-    filesToMove: readonly ExplorerFile[],
+    targets: readonly { readonly relPath: string; readonly name: string }[],
     destRel: string,
     policy: ConflictPolicy | "fail",
   ) {
     if (currentRoot === null) {
       return;
     }
-    const names = filesToMove.map((file) => file.name);
+    const names = targets.map((target) => target.name);
     const run = (next: ConflictPolicy | "fail") =>
-      performMove(filesToMove, destRel, next);
+      performMove(targets, destRel, next);
     try {
       const result = await nexusCall({
         method: "files.move",
         params: {
-          targets: filesToMove.map((file) =>
-            targetOf(currentRoot.root_id, file.id),
+          targets: targets.map((target) =>
+            targetOf(currentRoot.root_id, target.relPath),
           ),
           target_dir: targetOf(currentRoot.root_id, destRel),
           conflict: policy,
         },
       });
-      const count = filesToMove.length;
+      const count = targets.length;
       await afterOperation(
         result,
         `Moved ${count === 1 ? "1 entry" : `${count} entries`} to “${destRel.length === 0 ? currentRoot.display_name : baseName(destRel)}”`,
@@ -736,7 +855,7 @@ export function ExplorerPage({
       if (isAlreadyExists(reason)) {
         openConflict(names, true, run);
       } else {
-        setToast({ message: describeOperationError(reason), tone: "info" });
+        showError(describeOperationError(reason));
       }
     }
   }
@@ -758,32 +877,32 @@ export function ExplorerPage({
         if (conflictAction !== undefined) {
           openConflict(conflictAction.names, true, conflictAction.run);
         } else {
-          setToast({
-            message:
-              "An entry with this name already exists. Choose the entries again.",
-            tone: "info",
-          });
+          showError(
+            "An entry with this name already exists. Choose the entries again.",
+          );
         }
       } else {
-        setToast({ message: describeOperationError(reason), tone: "info" });
+        showError(describeOperationError(reason));
       }
     }
   }
 
-  function openMoveFor(filesToMove: readonly ExplorerFile[]) {
-    if (filesToMove.length === 0) {
+  function openMoveFor(
+    targets: readonly { readonly relPath: string; readonly name: string }[],
+  ) {
+    if (targets.length === 0) {
       return;
     }
-    setMoveFiles(filesToMove);
+    setMoveFiles(targets);
   }
 
   async function moveToFolder(
-    filesToMove: readonly ExplorerFile[],
+    targets: readonly { readonly relPath: string; readonly name: string }[],
     destRel: string,
   ) {
     setMoveFiles(null);
-    if (filesToMove.length < 2) {
-      await performMove(filesToMove, destRel, "fail");
+    if (targets.length < 2) {
+      await performMove(targets, destRel, "fail");
       return;
     }
     await previewThen(
@@ -791,8 +910,8 @@ export function ExplorerPage({
         const result = await nexusCall({
           method: "files.move",
           params: {
-            targets: filesToMove.map((file) =>
-              targetOf(currentRoot!.root_id, file.id),
+            targets: targets.map((target) =>
+              targetOf(currentRoot!.root_id, target.relPath),
             ),
             target_dir: targetOf(currentRoot!.root_id, destRel),
             conflict: "fail",
@@ -801,11 +920,11 @@ export function ExplorerPage({
         });
         return result.summary;
       },
-      `Move ${filesToMove.length} entries?`,
-      () => void performMove(filesToMove, destRel, "fail"),
+      `Move ${targets.length} entries?`,
+      () => void performMove(targets, destRel, "fail"),
       {
-        names: filesToMove.map((file) => file.name),
-        run: (policy) => void performMove(filesToMove, destRel, policy),
+        names: targets.map((target) => target.name),
+        run: (policy) => void performMove(targets, destRel, policy),
       },
     );
   }
@@ -833,7 +952,7 @@ export function ExplorerPage({
       const key = event.key.toLowerCase();
 
       if (event.key === "F2") {
-        if (selectedFiles.length !== 1) {
+        if (allSelected || selectedFiles.length !== 1) {
           setToast({ message: "Select one file to rename.", tone: "info" });
           return;
         }
@@ -842,19 +961,35 @@ export function ExplorerPage({
         return;
       }
       if (event.key === "Delete") {
-        if (selectedFiles.length === 0) {
+        if (selectedCount === 0) {
           return;
         }
         event.preventDefault();
-        requestDelete(selectedFiles);
+        void selectionTargets().then((targets) => {
+          if (targets !== null) {
+            requestDelete(asTargets(targets));
+          }
+        });
         return;
       }
       if (ctrl && !event.shiftKey && key === "c") {
-        if (selectedFiles.length === 0) {
+        const folderNames = folders
+          .filter((folder) => selectedFolderIds.includes(folder.rel_path))
+          .map((folder) => ({ relPath: folder.rel_path, name: folder.name }));
+        if (folderNames.length > 0) {
+          event.preventDefault();
+          copyToClipboard(folderNames);
+          return;
+        }
+        if (selectedCount === 0) {
           return;
         }
         event.preventDefault();
-        copyToClipboard(selectedFiles);
+        void selectionTargets().then((targets) => {
+          if (targets !== null) {
+            copyToClipboard(asTargets(targets));
+          }
+        });
         return;
       }
       if (ctrl && !event.shiftKey && key === "v") {
@@ -863,11 +998,15 @@ export function ExplorerPage({
         return;
       }
       if (ctrl && event.shiftKey && key === "m") {
-        if (selectedFiles.length === 0) {
+        if (selectedCount === 0) {
           return;
         }
         event.preventDefault();
-        openMoveFor(selectedFiles);
+        void selectionTargets().then((targets) => {
+          if (targets !== null) {
+            openMoveFor(asTargets(targets));
+          }
+        });
         return;
       }
       if (ctrl && !event.shiftKey && key === "z") {
@@ -1021,15 +1160,23 @@ export function ExplorerPage({
               <FolderCard
                 key={folder.id}
                 folder={folder}
+                selected={selectedFolderIds.includes(folder.id)}
+                onSelect={selectFolder}
                 onOpen={(target) => openFolder(currentRoot.root_id, target.id)}
-                onContextMenu={(target, event) =>
+                onContextMenu={(target, event) => {
+                  if (!selectedFolderIds.includes(target.id)) {
+                    setSelectedFolderIds([target.id]);
+                    setSelectedIds([]);
+                    setAllSelected(false);
+                    setDetailFileId(null);
+                  }
                   setMenu({
                     kind: "folder",
                     folderId: target.id,
                     x: event.clientX,
                     y: event.clientY,
-                  })
-                }
+                  });
+                }}
               />
             ))}
           </div>
@@ -1050,9 +1197,11 @@ export function ExplorerPage({
             files={files}
             selectedIds={selectedIds}
             anchorId={anchorId}
+            allSelected={allSelected}
+            onSelectionChange={handleSelection}
+            onSelectAll={selectWholeFolder}
             sortKey={tableSort}
             sortDirection={order}
-            onSelectionChange={handleSelection}
             onSortChange={handleSort}
             onOpen={openEntry}
             onContextMenu={(file, position) =>
@@ -1079,7 +1228,9 @@ export function ExplorerPage({
             files={files}
             selectedIds={selectedIds}
             anchorId={anchorId}
+            allSelected={allSelected}
             onSelectionChange={handleSelection}
+            onSelectAll={selectWholeFolder}
             onOpen={openEntry}
             onContextMenu={(file, position) =>
               setMenu({
@@ -1103,7 +1254,7 @@ export function ExplorerPage({
           file={detailFile}
           rootId={currentRoot.root_id}
           metadata={metadata.metadata}
-          selectedCount={selectedIds.length}
+          selectedCount={selectedCount}
           selectedSizeBytes={selectedSizeBytes}
           tags={ui.tags}
           tagPickerOpen={tagPickerOpen}
@@ -1168,13 +1319,19 @@ export function ExplorerPage({
               : undefined
           }
           onCopy={
-            menu.kind === "file" ? () => copyToClipboard(menuFiles) : undefined
+            menu.kind === "file"
+              ? () => copyToClipboard(asTargets(menuFiles))
+              : undefined
           }
           onMove={
-            menu.kind === "file" ? () => openMoveFor(menuFiles) : undefined
+            menu.kind === "file"
+              ? () => openMoveFor(asTargets(menuFiles))
+              : undefined
           }
           onDelete={
-            menu.kind === "file" ? () => requestDelete(menuFiles) : undefined
+            menu.kind === "file"
+              ? () => requestDelete(asTargets(menuFiles))
+              : undefined
           }
           onShowHistory={
             menu.kind === "file"
@@ -1291,6 +1448,7 @@ export function ExplorerPage({
           tone={toast.tone}
           actionLabel={toast.actionLabel}
           onAction={toast.onAction}
+          onClose={() => setToast(null)}
         />
       ) : null}
     </div>

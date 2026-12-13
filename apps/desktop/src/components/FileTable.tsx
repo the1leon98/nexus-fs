@@ -36,9 +36,13 @@ interface FileTableProps {
   readonly files: readonly FileEntry[];
   readonly selectedIds: readonly string[];
   readonly anchorId: string | null;
+  /** The whole folder is selected, including rows that are not loaded yet (S6-00). */
+  readonly allSelected?: boolean;
   readonly sortKey: FileTableSortKey;
   readonly sortDirection: SortDirection;
   readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
+  /** Selects every entry of the folder without loading the rest of the listing (Ctrl+A). */
+  readonly onSelectAll?: () => void;
   readonly onSortChange: (
     key: FileTableSortKey,
     direction: SortDirection,
@@ -62,9 +66,11 @@ export function FileTable({
   files,
   selectedIds,
   anchorId,
+  allSelected = false,
   sortKey,
   sortDirection,
   onSelectionChange,
+  onSelectAll,
   onSortChange,
   onOpen,
   onContextMenu,
@@ -94,10 +100,10 @@ export function FileTable({
     }
   }, [activeIndex, files.length]);
 
-  const allSelected =
+  const allLoadedSelected =
     files.length > 0 && files.every((file) => selectedIds.includes(file.id));
   const someSelected =
-    !allSelected && files.some((file) => selectedIds.includes(file.id));
+    !allLoadedSelected && files.some((file) => selectedIds.includes(file.id));
 
   function selectFile(file: FileEntry, event: MouseEvent<HTMLElement>) {
     gridRef.current?.focus();
@@ -125,8 +131,10 @@ export function FileTable({
   }
 
   function toggleAll() {
-    if (allSelected) {
+    if (allSelected || allLoadedSelected) {
       onSelectionChange([], null);
+    } else if (onSelectAll) {
+      onSelectAll();
     } else {
       onSelectionChange(
         files.map((file) => file.id),
@@ -204,7 +212,7 @@ export function FileTable({
   }
 
   function renderRow(file: FileEntry, style?: CSSProperties) {
-    const selected = selectedIds.includes(file.id);
+    const selected = allSelected || selectedIds.includes(file.id);
     const { base, extension } = splitFileName(file.name);
 
     return (
@@ -218,6 +226,12 @@ export function FileTable({
         onDoubleClick={() => onOpen(file)}
         onContextMenu={(event) => {
           event.preventDefault();
+          // A right click on a row outside the selection selects exactly this row, like Explorer.
+          // A right click inside the selection keeps the multi-selection.
+          if (!selected) {
+            setActiveIndex(files.findIndex((entry) => entry.id === file.id));
+            onSelectionChange([file.id], file.id);
+          }
           onContextMenu(file, { x: event.clientX, y: event.clientY });
         }}
         className={`grid h-table-row cursor-default items-center gap-2 border-b border-border-subtle px-3 last:border-b-0 ${
@@ -338,16 +352,20 @@ export function FileTable({
             role="checkbox"
             aria-label="Select all files"
             aria-checked={
-              allSelected ? "true" : someSelected ? "mixed" : "false"
+              allSelected || allLoadedSelected
+                ? "true"
+                : someSelected
+                  ? "mixed"
+                  : "false"
             }
             onClick={toggleAll}
             className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
-              allSelected || someSelected
+              allSelected || allLoadedSelected || someSelected
                 ? "border-text-subtle bg-surface-hover-strong text-text-primary"
                 : "border-border-strong bg-transparent hover:border-text-placeholder"
             }`}
           >
-            {allSelected ? (
+            {allSelected || allLoadedSelected ? (
               <Check size={11} strokeWidth={3} aria-hidden="true" />
             ) : someSelected ? (
               <Minus size={11} strokeWidth={3} aria-hidden="true" />

@@ -25,7 +25,7 @@ interface DetailsPanelProps {
   readonly rootId: string | null;
   readonly metadata: FileMetadataDto | null;
   readonly selectedCount: number;
-  readonly selectedSizeBytes: number;
+  readonly selectedSizeBytes: number | null;
   readonly tags: readonly TagDto[];
   readonly tagPickerOpen: boolean;
   readonly onTagPickerOpenChange: (open: boolean) => void;
@@ -73,8 +73,17 @@ export function DetailsPanel({
       </div>
 
       {file === null ? (
-        <div className="flex flex-1 items-center justify-center px-3 py-10 text-center text-base text-text-placeholder">
-          Select a file to see its details.
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-10 text-center text-base text-text-placeholder">
+          {selectedCount > 1 ? (
+            <span className="text-text-faint">
+              {`${selectedCount} files selected${
+                selectedSizeBytes === null
+                  ? ""
+                  : ` · ${formatSelectionBytes(selectedSizeBytes)} total`
+              }`}
+            </span>
+          ) : null}
+          <span>Select a file to see its details.</span>
         </div>
       ) : (
         <div className="flex flex-col gap-4 px-[18px] pb-5">
@@ -87,7 +96,11 @@ export function DetailsPanel({
             </span>
             {selectedCount > 1 ? (
               <span className="text-base text-text-faint">
-                {`${selectedCount} files selected · ${formatSelectionBytes(selectedSizeBytes)} total — showing the last one.`}
+                {`${selectedCount} files selected${
+                  selectedSizeBytes === null
+                    ? ""
+                    : ` · ${formatSelectionBytes(selectedSizeBytes)} total`
+                } - showing the last one.`}
               </span>
             ) : null}
           </div>

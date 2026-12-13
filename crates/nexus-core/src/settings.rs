@@ -25,6 +25,8 @@ pub const CONTENT_ENABLED: &str = "index.content.enabled";
 pub const CONTENT_MAX_BYTES: &str = "index.content.max_bytes";
 /// Display name used in the greeting on the Home page.
 pub const USER_DISPLAY_NAME: &str = "user.display_name";
+/// Window geometry of the desktop app as opaque text (S6-00).
+pub const UI_WINDOW_STATE: &str = "ui.window_state";
 
 /// Default of [`CONTENT_MAX_BYTES`]: 2 MiB.
 pub const DEFAULT_CONTENT_MAX_BYTES: i64 = 2 * 1024 * 1024;
@@ -32,9 +34,16 @@ pub const DEFAULT_CONTENT_MAX_BYTES: i64 = 2 * 1024 * 1024;
 pub const MAX_CONTENT_MAX_BYTES: i64 = 20 * 1024 * 1024;
 /// Longest accepted display name.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 40;
+/// Longest accepted window state. The host writes a short JSON object.
+pub const MAX_WINDOW_STATE_CHARS: usize = 400;
 
 /// Every setting that clients may use.
-pub const ALLOWED_KEYS: [&str; 3] = [CONTENT_ENABLED, CONTENT_MAX_BYTES, USER_DISPLAY_NAME];
+pub const ALLOWED_KEYS: [&str; 4] = [
+    CONTENT_ENABLED,
+    CONTENT_MAX_BYTES,
+    USER_DISPLAY_NAME,
+    UI_WINDOW_STATE,
+];
 
 enum Definition {
     Bool { default: bool },
@@ -88,6 +97,12 @@ fn definition(key: &str) -> Option<Definition> {
         USER_DISPLAY_NAME => Some(Definition::Text {
             default: "",
             max: MAX_DISPLAY_NAME_CHARS,
+        }),
+        // The window state is written and read by the desktop host only. The core treats it as
+        // opaque text (JSON) so a later transport does not need a new method (S6-00, S6-03).
+        UI_WINDOW_STATE => Some(Definition::Text {
+            default: "",
+            max: MAX_WINDOW_STATE_CHARS,
         }),
         _ => None,
     }

@@ -138,7 +138,10 @@ impl Indexer {
         max_bytes: u64,
         summary: &mut ContentSummary,
     ) -> Result<()> {
-        if protected(&candidate.entry.rel_path) {
+        // The shared protection list of SECURITY.md 3 works on the absolute path: the browser and
+        // `%APPDATA%` rules need the folders above the root.
+        let absolute = format!("{}\\{}", handle.path().as_str(), candidate.entry.rel_path);
+        if nexus_filesystem::is_protected_path(&absolute) {
             self.clear_content(candidate.entry_id).await?;
             summary.skipped += 1;
             return Ok(());
@@ -291,24 +294,6 @@ fn is_placeholder(attributes: u32) -> bool {
     attributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0
 }
 
-/// Files of the protection list in SECURITY.md 3, case-insensitively.
-fn protected(rel_path: &str) -> bool {
-    let normalized = rel_path.replace('/', "\\").to_ascii_lowercase();
-    let name = normalized.rsplit('\\').next().unwrap_or(&normalized);
-    name == ".env"
-        || name.starts_with(".env.")
-        || name.ends_with(".pem")
-        || name.ends_with(".key")
-        || name.ends_with(".pfx")
-        || name.ends_with(".p12")
-        || name.starts_with("id_rsa")
-        || name.starts_with("id_ed25519")
-        || name.ends_with(".kdbx")
-        || name.starts_with("credentials")
-        || normalized == ".git\\config"
-        || normalized.ends_with("\\.git\\config")
-}
-
 /// Decodes text files: UTF-8 (with or without BOM), UTF-16 with BOM, or Latin-1 when the bytes
 /// look like text. Everything else is treated as binary and returns `None`.
 fn extract_text(bytes: &[u8]) -> Option<String> {
@@ -401,29 +386,41 @@ mod tests {
     #[test]
     fn protected_names_are_recognized() {
         for path in [
-            ".env",
-            ".env.local",
-            "sub\\server.pem",
-            "PRIVATE.KEY",
-            "id_rsa",
-            "id_rsa.pub",
-            "id_ed25519",
-            "vault.kdbx",
-            "credentials.json",
-            r"project\.git\config",
+            r"C:\root\.env",
+            r"C:\root\.env.local",
+            r"C:\root\sub\server.pem",
+            r"C:\root\PRIVATE.KEY",
+            r"C:\root\id_rsa",
+            r"C:\root\id_rsa.pub",
+            r"C:\root\id_ed25519",
+            r"C:\root\vault.kdbx",
+            r"C:\root\credentials.json",
+            r"C:\root\project\.git\config",
             // A root that is itself a repository has `.git` directly below it.
-            r".git\config",
-            r".GIT\CONFIG",
+            r"C:\root\.git\config",
+            r"C:\root\.GIT\CONFIG",
         ] {
-            assert!(protected(path), "{path}");
+            assert!(nexus_filesystem::is_protected_path(path), "{path}");
         }
         for path in [
-            "notes.txt",
-            "environment.txt",
-            "keyboard.keymap",
-            "config\\settings.json",
+            r"C:\root\notes.txt",
+            r"C:\root\environment.txt",
+            r"C:\root\keyboard.keymap",
+            r"C:\root\config\settings.json",
         ] {
-            assert!(!protected(path), "{path}");
+            assert!(!nexus_filesystem::is_protected_path(path), "{path}");
+        }
+    }
+
+    /// The former list in this module was shorter than the one for writing. A browser profile was
+    /// therefore indexed although the same file could never be changed (S6-00).
+    #[test]
+    fn browser_profiles_are_not_indexed() {
+        for path in [
+            r"C:\Users\tester\AppData\Local\Google\Chrome\User Data\Default\Login Data",
+            r"C:\Users\tester\AppData\Roaming\Mozilla\Firefox\Profiles\x\places.sqlite",
+        ] {
+            assert!(nexus_filesystem::is_protected_path(path), "{path}");
         }
     }
 

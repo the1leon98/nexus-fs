@@ -221,6 +221,11 @@ Tags und UI-Daten (S4-05, D-128, D-138):
 - Jedes Ziel ist ein `PathRef` und muss im Index stehen; sonst `NOT_FOUND` mit `details.reason = "not_indexed"`.
   Jede Änderung schreibt ein Audit-Ereignis (`settings_changed` mit Ziel `tags.*` bzw. `ui.*`).
 - `files.list` und `files.get_metadata` liefern `tags[]` (Name, Farbe) und `color` mit, wenn der Eintrag im Index steht.
+- `settings.get` / `settings.set` kennen `index.content.enabled`, `index.content.max_bytes`, `user.display_name` und
+  `ui.window_state`. `ui.window_state` ist undurchsichtiger Text (JSON, höchstens 400 Zeichen) mit Größe, Position und
+  „maximiert“ des Hauptfensters; der Desktop-Host liest und schreibt ihn über dieselben beiden Methoden wie jede
+  Oberfläche, damit ab S6-03 nur der Transport getauscht werden muss (S6-00). Unbekannte Schlüssel, falsche Typen und
+  Werte außerhalb des Bereichs sind `INVALID_ARGUMENT`.
 
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|

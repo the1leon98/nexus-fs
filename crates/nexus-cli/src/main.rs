@@ -360,9 +360,29 @@ fn print_table(headers: &[&str], rows: &[Vec<String>]) {
     }
 }
 
-/// Formats Unix milliseconds as `YYYY-MM-DD HH:MM:SS` in UTC.
+/// Formats Unix milliseconds as local time with its offset, for example
+/// `2026-12-13 16:21:00 +01:00`.
+///
+/// `--json` keeps the raw UTC value of the protocol, so scripts stay time zone independent (S6-00).
 fn format_time(unix_ms: i64) -> String {
-    let seconds = unix_ms.div_euclid(1000);
+    let offset = local_offset_seconds(unix_ms);
+    format_time_with_offset(unix_ms, offset)
+}
+
+/// The UTC offset in seconds that applied at `unix_ms` (daylight saving included).
+fn local_offset_seconds(unix_ms: i64) -> i32 {
+    use time::{OffsetDateTime, UtcOffset};
+
+    OffsetDateTime::from_unix_timestamp(unix_ms.div_euclid(1000))
+        .ok()
+        .and_then(|local| UtcOffset::local_offset_at(local).ok())
+        .unwrap_or(UtcOffset::UTC)
+        .whole_seconds()
+}
+
+/// Formats Unix milliseconds shifted by `offset_seconds` and appends the offset.
+fn format_time_with_offset(unix_ms: i64, offset_seconds: i32) -> String {
+    let seconds = unix_ms.div_euclid(1000) + i64::from(offset_seconds);
     let days = seconds.div_euclid(86_400);
     let rest = seconds.rem_euclid(86_400);
     // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
@@ -376,11 +396,15 @@ fn format_time(unix_ms: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if month <= 2 { year + 1 } else { year };
+    let sign = if offset_seconds < 0 { '-' } else { '+' };
+    let offset = offset_seconds.abs();
     format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} {sign}{:02}:{:02}",
         rest / 3600,
         (rest % 3600) / 60,
         rest % 60,
+        offset / 3600,
+        (offset % 3600) / 60,
     )
 }
 
@@ -405,10 +429,34 @@ fn fail(error: &NexusError) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::format_time;
+    use super::{format_time_with_offset, local_offset_seconds};
 
     #[test]
-    fn the_epoch_is_formatted_in_utc() {
-        assert_eq!(format_time(0), "1970-01-01 00:00:00");
+    fn the_epoch_is_formatted_with_its_offset() {
+        assert_eq!(format_time_with_offset(0, 0), "1970-01-01 00:00:00 +00:00");
+        assert_eq!(
+            format_time_with_offset(0, 3600),
+            "1970-01-01 01:00:00 +01:00"
+        );
+        assert_eq!(
+            format_time_with_offset(0, -5 * 3600 - 1800),
+            "1969-12-31 18:30:00 -05:30"
+        );
+        // 2026-12-13 16:21:00 UTC in a zone one hour ahead.
+        assert_eq!(
+            format_time_with_offset(1_797_178_860_000, 3600),
+            "2026-12-13 17:21:00 +01:00"
+        );
+    }
+
+    #[test]
+    fn a_known_offset_stays_within_the_utc_range() {
+        // The machine that runs the test may be anywhere; the offset is a whole number of minutes
+        // between -12 and +14 hours.
+        for timestamp in [0, 1_797_063_660_000] {
+            let offset = local_offset_seconds(timestamp);
+            assert!((-12 * 3600..=14 * 3600).contains(&offset), "{offset}");
+            assert_eq!(offset % 60, 0);
+        }
     }
 }

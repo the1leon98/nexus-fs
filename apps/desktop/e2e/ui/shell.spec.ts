@@ -76,11 +76,11 @@ test.describe("application shell", () => {
     page,
   }) => {
     const main = page.getByRole("main");
-    await main.getByRole("button", { name: /^Logos/ }).click();
+    await main.getByRole("button", { name: /^Logos/ }).dblclick();
     await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
     await expect(main).toContainText("Logo_Mark_Black.svg");
 
-    await main.getByRole("button", { name: /^Exports/ }).click();
+    await main.getByRole("button", { name: /^Exports/ }).dblclick();
     await expect(page.getByRole("heading", { name: "Exports", level: 1 })).toBeVisible();
     await expect(main).toContainText("logo-1024.png");
 

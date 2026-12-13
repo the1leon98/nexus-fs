@@ -584,30 +584,7 @@ fn absolute(root_path: &NormalizedPath, relative: &str) -> Result<NormalizedPath
 
 /// Checks that the protection list does not cover a write target (SECURITY.md 3).
 fn ensure_safe(path: &NormalizedPath) -> Result<()> {
-    let text = path.as_str();
-    let name = text.rsplit('\\').next().unwrap_or(text);
-    let lower = name.to_ascii_lowercase();
-    let extension = lower
-        .rsplit_once('.')
-        .map_or("", |(_, extension)| extension);
-    let app_data = std::env::var("APPDATA")
-        .ok()
-        .map(|value| value.to_ascii_lowercase());
-    let under_app_data =
-        app_data.is_some_and(|folder| text.to_ascii_lowercase().starts_with(&folder));
-    let lower_path = text.to_ascii_lowercase();
-
-    let blocked = lower == ".env"
-        || lower.starts_with(".env.")
-        || lower.starts_with("id_rsa")
-        || lower.starts_with("id_ed25519")
-        || lower.starts_with("credentials")
-        || matches!(extension, "pem" | "key" | "pfx" | "p12" | "kdbx")
-        || (matches!(extension, "sqlite" | "db") && under_app_data)
-        || lower_path.ends_with("\\.git\\config")
-        || lower_path.contains("\\user data\\")
-        || lower_path.contains("\\firefox\\profiles\\");
-    if blocked {
+    if nexus_filesystem::is_protected_path(path.as_str()) {
         return Err(NexusError::new(
             ErrorCode::SensitiveFile,
             "The protection list does not allow changing this file",

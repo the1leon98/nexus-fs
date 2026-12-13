@@ -134,10 +134,14 @@ describe("ExplorerPage", () => {
     expect(onCloseDetails).toHaveBeenCalledTimes(1);
   });
 
-  it("opens a folder card and shows its contents", async () => {
+  it("opens a folder card with a double click", async () => {
     await renderExplorer();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Logos/ }));
+    // A single click selects the card (Strg+C needs a selected card); the double click opens it.
+    const card = screen.getByRole("button", { name: /^Logos/ });
+    fireEvent.click(card);
+    expect(screen.getByRole("heading", { name: "Projects (D:)" })).toBeTruthy();
+    fireEvent.doubleClick(card);
     expect(await screen.findByTitle("Logo_Mark_Black.svg")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Logos" })).toBeTruthy();
   });
@@ -160,6 +164,33 @@ describe("ExplorerPage", () => {
     );
     expect(screen.getByRole("status").textContent).toContain(
       "Folder color updated",
+    );
+  });
+
+  it("selects the row that a context menu belongs to", async () => {
+    await renderExplorer();
+
+    fireEvent.contextMenu(rowFor("Campaign Brief Q1.pdf"), {
+      clientX: 40,
+      clientY: 60,
+    });
+
+    expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("menu", { name: "File actions" })).toBeTruthy();
+  });
+
+  it("copies a selected folder card with Ctrl+C", async () => {
+    await renderExplorer();
+    const card = screen.getByRole("button", { name: /^Logos/ });
+
+    fireEvent.click(card);
+    expect(card.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "1 entry ready to paste",
     );
   });
 

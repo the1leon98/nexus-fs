@@ -19,7 +19,11 @@ interface FileGridProps {
   readonly files: readonly FileEntry[];
   readonly selectedIds: readonly string[];
   readonly anchorId: string | null;
+  /** The whole folder is selected, including rows that are not loaded yet (S6-00). */
+  readonly allSelected?: boolean;
   readonly onSelectionChange: (ids: string[], anchorId: string | null) => void;
+  /** Selects every entry of the folder without loading the rest of the listing (Ctrl+A). */
+  readonly onSelectAll?: () => void;
   readonly onOpen: (file: FileEntry) => void;
   readonly onContextMenu: (
     file: FileEntry,
@@ -35,7 +39,9 @@ export function FileGrid({
   files,
   selectedIds,
   anchorId,
+  allSelected = false,
   onSelectionChange,
+  onSelectAll,
   onOpen,
   onContextMenu,
   renamingId = null,
@@ -104,10 +110,16 @@ export function FileGrid({
       event.key.toLowerCase() === "a"
     ) {
       event.preventDefault();
-      onSelectionChange(
-        files.map((file) => file.id),
-        files[0]?.id ?? null,
-      );
+      if (allSelected || files.every((file) => selectedIds.includes(file.id))) {
+        onSelectionChange([], null);
+      } else if (onSelectAll) {
+        onSelectAll();
+      } else {
+        onSelectionChange(
+          files.map((file) => file.id),
+          files[0]?.id ?? null,
+        );
+      }
       return;
     }
     if (event.key === "Escape") {
@@ -183,7 +195,7 @@ export function FileGrid({
       className="grid gap-3"
     >
       {files.map((file) => {
-        const selected = selectedIds.includes(file.id);
+        const selected = allSelected || selectedIds.includes(file.id);
         const { base, extension } = splitFileName(file.name);
         return (
           <div
@@ -195,6 +207,11 @@ export function FileGrid({
             onDoubleClick={() => onOpen(file)}
             onContextMenu={(event) => {
               event.preventDefault();
+              // Like Explorer: a right click outside the selection selects exactly this card.
+              if (!selected) {
+                setActiveIndex(files.findIndex((entry) => entry.id === file.id));
+                onSelectionChange([file.id], file.id);
+              }
               onContextMenu(file, { x: event.clientX, y: event.clientY });
             }}
             className={`relative flex min-h-[180px] cursor-default flex-col gap-3 rounded-xl border p-3 ${

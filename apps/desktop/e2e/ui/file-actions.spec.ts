@@ -127,7 +127,7 @@ test.describe("file actions", () => {
     await page
       .getByRole("main")
       .getByRole("button", { name: /^Logos/ })
-      .click();
+      .dblclick();
     await expect(
       page.getByRole("heading", { name: "Logos", level: 1 }),
     ).toBeVisible();

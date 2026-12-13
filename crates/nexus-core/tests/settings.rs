@@ -101,7 +101,7 @@ async fn defaults_are_returned_and_can_be_changed() {
         Setup::setting(&all, "user.display_name").value,
         SettingValue::Text(String::new())
     );
-    assert_eq!(all.settings.len(), 3);
+    assert_eq!(all.settings.len(), 4);
 
     let subset = setup
         .get(Some(vec!["index.content.enabled"]))
@@ -192,7 +192,41 @@ async fn unknown_keys_types_and_ranges_are_rejected() {
     ] {
         assert_eq!(result.unwrap_err().code, ErrorCode::InvalidArgument);
     }
-    assert_eq!(setup.get(None).await.unwrap().settings.len(), 3);
+    assert_eq!(setup.get(None).await.unwrap().settings.len(), 4);
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn the_window_state_is_a_bounded_text_setting() {
+    let setup = Setup::new().await;
+    let all = setup.get(None).await.unwrap();
+    assert_eq!(
+        Setup::setting(&all, "ui.window_state").value,
+        SettingValue::Text(String::new())
+    );
+
+    let geometry = r#"{"x":100,"y":50,"width":1440,"height":900,"maximized":false}"#;
+    setup
+        .set("ui.window_state", SettingValue::Text(geometry.to_owned()))
+        .await
+        .unwrap();
+    let after = setup.get(Some(vec!["ui.window_state"])).await.unwrap();
+    assert_eq!(
+        Setup::setting(&after, "ui.window_state").value,
+        SettingValue::Text(geometry.to_owned())
+    );
+
+    for value in [
+        SettingValue::Text("x".repeat(401)),
+        SettingValue::Text("line\nbreak".to_owned()),
+        SettingValue::Bool(true),
+        SettingValue::Number(7),
+    ] {
+        assert_eq!(
+            setup.set("ui.window_state", value).await.unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+    }
     setup.close().await;
 }
 

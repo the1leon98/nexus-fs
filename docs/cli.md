@@ -9,6 +9,15 @@ keeps it open (WAL).
 The caller is always `user:cli`. Output is a table by default; `--json` prints the raw protocol
 `result` payload for scripts.
 
+## Time stamps
+
+`nexus operations history` prints the creation time in **local time with its UTC offset**, for
+example `2026-12-13 16:21:00 +01:00`. Daylight saving is resolved for the moment of the operation,
+not for the moment of the call.
+
+`--json` is independent of the time zone: `created_at` stays the raw UTC epoch value in
+milliseconds that the protocol carries (API.md 5), so a script never has to parse an offset.
+
 ## Commands
 
 | Command | Method |

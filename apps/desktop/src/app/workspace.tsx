@@ -19,7 +19,8 @@ export interface BreadcrumbSegment {
 
 export interface SelectionSummary {
   readonly count: number;
-  readonly sizeBytes: number;
+  /** `null` when the whole folder is selected and its size is not known without loading it. */
+  readonly sizeBytes: number | null;
 }
 
 /** A file that the Explorer should select after opening its folder (search, later shortcuts). */

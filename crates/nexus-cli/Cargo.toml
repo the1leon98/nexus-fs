@@ -14,6 +14,8 @@ nexus-core = { path = "../nexus-core" }
 nexus-protocol = { path = "../nexus-protocol" }
 clap = { version = "4", features = ["derive"] }
 serde_json = { workspace = true }
+# Allowed by ARCHITECTURE.md 11 ("Rust allgemein ... time"); only for the local offset (S6-00).
+time = { version = "0.3", features = ["local-offset"] }
 tokio = { workspace = true }
 
 [dev-dependencies]

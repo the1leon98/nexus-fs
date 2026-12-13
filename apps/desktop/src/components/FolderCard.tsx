@@ -3,6 +3,11 @@ import type { FolderCardData } from "../demo/demoData";
 
 interface FolderCardProps {
   readonly folder: FolderCardData;
+  /** Whether the card is part of the current selection (needed for Ctrl+C, S6-00). */
+  readonly selected?: boolean;
+  /** Single click selects the card and clears the file selection (like Explorer). */
+  readonly onSelect?: (folder: FolderCardData, event: MouseEvent<HTMLElement>) => void;
+  /** Double click opens the folder. */
   readonly onOpen?: (folder: FolderCardData) => void;
   readonly onContextMenu?: (folder: FolderCardData, event: MouseEvent<HTMLElement>) => void;
 }
@@ -12,8 +17,18 @@ interface FolderCardProps {
  *
  * The graphic is pure CSS built from the `color.folder.*` tokens: a back sheet, two paper
  * sheets with type labels and a translucent glass front. No image is used.
+ *
+ * A card behaves like a window in Explorer: one click selects it, a double click opens it. Text is
+ * not selectable and the second click of a double click does not start a text selection, so
+ * double-clicking a card never marks the page (S6-00).
  */
-export function FolderCard({ folder, onOpen, onContextMenu }: FolderCardProps) {
+export function FolderCard({
+  folder,
+  selected = false,
+  onSelect,
+  onOpen,
+  onContextMenu,
+}: FolderCardProps) {
   const variables = {
     "--folder-tab": `var(--nx-color-folder-${folder.color}-tab)`,
     "--folder-back": `var(--nx-color-folder-${folder.color}-back)`,
@@ -24,8 +39,25 @@ export function FolderCard({ folder, onOpen, onContextMenu }: FolderCardProps) {
     <button
       type="button"
       data-folder-color={folder.color}
+      data-folder-id={folder.id}
+      aria-selected={selected}
       style={variables}
-      onClick={() => onOpen?.(folder)}
+      onMouseDown={(event) => {
+        // The second click of a double click would otherwise select the page text.
+        if (event.detail > 1) {
+          event.preventDefault();
+        }
+      }}
+      onClick={(event) => {
+        // Without a selection handler (Home) a click opens, as before. In the Explorer a click
+        // selects and only a double click opens, like in Explorer.
+        if (onSelect) {
+          onSelect(folder, event);
+        } else {
+          onOpen?.(folder);
+        }
+      }}
+
       onDoubleClick={() => onOpen?.(folder)}
       onContextMenu={(event) => {
         if (onContextMenu) {
@@ -33,7 +65,11 @@ export function FolderCard({ folder, onOpen, onContextMenu }: FolderCardProps) {
           onContextMenu(folder, event);
         }
       }}
-      className="flex w-full flex-col items-center gap-3 rounded-xl border border-border-default bg-surface-card px-4 pb-4 pt-5 text-center hover:border-border-strong hover:bg-surface-hover"
+      className={`flex w-full select-none flex-col items-center gap-3 rounded-xl border px-4 pb-4 pt-5 text-center ${
+        selected
+          ? "border-text-placeholder bg-surface-selected"
+          : "border-border-default bg-surface-card hover:border-border-strong hover:bg-surface-hover"
+      }`}
     >
       <span aria-hidden="true" className="relative block h-[112px] w-[176px]">
         {/* Back sheet: tab and body in the folder colour. */}

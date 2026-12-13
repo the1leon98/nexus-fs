@@ -13,7 +13,7 @@ test.describe("library data", () => {
   });
 
   test("pins a folder: it appears on Home and in Favorites", async ({ page }) => {
-    await page.getByRole("main").getByRole("button", { name: /^Logos/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /^Logos/ }).dblclick();
     await expect(page.getByRole("heading", { name: "Logos", level: 1 })).toBeVisible();
 
     const exports = page.getByRole("main").getByRole("button", { name: /^Exports/ });
