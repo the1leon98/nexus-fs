@@ -14,6 +14,8 @@ test.describe("search", () => {
   test("opens with Ctrl+K, finds by name and content, filters and opens a result", async ({
     page,
   }) => {
+    // The shortcut is installed on mount; wait until the shell is there instead of racing it.
+    await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
     await page.keyboard.press("Control+k");
 
     const field = page.getByRole("searchbox", { name: "Search query" });
