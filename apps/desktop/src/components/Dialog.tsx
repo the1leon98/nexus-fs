@@ -29,17 +29,26 @@ export function Dialog({
   const titleId = useId();
   const panel = useRef<HTMLDivElement | null>(null);
 
+  // The latest close handler; the key listener below is registered once and must not be
+  // re-registered on every render, or an Escape that re-renders the page can get lost.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
-    panel.current?.focus();
+    // Keep the focus a child asked for (`autoFocus` on the name field or on Cancel); only an
+    // empty dialog focuses its panel.
+    if (!panel.current?.contains(document.activeElement)) {
+      panel.current?.focus();
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <div
@@ -59,7 +68,10 @@ export function Dialog({
       >
         <div className="flex items-start gap-3 border-b border-border-subtle px-4 py-3">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h2 id={titleId} className="m-0 text-lg font-semibold text-text-primary">
+            <h2
+              id={titleId}
+              className="m-0 text-lg font-semibold text-text-primary"
+            >
               {title}
             </h2>
             {description === undefined ? null : (

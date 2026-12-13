@@ -28,7 +28,7 @@ export function PromptDialog({
     trimmed.length === 0
       ? "Enter a name."
       : INVALID_NAME.test(trimmed)
-        ? "A name cannot contain \\ / : * ? \" < > |."
+        ? 'A name cannot contain \\ / : * ? " < > |.'
         : null;
 
   function submit(event: FormEvent): void {
@@ -45,7 +45,11 @@ export function PromptDialog({
       onClose={onCancel}
       footer={
         <>
-          <button type="button" onClick={onCancel} className={dialogSecondaryClass}>
+          <button
+            type="button"
+            onClick={onCancel}
+            className={dialogSecondaryClass}
+          >
             Cancel
           </button>
           <button
@@ -59,8 +63,15 @@ export function PromptDialog({
         </>
       }
     >
-      <form id="prompt-dialog-form" onSubmit={submit} className="flex flex-col gap-2">
-        <label htmlFor="prompt-dialog-input" className="text-sm text-text-faint">
+      <form
+        id="prompt-dialog-form"
+        onSubmit={submit}
+        className="flex flex-col gap-2"
+      >
+        <label
+          htmlFor="prompt-dialog-input"
+          className="text-sm text-text-faint"
+        >
           {label}
         </label>
         <input
@@ -69,7 +80,12 @@ export function PromptDialog({
           value={value}
           autoFocus
           onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            // File shortcuts must not see the typing; Escape still reaches the dialog to cancel.
+            if (event.key !== "Escape") {
+              event.stopPropagation();
+            }
+          }}
           className="h-8 rounded-lg border border-border-strong bg-surface-input px-2.5 text-base text-text-primary outline-none focus:border-focus-ring"
         />
         {problem === null ? null : (

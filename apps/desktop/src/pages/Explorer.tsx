@@ -293,7 +293,13 @@ export function ExplorerPage({
   // Esc clears the selection unless a menu, the tag picker or a text field owns the key.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || menu !== null || tagPickerOpen) {
+      // An open dialog owns Escape; it closes the dialog, not the selection behind it.
+      if (
+        event.key !== "Escape" ||
+        menu !== null ||
+        tagPickerOpen ||
+        document.querySelector('[role="dialog"]') !== null
+      ) {
         return;
       }
       const target = event.target;

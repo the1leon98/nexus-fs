@@ -84,6 +84,30 @@ test.describe("file actions", () => {
     await expect(page.getByTitle("Campaign Brief Q1.pdf")).toHaveCount(0);
   });
 
+  test("types a new folder name right away and closes dialogs with Escape", async ({
+    page,
+  }) => {
+    // The name field owns the focus when the dialog opens.
+    await page.getByRole("button", { name: "New folder" }).click();
+    const dialog = page.getByRole("dialog", { name: "New folder" });
+    await expect(dialog.getByLabel("Folder name")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // Escape cancels the delete confirmation and keeps the file.
+    await page.getByTitle("Campaign Brief Q1.pdf").click();
+    await page.getByRole("grid", { name: "Files" }).focus();
+    await page.keyboard.press("Delete");
+    const confirm = page.getByRole("dialog", {
+      name: "Move to the recycle bin?",
+    });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTitle("Campaign Brief Q1.pdf")).toBeVisible();
+  });
+
   test("pastes a copied file into another folder", async ({ page }) => {
     await page.getByTitle("Campaign Brief Q1.pdf").click();
     await page.getByRole("grid", { name: "Files" }).focus();
