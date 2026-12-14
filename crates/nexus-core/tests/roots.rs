@@ -360,7 +360,16 @@ async fn agents_neither_manage_nor_see_roots() {
             let error = setup.core.handle(&context, request).await.unwrap_err();
             assert_eq!(error.code, ErrorCode::PermissionDenied);
         }
-        assert!(list_as(&setup.core, principal).await.is_empty());
+        // Without a grant `roots.list` is denied like every other non-free method (S6-04).
+        let error = setup
+            .core
+            .handle(
+                &context(principal.clone()),
+                Request::RootsList(RootsListParams {}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::PermissionDenied, "{principal:?}");
     }
     let listed = setup.list().await;
     assert_eq!(listed.len(), 1);

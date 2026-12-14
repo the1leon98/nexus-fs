@@ -156,7 +156,7 @@ pub(crate) async fn assign(
     context: &RequestContext,
     params: TagsAssignParams,
 ) -> Result<TagsAssignResult> {
-    let entry_ids = resolve_targets(core, context, params.targets).await?;
+    let entry_ids = resolve_targets(core, context, params.targets, "tags.assign").await?;
     let tag_id = existing_tag(core, &params.tag_id).await?;
     let added_by = context.principal.to_string();
     let assigned = core
@@ -188,7 +188,7 @@ pub(crate) async fn unassign(
     context: &RequestContext,
     params: TagsUnassignParams,
 ) -> Result<TagsUnassignResult> {
-    let entry_ids = resolve_targets(core, context, params.targets).await?;
+    let entry_ids = resolve_targets(core, context, params.targets, "tags.unassign").await?;
     let tag_id = existing_tag(core, &params.tag_id).await?;
     let removed = core
         .db
@@ -218,13 +218,14 @@ async fn resolve_targets(
     core: &Core,
     context: &RequestContext,
     targets: Vec<PathRef>,
+    method: &'static str,
 ) -> Result<Vec<i64>> {
     if targets.is_empty() {
         return Err(invalid("At least one target is required"));
     }
     let mut entry_ids = Vec::with_capacity(targets.len());
     for target in targets {
-        entry_ids.push(ui::entry_of(core, context, target).await?.entry_id);
+        entry_ids.push(ui::entry_of(core, context, target, method).await?.entry_id);
     }
     Ok(entry_ids)
 }

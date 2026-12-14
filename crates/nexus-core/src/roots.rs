@@ -24,6 +24,7 @@ use crate::Core;
 use crate::audit::{self, now_ms};
 use crate::context::RequestContext;
 use crate::error::{Result, blocking, db_error, fs_error, root_offline};
+use crate::permissions::{self, Permission};
 
 const MAX_NAME_LENGTH: usize = 100;
 /// `volumes.last_seen_at` does not have to be exact, so listing rarely needs to write.
@@ -94,13 +95,27 @@ impl ProtectedFolders {
 }
 
 /// `roots.list`
-pub(crate) async fn list(core: &Core, context: &RequestContext) -> Result<RootsListResult> {
-    // Agents only see roots they were granted, and grants do not exist yet.
-    let roots = if context.principal.is_user() {
-        load(core).await?
-    } else {
-        Vec::new()
-    };
+pub(crate) async fn list(
+    core: &Core,
+    context: &RequestContext,
+    method: &'static str,
+    permission: Permission,
+) -> Result<RootsListResult> {
+    if context.principal.is_user() {
+        return Ok(RootsListResult {
+            roots: load(core).await?,
+        });
+    }
+    let allowed = permissions::permitted_root_ids(core, context, &[permission]).await?;
+    if allowed.is_empty() {
+        return Err(permissions::deny(core, context, method, None, Some(permission)).await);
+    }
+    // `load` may update volume timestamps, so it runs only after the permission check.
+    let roots = load(core)
+        .await?
+        .into_iter()
+        .filter(|root| allowed.contains(&root.root_id))
+        .collect();
     Ok(RootsListResult { roots })
 }
 

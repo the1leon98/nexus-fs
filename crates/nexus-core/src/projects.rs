@@ -149,7 +149,7 @@ pub(crate) async fn add_files(
     params: ProjectsAddFilesParams,
 ) -> Result<ProjectsAddFilesResult> {
     let project_id = existing_project(core, &params.project_id).await?;
-    let entry_ids = resolve_targets(core, context, params.targets).await?;
+    let entry_ids = resolve_targets(core, context, params.targets, "projects.add_files").await?;
     let role = match params.role {
         ProjectRole::Member => ProjectFileRole::Member,
         ProjectRole::KeyFile => ProjectFileRole::KeyFile,
@@ -178,7 +178,7 @@ pub(crate) async fn remove_files(
     params: ProjectsRemoveFilesParams,
 ) -> Result<ProjectsRemoveFilesResult> {
     let project_id = existing_project(core, &params.project_id).await?;
-    let entry_ids = resolve_targets(core, context, params.targets).await?;
+    let entry_ids = resolve_targets(core, context, params.targets, "projects.remove_files").await?;
     let removed = core
         .db
         .write(async |conn| {
@@ -227,6 +227,7 @@ async fn resolve_targets(
     core: &Core,
     context: &RequestContext,
     targets: Vec<PathRef>,
+    method: &'static str,
 ) -> Result<Vec<i64>> {
     if targets.is_empty() {
         return Err(invalid("At least one file is required"));
@@ -239,7 +240,7 @@ async fn resolve_targets(
     }
     let mut entry_ids = Vec::with_capacity(targets.len());
     for target in targets {
-        entry_ids.push(ui::entry_of(core, context, target).await?.entry_id);
+        entry_ids.push(ui::entry_of(core, context, target, method).await?.entry_id);
     }
     Ok(entry_ids)
 }

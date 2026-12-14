@@ -26,7 +26,7 @@ use nexus_protocol::{
 
 use crate::context::RequestContext;
 use crate::error::{Result, blocking, db_error, fs_error};
-use crate::permissions::{Permission, authorize, denied};
+use crate::permissions::{self, Permission};
 use crate::{Core, roots};
 
 const DEFAULT_LIMIT: u32 = 200;
@@ -42,12 +42,14 @@ pub(crate) async fn list(
     core: &Core,
     context: &RequestContext,
     params: FilesListParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<FilesListResult> {
     let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(invalid("The limit must be between 1 and 1000"));
     }
-    authorize(context, params.root_id, Permission::Read)?;
+    permissions::require(core, context, method, params.root_id, permission).await?;
     let root = roots::find(core, params.root_id).await?;
 
     // A completed scan makes the index the source for this folder. It is never mixed with the
@@ -273,18 +275,25 @@ pub(crate) async fn get_metadata(
     core: &Core,
     context: &RequestContext,
     params: FilesGetMetadataParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<FileMetadataDto> {
-    let (root, rel_path) = locate(core, context, params.target).await?;
+    let (root, rel_path) = locate(core, context, params.target, method, permission).await?;
     let root_id = root.root_id;
     let key = rel_path_key(&rel_path);
+    let is_agent = !context.principal.is_user();
     let mut metadata = blocking(move || {
         let (root, file) = open(&root, &rel_path)?;
         let metadata = stat(&file).map_err(fs_error)?;
-        let content_hash = if params.include_hash && metadata.kind == EntryKind::File {
-            Some(hash_text(hash_file(&file).map_err(fs_error)?))
-        } else {
-            None
-        };
+        // Agents never receive a content hash of a protected file (SECURITY.md 3, SEC-18).
+        let protected_for_agent =
+            is_agent && nexus_filesystem::is_protected_path(file.path().as_str());
+        let content_hash =
+            if params.include_hash && metadata.kind == EntryKind::File && !protected_for_agent {
+                Some(hash_text(hash_file(&file).map_err(fs_error)?))
+            } else {
+                None
+            };
         let path = file.path().as_str();
         let name = match path.rsplit_once('\\') {
             Some((_, name)) if !name.is_empty() => name,
@@ -370,8 +379,10 @@ pub(crate) async fn read(
     core: &Core,
     context: &RequestContext,
     params: FilesReadParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<FilesReadResult> {
-    let max_bytes = params.max_bytes.unwrap_or(DEFAULT_READ);
+    let mut max_bytes = params.max_bytes.unwrap_or(DEFAULT_READ);
     if max_bytes < text::MAX_CHARACTER {
         return Err(invalid("At least 4 bytes must be read"));
     }
@@ -381,11 +392,36 @@ pub(crate) async fn read(
             "At most 8 MiB can be read at once",
         ));
     }
-    let max_bytes = usize::try_from(max_bytes).map_err(|_| invalid("The size is too large"))?;
     let offset = params.offset;
-    let (root, rel_path) = locate(core, context, params.target).await?;
+    let (root, rel_path) = locate(core, context, params.target, method, permission).await?;
+    let is_agent = !context.principal.is_user();
+    if is_agent {
+        let Some(profile) = permissions::agent_profile(core, context).await? else {
+            return Err(permissions::deny(
+                core,
+                context,
+                method,
+                Some(root.root_id),
+                Some(permission),
+            )
+            .await);
+        };
+        let cap = u64::try_from(profile.max_read_bytes).unwrap_or(0);
+        if cap < text::MAX_CHARACTER {
+            return Err(NexusError::new(
+                ErrorCode::Internal,
+                "The agent profile has an invalid read limit",
+            ));
+        }
+        max_bytes = max_bytes.min(cap);
+    }
+    let max_bytes = usize::try_from(max_bytes).map_err(|_| invalid("The size is too large"))?;
     blocking(move || {
         let (_root, file) = open(&root, &rel_path)?;
+        // The protection list blocks agent reads (SECURITY.md 3, SEC-18).
+        if is_agent && nexus_filesystem::is_protected_path(file.path().as_str()) {
+            return Err(sensitive_file());
+        }
         let part = read_range(&file, offset, max_bytes).map_err(fs_error)?;
         let head = if offset > 0 && params.encoding == ReadEncoding::Auto {
             read_range(&file, 0, 2).map_err(fs_error)?.bytes
@@ -419,8 +455,9 @@ pub(crate) async fn open_external(
     core: &Core,
     context: &RequestContext,
     params: FilesOpenExternalParams,
+    method: &'static str,
 ) -> Result<FilesOpenExternalResult> {
-    let (root, rel_path) = locate(core, context, params.target).await?;
+    let (root, rel_path) = locate(core, context, params.target, method, Permission::Read).await?;
     blocking(move || {
         let (_root, file) = open(&root, &rel_path)?;
         open_with_default_app(&file).map_err(fs_error)
@@ -429,13 +466,15 @@ pub(crate) async fn open_external(
     Ok(FilesOpenExternalResult {})
 }
 
-/// Finds the storage root of a reference and checks the permission to read in it.
+/// Finds the storage root of a reference and checks one permission in it.
 pub(crate) async fn locate(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<(StorageRoot, String)> {
-    locate_with(core, context, target, Permission::Read).await
+    locate_with(core, context, target, method, permission).await
 }
 
 /// Finds the storage root of a reference and checks one permission in it.
@@ -443,6 +482,7 @@ pub(crate) async fn locate_with(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
+    method: &'static str,
     permission: Permission,
 ) -> Result<(StorageRoot, String)> {
     match target {
@@ -450,16 +490,21 @@ pub(crate) async fn locate_with(
             "References by file_id are not available yet; use path or root_id",
         )),
         PathRef::Root { root_id, rel_path } => {
-            authorize(context, root_id, permission)?;
+            permissions::require(core, context, method, root_id, permission).await?;
             Ok((roots::find(core, root_id).await?, rel_path))
         }
         PathRef::Path { path } => {
             let path = NormalizedPath::parse(&path).map_err(|error| fs_error(error.into()))?;
             let mut roots = roots::all(core).await?;
-            roots.retain(|root| authorize(context, root.root_id, permission).is_ok());
-            // Otherwise the error would tell which folders are storage roots.
-            if roots.is_empty() && !context.principal.is_user() {
-                return Err(denied());
+            if !context.principal.is_user() {
+                let allowed = permissions::permitted_root_ids(core, context, &[permission]).await?;
+                roots.retain(|root| allowed.contains(&root.root_id));
+                // Otherwise the error would tell which folders are storage roots.
+                if roots.is_empty() {
+                    return Err(
+                        permissions::deny(core, context, method, None, Some(permission)).await,
+                    );
+                }
             }
             blocking(move || {
                 roots
@@ -474,6 +519,14 @@ pub(crate) async fn locate_with(
             .await
         }
     }
+}
+
+fn sensitive_file() -> NexusError {
+    NexusError::new(
+        ErrorCode::SensitiveFile,
+        "The file is on the protection list",
+    )
+    .with_details(serde_json::json!({ "reason": "sensitive_file" }))
 }
 
 /// Opens an object inside a storage root. Links are only followed within the same root, and only

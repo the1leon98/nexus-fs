@@ -3,9 +3,12 @@
 //! Timestamps are Unix milliseconds (UTC). Identifiers are stored as lowercase UUID text.
 //! `update` and `delete` return `false` if no row matched.
 
+pub mod agents;
+pub mod approvals;
 pub mod audit;
 pub mod content;
 pub mod entries;
+pub mod grants;
 pub mod operations;
 pub mod projects;
 pub mod roots;

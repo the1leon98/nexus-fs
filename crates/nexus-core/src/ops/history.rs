@@ -17,6 +17,7 @@ use crate::Core;
 use crate::base64;
 use crate::context::RequestContext;
 use crate::error::{Result, db_error};
+use crate::permissions;
 
 const DEFAULT_LIMIT: u32 = 200;
 const MAX_LIMIT: u32 = 1000;
@@ -28,6 +29,7 @@ pub(crate) async fn history(
     core: &Core,
     context: &RequestContext,
     params: OpsHistoryParams,
+    method: &'static str,
 ) -> Result<OpsHistoryResult> {
     let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
@@ -40,7 +42,7 @@ pub(crate) async fn history(
         if let Some(requested) = params.principal.as_deref()
             && requested != own_principal.as_str()
         {
-            return Err(denied());
+            return Err(permissions::deny(core, context, method, None, None).await);
         }
         Some(own_principal.as_str())
     };
@@ -75,6 +77,7 @@ pub(crate) async fn get(
     core: &Core,
     context: &RequestContext,
     params: OpsGetParams,
+    method: &'static str,
 ) -> Result<OpsGetResult> {
     let (operation, items) = {
         let mut conn = core.db.read().await.map_err(db_error)?;
@@ -88,7 +91,7 @@ pub(crate) async fn get(
         (operation, items)
     };
     if !context.principal.is_user() && operation.principal != context.principal.to_string() {
-        return Err(denied());
+        return Err(permissions::deny(core, context, method, operation.root_id, None).await);
     }
     Ok(OpsGetResult {
         operation: OperationDetailDto {
@@ -204,13 +207,6 @@ fn parse_cursor(text: &str) -> Result<OperationCursor> {
 
 fn invalid(message: &str) -> NexusError {
     NexusError::new(ErrorCode::InvalidArgument, message)
-}
-
-fn denied() -> NexusError {
-    NexusError::new(
-        ErrorCode::PermissionDenied,
-        "Only the owner may read this operation",
-    )
 }
 
 fn not_found() -> NexusError {

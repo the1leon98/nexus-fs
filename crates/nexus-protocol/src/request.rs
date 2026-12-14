@@ -2,161 +2,392 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::ids::{FileId, OperationId, RootId};
 use crate::methods::files::{
-    FilesCopyParams, FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams,
-    FilesListParams, FilesMoveParams, FilesOpenExternalParams, FilesReadParams, FilesRenameParams,
+    ConflictPolicy, CreateKind, FileFilter, FileSort, FilesCopyParams, FilesCreateParams,
+    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesMoveParams,
+    FilesOpenExternalParams, FilesReadParams, FilesRenameParams, PathRef, ReadEncoding, SortOrder,
+    TextEdit,
 };
+use crate::methods::grants::{GrantsListParams, GrantsSetParams};
 use crate::methods::ops::{OpsGetParams, OpsHistoryParams, OpsUndoParams};
+use crate::methods::profiles::{
+    ProfilesCreateParams, ProfilesDeleteParams, ProfilesListParams, ProfilesUpdateParams,
+};
 use crate::methods::projects::{
-    ProjectsAddFilesParams, ProjectsCreateParams, ProjectsListParams, ProjectsRemoveFilesParams,
-    ProjectsUpdateParams,
+    ProjectRole, ProjectsAddFilesParams, ProjectsCreateParams, ProjectsListParams,
+    ProjectsRemoveFilesParams, ProjectsUpdateParams,
 };
 use crate::methods::roots::{
     RootsAddParams, RootsCreateManagedParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
-use crate::methods::search::{SearchContentParams, SearchFilesParams};
-use crate::methods::settings::{SettingsGetParams, SettingsSetParams};
+use crate::methods::search::{SearchContentParams, SearchFilesParams, SearchFilter, SearchSort};
+use crate::methods::settings::{SettingValue, SettingsGetParams, SettingsSetParams};
 use crate::methods::system::SystemStatusParams;
 use crate::methods::tags::{
     TagsAssignParams, TagsCreateParams, TagsDeleteParams, TagsListParams, TagsUnassignParams,
     TagsUpdateParams,
 };
 use crate::methods::ui::{
-    UiAppearanceSetParams, UiPinsAddParams, UiPinsListParams, UiPinsRemoveParams,
-    UiPinsReorderParams, UiRecentListParams, UiRecentTouchParams,
+    PinPlacement, UiAppearanceSetParams, UiColor, UiPinsAddParams, UiPinsListParams,
+    UiPinsRemoveParams, UiPinsReorderParams, UiRecentListParams, UiRecentTouchParams,
 };
 use crate::methods::volumes::VolumesListParams;
 
-/// A protocol request, tagged by its method name.
+/// Declares the request enum together with its method names and one sample per method.
 ///
-/// Serialized form: `{"method": "system.status", "params": {}}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "method", content = "params")]
-pub enum Request {
+/// Keeping the enum, [`Request::method_name`], [`Request::ALL_METHOD_NAMES`] and
+/// [`Request::sample_requests`] in one declaration means a new method automatically appears in
+/// the protocol method list used by the core's table tests.
+macro_rules! define_requests {
+    (
+        $(
+            $(#[$meta:meta])*
+            $variant:ident => $wire:literal, $params:ty, $sample:expr;
+        )+
+    ) => {
+        /// A protocol request, tagged by its method name.
+        ///
+        /// Serialized form: `{"method": "system.status", "params": {}}`.
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+        #[serde(tag = "method", content = "params")]
+        pub enum Request {
+            $(
+                $(#[$meta])*
+                #[serde(rename = $wire)]
+                $variant($params),
+            )+
+        }
+
+        impl Request {
+            /// Returns the wire name of this request's method.
+            #[must_use]
+            pub fn method_name(&self) -> &'static str {
+                match self {
+                    $(Self::$variant(_) => $wire,)+
+                }
+            }
+
+            /// Every method name of protocol v1, without duplicates.
+            pub const ALL_METHOD_NAMES: &'static [&'static str] = &[$($wire),+];
+
+            /// Returns one representative request per protocol method.
+            ///
+            /// Used by contract and permission table tests so no test keeps its own method list.
+            #[must_use]
+            pub fn sample_requests() -> Vec<Self> {
+                vec![$(Self::$variant($sample),)+]
+            }
+        }
+    };
+}
+
+define_requests! {
     /// `system.status`: server version, uptime, and root status.
-    #[serde(rename = "system.status")]
-    SystemStatus(SystemStatusParams),
+    SystemStatus => "system.status", SystemStatusParams, SystemStatusParams {};
     /// `roots.list`: storage roots with their availability.
-    #[serde(rename = "roots.list")]
-    RootsList(RootsListParams),
+    RootsList => "roots.list", RootsListParams, RootsListParams {};
     /// `roots.add`: use an existing folder as a storage root.
-    #[serde(rename = "roots.add")]
-    RootsAdd(RootsAddParams),
+    RootsAdd => "roots.add", RootsAddParams, RootsAddParams {
+        path: r"D:\Projects".to_owned(),
+        display_name: Some("Projects".to_owned()),
+    };
     /// `roots.create_managed`: create or adopt the NEXUS folder as a managed root.
-    #[serde(rename = "roots.create_managed")]
-    RootsCreateManaged(RootsCreateManagedParams),
+    RootsCreateManaged => "roots.create_managed", RootsCreateManagedParams, RootsCreateManagedParams {
+        path: Some(r"D:\NEXUS".to_owned()),
+        display_name: None,
+    };
     /// `roots.update`: rename a storage root in NEXUS.
-    #[serde(rename = "roots.update")]
-    RootsUpdate(RootsUpdateParams),
+    RootsUpdate => "roots.update", RootsUpdateParams, RootsUpdateParams {
+        root_id: sample_root_id(),
+        display_name: "Projects".to_owned(),
+    };
     /// `roots.remove`: forget a storage root without touching its files.
-    #[serde(rename = "roots.remove")]
-    RootsRemove(RootsRemoveParams),
+    RootsRemove => "roots.remove", RootsRemoveParams, RootsRemoveParams {
+        root_id: sample_root_id(),
+    };
     /// `volumes.list`: available volumes.
-    #[serde(rename = "volumes.list")]
-    VolumesList(VolumesListParams),
+    VolumesList => "volumes.list", VolumesListParams, VolumesListParams {};
     /// `files.list`: entries of a folder.
-    #[serde(rename = "files.list")]
-    FilesList(FilesListParams),
+    FilesList => "files.list", FilesListParams, FilesListParams {
+        root_id: sample_root_id(),
+        rel_path: "docs".to_owned(),
+        sort: FileSort::Name,
+        order: SortOrder::Asc,
+        filter: FileFilter::default(),
+        limit: Some(2),
+        cursor: None,
+    };
     /// `files.get_metadata`: properties of a file or folder.
-    #[serde(rename = "files.get_metadata")]
-    FilesGetMetadata(FilesGetMetadataParams),
+    FilesGetMetadata => "files.get_metadata", FilesGetMetadataParams, FilesGetMetadataParams {
+        target: sample_file_target(),
+        include_hash: false,
+    };
     /// `files.read`: content of a file.
-    #[serde(rename = "files.read")]
-    FilesRead(FilesReadParams),
+    FilesRead => "files.read", FilesReadParams, FilesReadParams {
+        target: sample_file_target(),
+        offset: 0,
+        max_bytes: None,
+        encoding: ReadEncoding::Auto,
+    };
     /// `files.open_external`: open a file with its default program.
-    #[serde(rename = "files.open_external")]
-    FilesOpenExternal(FilesOpenExternalParams),
+    FilesOpenExternal => "files.open_external", FilesOpenExternalParams, FilesOpenExternalParams {
+        target: sample_file_target(),
+    };
     /// `files.create`: create a file or folder.
-    #[serde(rename = "files.create")]
-    FilesCreate(FilesCreateParams),
+    FilesCreate => "files.create", FilesCreateParams, FilesCreateParams {
+        target: sample_file_target(),
+        kind: CreateKind::File,
+        content: Some("hello".to_owned()),
+        conflict: ConflictPolicy::Fail,
+        confirm_no_snapshot: false,
+        dry_run: false,
+    };
     /// `files.edit`: change the text of a file.
-    #[serde(rename = "files.edit")]
-    FilesEdit(FilesEditParams),
+    FilesEdit => "files.edit", FilesEditParams, FilesEditParams {
+        target: sample_file_target(),
+        expected_hash: "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262".to_owned(),
+        edits: vec![TextEdit {
+            old_text: "alpha".to_owned(),
+            new_text: "omega".to_owned(),
+        }],
+        replace_all: None,
+        confirm_no_snapshot: false,
+        dry_run: false,
+    };
     /// `files.rename`: give an entry a new name in its folder.
-    #[serde(rename = "files.rename")]
-    FilesRename(FilesRenameParams),
+    FilesRename => "files.rename", FilesRenameParams, FilesRenameParams {
+        target: sample_file_target(),
+        new_name: "Neu.txt".to_owned(),
+        dry_run: false,
+    };
     /// `files.move`: move entries into another folder.
-    #[serde(rename = "files.move")]
-    FilesMove(FilesMoveParams),
+    FilesMove => "files.move", FilesMoveParams, FilesMoveParams {
+        targets: vec![sample_file_target()],
+        target_dir: sample_folder_target(),
+        conflict: ConflictPolicy::Fail,
+        confirm_no_snapshot: false,
+        dry_run: false,
+    };
     /// `files.copy`: copy entries into another folder.
-    #[serde(rename = "files.copy")]
-    FilesCopy(FilesCopyParams),
+    FilesCopy => "files.copy", FilesCopyParams, FilesCopyParams {
+        targets: vec![sample_file_target()],
+        target_dir: sample_folder_target(),
+        conflict: ConflictPolicy::Fail,
+        confirm_no_snapshot: false,
+        dry_run: false,
+    };
     /// `files.delete`: move entries into the recycle bin.
-    #[serde(rename = "files.delete")]
-    FilesDelete(FilesDeleteParams),
+    FilesDelete => "files.delete", FilesDeleteParams, FilesDeleteParams {
+        targets: vec![sample_file_target()],
+        dry_run: false,
+    };
     /// `ops.history`: recorded operations, newest first.
-    #[serde(rename = "ops.history")]
-    OpsHistory(OpsHistoryParams),
+    OpsHistory => "ops.history", OpsHistoryParams, OpsHistoryParams::default();
     /// `ops.get`: one operation with its steps.
-    #[serde(rename = "ops.get")]
-    OpsGet(OpsGetParams),
+    OpsGet => "ops.get", OpsGetParams, OpsGetParams {
+        op_id: sample_operation_id(),
+    };
     /// `ops.undo`: reverse an earlier operation.
-    #[serde(rename = "ops.undo")]
-    OpsUndo(OpsUndoParams),
+    OpsUndo => "ops.undo", OpsUndoParams, OpsUndoParams {
+        op_id: sample_operation_id(),
+        dry_run: false,
+    };
     /// `projects.list`: virtual collections.
-    #[serde(rename = "projects.list")]
-    ProjectsList(ProjectsListParams),
+    ProjectsList => "projects.list", ProjectsListParams, ProjectsListParams {};
     /// `projects.create`: add a project.
-    #[serde(rename = "projects.create")]
-    ProjectsCreate(ProjectsCreateParams),
+    ProjectsCreate => "projects.create", ProjectsCreateParams, ProjectsCreateParams {
+        name: "Research".to_owned(),
+        description: None,
+        ai_context: None,
+        primary_root_id: None,
+    };
     /// `projects.update`: rename a project or change its description.
-    #[serde(rename = "projects.update")]
-    ProjectsUpdate(ProjectsUpdateParams),
+    ProjectsUpdate => "projects.update", ProjectsUpdateParams, ProjectsUpdateParams {
+        project_id: "01900000-0000-7000-8000-0000000000ff".to_owned(),
+        name: None,
+        description: None,
+        ai_context: None,
+    };
     /// `projects.add_files`: add indexed files to a project.
-    #[serde(rename = "projects.add_files")]
-    ProjectsAddFiles(ProjectsAddFilesParams),
+    ProjectsAddFiles => "projects.add_files", ProjectsAddFilesParams, ProjectsAddFilesParams {
+        project_id: "01900000-0000-7000-8000-0000000000ff".to_owned(),
+        targets: vec![sample_file_target()],
+        role: ProjectRole::Member,
+    };
     /// `projects.remove_files`: remove files from a project.
-    #[serde(rename = "projects.remove_files")]
-    ProjectsRemoveFiles(ProjectsRemoveFilesParams),
+    ProjectsRemoveFiles => "projects.remove_files", ProjectsRemoveFilesParams, ProjectsRemoveFilesParams {
+        project_id: "01900000-0000-7000-8000-0000000000ff".to_owned(),
+        targets: vec![sample_file_target()],
+    };
     /// `search.files`: find entries by their name.
-    #[serde(rename = "search.files")]
-    SearchFiles(SearchFilesParams),
+    SearchFiles => "search.files", SearchFilesParams, SearchFilesParams {
+        query: "alpha".to_owned(),
+        root_ids: Vec::new(),
+        filter: SearchFilter::default(),
+        sort: SearchSort::Relevance,
+        order: SortOrder::Asc,
+        limit: None,
+        cursor: None,
+    };
     /// `search.content`: find entries by words in their indexed content.
-    #[serde(rename = "search.content")]
-    SearchContent(SearchContentParams),
+    SearchContent => "search.content", SearchContentParams, SearchContentParams {
+        query: "hello".to_owned(),
+        root_ids: Vec::new(),
+        filter: SearchFilter::default(),
+        limit: None,
+        cursor: None,
+    };
     /// `tags.list`: all tags.
-    #[serde(rename = "tags.list")]
-    TagsList(TagsListParams),
+    TagsList => "tags.list", TagsListParams, TagsListParams {};
     /// `tags.create`: add a tag.
-    #[serde(rename = "tags.create")]
-    TagsCreate(TagsCreateParams),
+    TagsCreate => "tags.create", TagsCreateParams, TagsCreateParams {
+        name: "Work".to_owned(),
+        color: Some("#ff0000".to_owned()),
+    };
     /// `tags.update`: rename or recolour a tag.
-    #[serde(rename = "tags.update")]
-    TagsUpdate(TagsUpdateParams),
+    TagsUpdate => "tags.update", TagsUpdateParams, TagsUpdateParams {
+        tag_id: sample_tag_id(),
+        name: None,
+        color: None,
+    };
     /// `tags.delete`: remove a tag and its assignments.
-    #[serde(rename = "tags.delete")]
-    TagsDelete(TagsDeleteParams),
+    TagsDelete => "tags.delete", TagsDeleteParams, TagsDeleteParams {
+        tag_id: sample_tag_id(),
+    };
     /// `tags.assign`: label entries with a tag.
-    #[serde(rename = "tags.assign")]
-    TagsAssign(TagsAssignParams),
+    TagsAssign => "tags.assign", TagsAssignParams, TagsAssignParams {
+        tag_id: sample_tag_id(),
+        targets: vec![sample_file_target()],
+    };
     /// `tags.unassign`: remove a tag from entries.
-    #[serde(rename = "tags.unassign")]
-    TagsUnassign(TagsUnassignParams),
+    TagsUnassign => "tags.unassign", TagsUnassignParams, TagsUnassignParams {
+        tag_id: sample_tag_id(),
+        targets: vec![sample_file_target()],
+    };
     /// `ui.appearance.set`: store the colour of an entry.
-    #[serde(rename = "ui.appearance.set")]
-    UiAppearanceSet(UiAppearanceSetParams),
+    UiAppearanceSet => "ui.appearance.set", UiAppearanceSetParams, UiAppearanceSetParams {
+        target: sample_folder_target(),
+        color: UiColor::Red,
+    };
     /// `ui.pins.list`: pinned entries.
-    #[serde(rename = "ui.pins.list")]
-    UiPinsList(UiPinsListParams),
+    UiPinsList => "ui.pins.list", UiPinsListParams, UiPinsListParams {};
     /// `ui.pins.add`: pin an entry.
-    #[serde(rename = "ui.pins.add")]
-    UiPinsAdd(UiPinsAddParams),
+    UiPinsAdd => "ui.pins.add", UiPinsAddParams, UiPinsAddParams {
+        target: sample_folder_target(),
+        placement: PinPlacement::Both,
+    };
     /// `ui.pins.remove`: unpin an entry.
-    #[serde(rename = "ui.pins.remove")]
-    UiPinsRemove(UiPinsRemoveParams),
+    UiPinsRemove => "ui.pins.remove", UiPinsRemoveParams, UiPinsRemoveParams {
+        target: sample_folder_target(),
+    };
     /// `ui.pins.reorder`: change the order of the pins.
-    #[serde(rename = "ui.pins.reorder")]
-    UiPinsReorder(UiPinsReorderParams),
+    UiPinsReorder => "ui.pins.reorder", UiPinsReorderParams, UiPinsReorderParams {
+        entry_ids: vec![sample_file_id()],
+    };
     /// `ui.recent.list`: recently opened entries.
-    #[serde(rename = "ui.recent.list")]
-    UiRecentList(UiRecentListParams),
+    UiRecentList => "ui.recent.list", UiRecentListParams, UiRecentListParams {
+        limit: None,
+    };
     /// `ui.recent.touch`: remember that an entry was opened.
-    #[serde(rename = "ui.recent.touch")]
-    UiRecentTouch(UiRecentTouchParams),
+    UiRecentTouch => "ui.recent.touch", UiRecentTouchParams, UiRecentTouchParams {
+        target: sample_folder_target(),
+    };
     /// `settings.get`: read known settings.
-    #[serde(rename = "settings.get")]
-    SettingsGet(SettingsGetParams),
+    SettingsGet => "settings.get", SettingsGetParams, SettingsGetParams {
+        keys: None,
+    };
     /// `settings.set`: change one known setting.
-    #[serde(rename = "settings.set")]
-    SettingsSet(SettingsSetParams),
+    SettingsSet => "settings.set", SettingsSetParams, SettingsSetParams {
+        key: "index.content.enabled".to_owned(),
+        value: SettingValue::Bool(false),
+    };
+    /// `profiles.list`: agent profiles.
+    ProfilesList => "profiles.list", ProfilesListParams, ProfilesListParams {};
+    /// `profiles.create`: add an agent profile.
+    ProfilesCreate => "profiles.create", ProfilesCreateParams, ProfilesCreateParams {
+        profile_id: "sample-agent".to_owned(),
+        display_name: "Sample agent".to_owned(),
+        enabled: None,
+        rate_limit_per_min: None,
+        max_read_bytes: None,
+    };
+    /// `profiles.update`: change an agent profile.
+    ProfilesUpdate => "profiles.update", ProfilesUpdateParams, ProfilesUpdateParams {
+        profile_id: "sample-agent".to_owned(),
+        display_name: Some("Changed agent".to_owned()),
+        enabled: Some(false),
+        rate_limit_per_min: Some(60),
+        max_read_bytes: Some(4096),
+    };
+    /// `profiles.delete`: remove an agent profile and its grants.
+    ProfilesDelete => "profiles.delete", ProfilesDeleteParams, ProfilesDeleteParams {
+        profile_id: "sample-agent".to_owned(),
+    };
+    /// `grants.list`: permission grants of agents.
+    GrantsList => "grants.list", GrantsListParams, GrantsListParams {
+        profile_id: None,
+    };
+    /// `grants.set`: assign the standard rights of a root or change one permission.
+    GrantsSet => "grants.set", GrantsSetParams, GrantsSetParams {
+        profile_id: "sample-agent".to_owned(),
+        root_id: sample_root_id(),
+        assign_root: true,
+        permission: None,
+        mode: None,
+    };
+}
+
+const SAMPLE_ROOT_ID: &str = "01900000-0000-7000-8000-000000000001";
+const SAMPLE_FILE_ID: &str = "01900000-0000-7000-8000-0000000000cc";
+const SAMPLE_TAG_ID: &str = "01900000-0000-7000-8000-0000000000aa";
+const SAMPLE_OPERATION_ID: &str = "01900000-0000-7000-8000-0000000000dd";
+
+fn sample_root_id() -> RootId {
+    serde_json::from_value(serde_json::json!(SAMPLE_ROOT_ID)).expect("valid root id")
+}
+
+fn sample_file_id() -> FileId {
+    serde_json::from_value(serde_json::json!(SAMPLE_FILE_ID)).expect("valid file id")
+}
+
+fn sample_tag_id() -> String {
+    SAMPLE_TAG_ID.to_owned()
+}
+
+fn sample_operation_id() -> OperationId {
+    serde_json::from_value(serde_json::json!(SAMPLE_OPERATION_ID)).expect("valid operation id")
+}
+
+fn sample_file_target() -> PathRef {
+    PathRef::Root {
+        root_id: sample_root_id(),
+        rel_path: r"docs\Übersicht.txt".to_owned(),
+    }
+}
+
+fn sample_folder_target() -> PathRef {
+    PathRef::Root {
+        root_id: sample_root_id(),
+        rel_path: "docs".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_method_has_one_named_sample() {
+        let samples = Request::sample_requests();
+        assert_eq!(samples.len(), Request::ALL_METHOD_NAMES.len());
+        let names: Vec<_> = samples.iter().map(Request::method_name).collect();
+        assert_eq!(names, Request::ALL_METHOD_NAMES);
+        let unique: std::collections::HashSet<_> = names.iter().copied().collect();
+        assert_eq!(unique.len(), names.len(), "method names are unique");
+        for sample in samples {
+            let value = serde_json::to_value(&sample).expect("serialize sample");
+            assert_eq!(value["method"], sample.method_name());
+        }
+    }
 }

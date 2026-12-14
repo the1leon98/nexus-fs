@@ -3,6 +3,40 @@
  * Generator: apps/desktop/scripts/gen-types.mjs (npm run gen:types). */
 
 /**
+ * An agent profile as the desktop client sees it.
+ */
+export interface AgentProfileDto {
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Name shown to the user.
+   */
+  display_name: string;
+  /**
+   * Disabled profiles are denied every request.
+   */
+  enabled: boolean;
+  /**
+   * Maximum bytes returned by `files.read` for this agent.
+   */
+  max_read_bytes: number;
+  /**
+   * Slug used as `agent:<profile_id>`, `[a-z0-9-]{2,40}`.
+   */
+  profile_id: string;
+  /**
+   * Maximum calls per minute (enforced from S6-08).
+   */
+  rate_limit_per_min: number;
+  /**
+   * Time of the last change in Unix milliseconds.
+   */
+  updated_at: number;
+}
+
+/**
  * What happens when the target name is already taken (API.md 5).
  */
 export type ConflictPolicy = "fail" | "rename" | "replace";
@@ -666,6 +700,98 @@ export interface FilesRenameParams {
 export type FsType = "NTFS" | "ReFS" | "exFAT" | "FAT32" | "other";
 
 /**
+ * One permission grant of an agent profile on a root.
+ */
+export interface GrantDto {
+  /**
+   * Direct use or with human approval.
+   */
+  mode: "allow" | "approval_required";
+  /**
+   * The granted permission.
+   */
+  permission:
+    | "filesystem.read"
+    | "filesystem.search"
+    | "filesystem.create"
+    | "filesystem.modify"
+    | "filesystem.move"
+    | "filesystem.delete";
+  /**
+   * Profile whose principal is `agent:<profile_id>`.
+   */
+  profile_id: string;
+  /**
+   * Storage root the grant applies to.
+   */
+  root_id: string;
+}
+
+/**
+ * How a permission is applied to an agent.
+ */
+export type GrantModeDto = "allow" | "approval_required";
+
+/**
+ * Parameters for `grants.list`.
+ */
+export interface GrantsListParams {
+  /**
+   * Only grants of this profile. Omitted lists all grants.
+   */
+  profile_id?: string | null;
+}
+
+/**
+ * Result of `grants.list`.
+ */
+export interface GrantsListResult {
+  /**
+   * Grants ordered by profile, root and permission.
+   */
+  grants: GrantDto[];
+}
+
+/**
+ * Parameters for `grants.set`.
+ *
+ * Either `assign_root = true` assigns the standard rights for the root (SECURITY.md 3), or
+ * `permission` changes or removes a single right (`mode = null` removes it).
+ */
+export interface GrantsSetParams {
+  /**
+   * Assign the standard rights (read/search `allow`, create/modify/move `approval_required`).
+   */
+  assign_root?: boolean;
+  /**
+   * New mode, or `null` to remove the single permission.
+   */
+  mode?: GrantModeDto | null;
+  /**
+   * Single permission to change or remove; omitted with `assign_root`.
+   */
+  permission?: PermissionDto | null;
+  /**
+   * Profile whose principal is `agent:<profile_id>`.
+   */
+  profile_id: string;
+  /**
+   * Storage root the change applies to.
+   */
+  root_id: string;
+}
+
+/**
+ * Result of `grants.set`: all grants of the profile on the root after the change.
+ */
+export interface GrantsSetResult {
+  /**
+   * Grants of the profile on the root, ordered by permission.
+   */
+  grants: GrantDto[];
+}
+
+/**
  * Progress of the index across all roots.
  */
 export interface IndexStatusInfo {
@@ -1156,6 +1282,17 @@ export type PathRef =
     };
 
 /**
+ * A grantable permission of an agent (DATABASE.md 6.13).
+ */
+export type PermissionDto =
+  | "filesystem.read"
+  | "filesystem.search"
+  | "filesystem.create"
+  | "filesystem.modify"
+  | "filesystem.move"
+  | "filesystem.delete";
+
+/**
  * Where a pinned entry is shown.
  */
 export type PinPlacement = "home" | "sidebar" | "both";
@@ -1184,6 +1321,107 @@ export interface PinnedEntryDto {
    * The storage root that contains the entry.
    */
   root_id: string;
+}
+
+/**
+ * Parameters for `profiles.create`.
+ */
+export interface ProfilesCreateParams {
+  /**
+   * Name shown to the user.
+   */
+  display_name: string;
+  /**
+   * Whether the profile is active. Defaults to `true`.
+   */
+  enabled?: boolean | null;
+  /**
+   * Maximum bytes returned by `files.read`. Defaults to 1 MiB.
+   */
+  max_read_bytes?: number | null;
+  /**
+   * Slug of the new profile, `[a-z0-9-]{2,40}`.
+   */
+  profile_id: string;
+  /**
+   * Maximum calls per minute. Defaults to 120.
+   */
+  rate_limit_per_min?: number | null;
+}
+
+/**
+ * Result of `profiles.create`.
+ */
+export interface ProfilesCreateResult {
+  profile: AgentProfileDto;
+}
+
+/**
+ * Parameters for `profiles.delete`.
+ */
+export interface ProfilesDeleteParams {
+  /**
+   * Profile to remove together with its grants.
+   */
+  profile_id: string;
+}
+
+/**
+ * Result of `profiles.delete`.
+ */
+export interface ProfilesDeleteResult {
+  /**
+   * The removed profile.
+   */
+  profile_id: string;
+}
+
+/**
+ * Parameters for `profiles.list`. The method takes no parameters.
+ */
+export interface ProfilesListParams {}
+
+/**
+ * Result of `profiles.list`.
+ */
+export interface ProfilesListResult {
+  /**
+   * Profiles in the order in which they were created.
+   */
+  profiles: AgentProfileDto[];
+}
+
+/**
+ * Parameters for `profiles.update`. Omitted fields stay unchanged.
+ */
+export interface ProfilesUpdateParams {
+  /**
+   * New display name.
+   */
+  display_name?: string | null;
+  /**
+   * New enabled state.
+   */
+  enabled?: boolean | null;
+  /**
+   * New maximum bytes returned by `files.read`.
+   */
+  max_read_bytes?: number | null;
+  /**
+   * Profile to change.
+   */
+  profile_id: string;
+  /**
+   * New maximum calls per minute.
+   */
+  rate_limit_per_min?: number | null;
+}
+
+/**
+ * Result of `profiles.update`.
+ */
+export interface ProfilesUpdateResult {
+  profile: AgentProfileDto;
 }
 
 /**
@@ -1641,6 +1879,30 @@ export type Request =
   | {
       method: "settings.set";
       params: SettingsSetParams;
+    }
+  | {
+      method: "profiles.list";
+      params: ProfilesListParams;
+    }
+  | {
+      method: "profiles.create";
+      params: ProfilesCreateParams;
+    }
+  | {
+      method: "profiles.update";
+      params: ProfilesUpdateParams;
+    }
+  | {
+      method: "profiles.delete";
+      params: ProfilesDeleteParams;
+    }
+  | {
+      method: "grants.list";
+      params: GrantsListParams;
+    }
+  | {
+      method: "grants.set";
+      params: GrantsSetParams;
     };
 
 /**
@@ -1817,6 +2079,30 @@ export type Response =
   | {
       method: "settings.set";
       result: SettingsSetResult;
+    }
+  | {
+      method: "profiles.list";
+      result: ProfilesListResult;
+    }
+  | {
+      method: "profiles.create";
+      result: ProfilesCreateResult;
+    }
+  | {
+      method: "profiles.update";
+      result: ProfilesUpdateResult;
+    }
+  | {
+      method: "profiles.delete";
+      result: ProfilesDeleteResult;
+    }
+  | {
+      method: "grants.list";
+      result: GrantsListResult;
+    }
+  | {
+      method: "grants.set";
+      result: GrantsSetResult;
     };
 
 /**
@@ -2180,6 +2466,30 @@ export type RpcRequest = {
   | {
       method: "settings.set";
       params: SettingsSetParams;
+    }
+  | {
+      method: "profiles.list";
+      params: ProfilesListParams;
+    }
+  | {
+      method: "profiles.create";
+      params: ProfilesCreateParams;
+    }
+  | {
+      method: "profiles.update";
+      params: ProfilesUpdateParams;
+    }
+  | {
+      method: "profiles.delete";
+      params: ProfilesDeleteParams;
+    }
+  | {
+      method: "grants.list";
+      params: GrantsListParams;
+    }
+  | {
+      method: "grants.set";
+      params: GrantsSetParams;
     }
 );
 

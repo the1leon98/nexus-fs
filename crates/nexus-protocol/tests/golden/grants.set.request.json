@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "grants.set",
+  "params": {
+    "profile_id": "coding-agent",
+    "root_id": "01900000-0000-7000-8000-000000000001",
+    "assign_root": true
+  }
+}

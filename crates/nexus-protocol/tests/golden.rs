@@ -1,31 +1,34 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto, FileFilter, FileId,
-    FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
-    FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
-    FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
-    FilesRenameParams, FsType, IndexStatusInfo, JsonRpcVersion, NexusError, OperationActionDto,
-    OperationDetailDto, OperationId, OperationItemDetailDto, OperationItemDto,
-    OperationItemStatusDto, OperationKindDto, OperationResultDto, OperationStatusDto,
-    OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult,
-    OpsUndoParams, PathRef, PinPlacement, PinnedEntryDto, ProjectDto, ProjectFileDto, ProjectRole,
-    ProjectsAddFilesParams, ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult,
-    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
-    ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response,
-    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
-    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
-    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
-    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
-    SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
-    SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams,
-    TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult,
-    TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams,
-    TagsUpdateResult, TextEdit, UiAppearanceSetParams, UiAppearanceSetResult, UiColor,
-    UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams,
-    UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams,
-    UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams,
-    VolumesListResult,
+    AgentProfileDto, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto,
+    FileFilter, FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
+    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
+    FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
+    FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams,
+    GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion,
+    NexusError, OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto,
+    OperationItemDto, OperationItemStatusDto, OperationKindDto, OperationResultDto,
+    OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams,
+    OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto,
+    ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult,
+    ProfilesListParams, ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto,
+    ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
+    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response, RootDto, RootId,
+    RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
+    RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
+    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue,
+    SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder,
+    StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
+    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
+    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
+    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
+    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
+    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1265,5 +1268,160 @@ fn ui_recent_touch_matches_golden() {
         NexusError::new(ErrorCode::NotFound, "The entry is not in the index")
             .with_details(json!({ "reason": "not_indexed" })),
         golden!("ui.recent.touch"),
+    );
+}
+
+fn profile() -> AgentProfileDto {
+    AgentProfileDto {
+        profile_id: "coding-agent".to_owned(),
+        display_name: "Coding agent".to_owned(),
+        enabled: true,
+        rate_limit_per_min: 120,
+        max_read_bytes: 1_048_576,
+        created_at: 1_764_832_800_000,
+        updated_at: 1_764_832_900_000,
+    }
+}
+
+fn unknown_profile() -> NexusError {
+    NexusError::new(ErrorCode::NotFound, "The agent profile does not exist")
+        .with_details(json!({ "reason": "unknown_profile" }))
+}
+
+fn desktop_only_error() -> NexusError {
+    NexusError::new(
+        ErrorCode::PermissionDenied,
+        "Only the desktop application may do this",
+    )
+}
+
+fn grant(permission: PermissionDto, mode: GrantModeDto) -> GrantDto {
+    GrantDto {
+        profile_id: "coding-agent".to_owned(),
+        root_id: root_id(ROOT_ID),
+        permission,
+        mode,
+    }
+}
+
+#[test]
+fn profiles_list_matches_golden() {
+    check_method(
+        Request::ProfilesList(ProfilesListParams {}),
+        Response::ProfilesList(ProfilesListResult {
+            profiles: vec![profile()],
+        }),
+        desktop_only_error(),
+        golden!("profiles.list"),
+    );
+}
+
+#[test]
+fn profiles_create_matches_golden() {
+    let created = AgentProfileDto {
+        updated_at: 1_764_832_800_000,
+        ..profile()
+    };
+    check_method(
+        Request::ProfilesCreate(ProfilesCreateParams {
+            profile_id: "coding-agent".to_owned(),
+            display_name: "Coding agent".to_owned(),
+            enabled: Some(true),
+            rate_limit_per_min: Some(120),
+            max_read_bytes: Some(1_048_576),
+        }),
+        Response::ProfilesCreate(ProfilesCreateResult { profile: created }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "A profile with this identifier exists",
+        )
+        .with_details(json!({ "reason": "duplicate_profile" })),
+        golden!("profiles.create"),
+    );
+}
+
+#[test]
+fn profiles_update_matches_golden() {
+    let changed = AgentProfileDto {
+        display_name: "Coding helper".to_owned(),
+        enabled: false,
+        rate_limit_per_min: 60,
+        max_read_bytes: 4096,
+        updated_at: 1_764_833_000_000,
+        ..profile()
+    };
+    check_method(
+        Request::ProfilesUpdate(ProfilesUpdateParams {
+            profile_id: "coding-agent".to_owned(),
+            display_name: Some("Coding helper".to_owned()),
+            enabled: Some(false),
+            rate_limit_per_min: Some(60),
+            max_read_bytes: Some(4096),
+        }),
+        Response::ProfilesUpdate(ProfilesUpdateResult { profile: changed }),
+        unknown_profile(),
+        golden!("profiles.update"),
+    );
+}
+
+#[test]
+fn profiles_delete_matches_golden() {
+    check_method(
+        Request::ProfilesDelete(ProfilesDeleteParams {
+            profile_id: "coding-agent".to_owned(),
+        }),
+        Response::ProfilesDelete(ProfilesDeleteResult {
+            profile_id: "coding-agent".to_owned(),
+        }),
+        unknown_profile(),
+        golden!("profiles.delete"),
+    );
+}
+
+#[test]
+fn grants_list_matches_golden() {
+    check_method(
+        Request::GrantsList(GrantsListParams { profile_id: None }),
+        Response::GrantsList(GrantsListResult {
+            grants: vec![
+                grant(PermissionDto::FilesystemRead, GrantModeDto::Allow),
+                grant(PermissionDto::FilesystemSearch, GrantModeDto::Allow),
+            ],
+        }),
+        desktop_only_error(),
+        golden!("grants.list"),
+    );
+}
+
+#[test]
+fn grants_set_matches_golden() {
+    check_method(
+        Request::GrantsSet(GrantsSetParams {
+            profile_id: "coding-agent".to_owned(),
+            root_id: root_id(ROOT_ID),
+            assign_root: true,
+            permission: None,
+            mode: None,
+        }),
+        Response::GrantsSet(GrantsSetResult {
+            grants: vec![
+                grant(
+                    PermissionDto::FilesystemCreate,
+                    GrantModeDto::ApprovalRequired,
+                ),
+                grant(
+                    PermissionDto::FilesystemModify,
+                    GrantModeDto::ApprovalRequired,
+                ),
+                grant(
+                    PermissionDto::FilesystemMove,
+                    GrantModeDto::ApprovalRequired,
+                ),
+                grant(PermissionDto::FilesystemRead, GrantModeDto::Allow),
+                grant(PermissionDto::FilesystemSearch, GrantModeDto::Allow),
+            ],
+        }),
+        unknown_profile(),
+        golden!("grants.set"),
     );
 }

@@ -15,9 +15,18 @@ use crate::methods::files::{
     FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
     OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
+use crate::methods::grants::{
+    GrantDto, GrantModeDto, GrantsListParams, GrantsListResult, GrantsSetParams, GrantsSetResult,
+    PermissionDto,
+};
 use crate::methods::ops::{
     OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
+};
+use crate::methods::profiles::{
+    AgentProfileDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
+    ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
+    ProfilesUpdateResult,
 };
 use crate::methods::projects::{
     ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
@@ -216,6 +225,22 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("UiRecentListResult", schema_for!(UiRecentListResult)),
         ("UiRecentTouchParams", schema_for!(UiRecentTouchParams)),
         ("UiRecentTouchResult", schema_for!(UiRecentTouchResult)),
+        ("AgentProfileDto", schema_for!(AgentProfileDto)),
+        ("ProfilesListParams", schema_for!(ProfilesListParams)),
+        ("ProfilesListResult", schema_for!(ProfilesListResult)),
+        ("ProfilesCreateParams", schema_for!(ProfilesCreateParams)),
+        ("ProfilesCreateResult", schema_for!(ProfilesCreateResult)),
+        ("ProfilesUpdateParams", schema_for!(ProfilesUpdateParams)),
+        ("ProfilesUpdateResult", schema_for!(ProfilesUpdateResult)),
+        ("ProfilesDeleteParams", schema_for!(ProfilesDeleteParams)),
+        ("ProfilesDeleteResult", schema_for!(ProfilesDeleteResult)),
+        ("PermissionDto", schema_for!(PermissionDto)),
+        ("GrantModeDto", schema_for!(GrantModeDto)),
+        ("GrantDto", schema_for!(GrantDto)),
+        ("GrantsListParams", schema_for!(GrantsListParams)),
+        ("GrantsListResult", schema_for!(GrantsListResult)),
+        ("GrantsSetParams", schema_for!(GrantsSetParams)),
+        ("GrantsSetResult", schema_for!(GrantsSetResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

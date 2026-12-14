@@ -427,6 +427,81 @@
       ],
       "type": "object"
     },
+    "GrantModeDto": {
+      "description": "How a permission is applied to an agent.",
+      "oneOf": [
+        {
+          "const": "allow",
+          "description": "The agent may do it directly.",
+          "type": "string"
+        },
+        {
+          "const": "approval_required",
+          "description": "A human must approve before the action runs.",
+          "type": "string"
+        }
+      ]
+    },
+    "GrantsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `grants.list`.",
+      "properties": {
+        "profile_id": {
+          "description": "Only grants of this profile. Omitted lists all grants.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GrantsSetParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `grants.set`.\n\nEither `assign_root = true` assigns the standard rights for the root (SECURITY.md 3), or\n`permission` changes or removes a single right (`mode = null` removes it).",
+      "properties": {
+        "assign_root": {
+          "default": false,
+          "description": "Assign the standard rights (read/search `allow`, create/modify/move `approval_required`).",
+          "type": "boolean"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GrantModeDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New mode, or `null` to remove the single permission."
+        },
+        "permission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Single permission to change or remove; omitted with `assign_root`."
+        },
+        "profile_id": {
+          "description": "Profile whose principal is `agent:<profile_id>`.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "Storage root the change applies to."
+        }
+      },
+      "required": [
+        "profile_id",
+        "root_id"
+      ],
+      "type": "object"
+    },
     "JsonRpcVersion": {
       "description": "The JSON-RPC protocol version carried by every envelope (API.md 2).",
       "oneOf": [
@@ -638,6 +713,41 @@
       ],
       "description": "Refers to a file or folder in exactly one of three ways."
     },
+    "PermissionDto": {
+      "description": "A grantable permission of an agent (DATABASE.md 6.13).",
+      "oneOf": [
+        {
+          "const": "filesystem.read",
+          "description": "List folders and read files.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.search",
+          "description": "Search the index of the root.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.create",
+          "description": "Create files and folders.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.modify",
+          "description": "Change file content.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.move",
+          "description": "Rename and move entries.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.delete",
+          "description": "Delete entries. Not grantable to agents in v0.1 (D-107).",
+          "type": "string"
+        }
+      ]
+    },
     "PinPlacement": {
       "description": "Where a pinned entry is shown.",
       "oneOf": [
@@ -657,6 +767,115 @@
           "type": "string"
         }
       ]
+    },
+    "ProfilesCreateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `profiles.create`.",
+      "properties": {
+        "display_name": {
+          "description": "Name shown to the user.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Whether the profile is active. Defaults to `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "max_read_bytes": {
+          "description": "Maximum bytes returned by `files.read`. Defaults to 1 MiB.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile_id": {
+          "description": "Slug of the new profile, `[a-z0-9-]{2,40}`.",
+          "type": "string"
+        },
+        "rate_limit_per_min": {
+          "description": "Maximum calls per minute. Defaults to 120.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "profile_id",
+        "display_name"
+      ],
+      "type": "object"
+    },
+    "ProfilesDeleteParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `profiles.delete`.",
+      "properties": {
+        "profile_id": {
+          "description": "Profile to remove together with its grants.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id"
+      ],
+      "type": "object"
+    },
+    "ProfilesListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `profiles.list`. The method takes no parameters.",
+      "type": "object"
+    },
+    "ProfilesUpdateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `profiles.update`. Omitted fields stay unchanged.",
+      "properties": {
+        "display_name": {
+          "description": "New display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "description": "New enabled state.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "max_read_bytes": {
+          "description": "New maximum bytes returned by `files.read`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile_id": {
+          "description": "Profile to change.",
+          "type": "string"
+        },
+        "rate_limit_per_min": {
+          "description": "New maximum calls per minute.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "profile_id"
+      ],
+      "type": "object"
     },
     "ProjectRole": {
       "description": "Role of an entry inside a project.",
@@ -2155,6 +2374,108 @@
         },
         "params": {
           "$ref": "#/$defs/SettingsSetParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`profiles.list`: agent profiles.",
+      "properties": {
+        "method": {
+          "const": "profiles.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProfilesListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`profiles.create`: add an agent profile.",
+      "properties": {
+        "method": {
+          "const": "profiles.create",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProfilesCreateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`profiles.update`: change an agent profile.",
+      "properties": {
+        "method": {
+          "const": "profiles.update",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProfilesUpdateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`profiles.delete`: remove an agent profile and its grants.",
+      "properties": {
+        "method": {
+          "const": "profiles.delete",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProfilesDeleteParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`grants.list`: permission grants of agents.",
+      "properties": {
+        "method": {
+          "const": "grants.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/GrantsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`grants.set`: assign the standard rights of a root or change one permission.",
+      "properties": {
+        "method": {
+          "const": "grants.set",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/GrantsSetParams"
         }
       },
       "required": [

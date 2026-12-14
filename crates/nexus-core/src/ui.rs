@@ -18,7 +18,7 @@ use crate::audit;
 use crate::context::RequestContext;
 use crate::error::{Result, db_error};
 use crate::files;
-use crate::permissions::{Permission, authorize};
+use crate::permissions::{self, Permission};
 
 /// Default number of entries that `ui.recent.list` returns.
 const DEFAULT_RECENT: u32 = 20;
@@ -32,6 +32,7 @@ pub(crate) async fn entry_of(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
+    method: &'static str,
 ) -> Result<FileEntry> {
     match target {
         PathRef::FileId { file_id } => {
@@ -41,12 +42,13 @@ pub(crate) async fn entry_of(
                 .map_err(db_error)?
                 .ok_or_else(not_indexed)?;
             drop(conn);
-            authorize(context, entry.entry.root_id, Permission::Read)?;
+            permissions::require(core, context, method, entry.entry.root_id, Permission::Read)
+                .await?;
             Ok(entry)
         }
         other => {
-            let (root, rel_path) = files::locate(core, context, other).await?;
-            authorize(context, root.root_id, Permission::Read)?;
+            let (root, rel_path) =
+                files::locate(core, context, other, method, Permission::Read).await?;
             let key = files::rel_path_key(&rel_path);
             let mut conn = core.db.read().await.map_err(db_error)?;
             entries::get_by_rel_path(&mut conn, root.root_id, &key)
@@ -69,7 +71,7 @@ pub(crate) async fn appearance_set(
     context: &RequestContext,
     params: UiAppearanceSetParams,
 ) -> Result<UiAppearanceSetResult> {
-    let entry = entry_of(core, context, params.target).await?;
+    let entry = entry_of(core, context, params.target, "ui.appearance.set").await?;
     let color = protocol_color(params.color);
     let entry_id = entry.entry_id;
     core.db
@@ -118,7 +120,7 @@ pub(crate) async fn pins_add(
     context: &RequestContext,
     params: UiPinsAddParams,
 ) -> Result<UiPinsAddResult> {
-    let entry = entry_of(core, context, params.target).await?;
+    let entry = entry_of(core, context, params.target, "ui.pins.add").await?;
     let entry_id = entry.entry_id;
     let placement = db_placement(params.placement);
     core.db
@@ -146,7 +148,7 @@ pub(crate) async fn pins_remove(
     context: &RequestContext,
     params: UiPinsRemoveParams,
 ) -> Result<UiPinsRemoveResult> {
-    let entry = entry_of(core, context, params.target).await?;
+    let entry = entry_of(core, context, params.target, "ui.pins.remove").await?;
     let entry_id = entry.entry_id;
     let removed = core
         .db
@@ -242,7 +244,7 @@ pub(crate) async fn recent_touch(
     context: &RequestContext,
     params: UiRecentTouchParams,
 ) -> Result<UiRecentTouchResult> {
-    let entry = entry_of(core, context, params.target).await?;
+    let entry = entry_of(core, context, params.target, "ui.recent.touch").await?;
     let entry_id = entry.entry_id;
     let opened_at = audit::now_ms();
     core.db

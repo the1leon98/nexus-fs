@@ -26,7 +26,7 @@ use crate::Core;
 use crate::base64;
 use crate::context::RequestContext;
 use crate::error::{Result, db_error};
-use crate::permissions::{Permission, authorize, denied};
+use crate::permissions::{self, Permission};
 use crate::{files, roots};
 
 /// Longest accepted query.
@@ -45,22 +45,21 @@ pub(crate) async fn files(
     core: &Core,
     context: &RequestContext,
     params: SearchFilesParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<SearchFilesResult> {
     let started = Instant::now();
     let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(invalid("The limit must be between 1 and 1000"));
     }
-    // Agents get nothing until there are grants (Sprint 6), like every other file method.
-    if !context.principal.is_user() {
-        return Err(denied());
-    }
     let query = normalize_query(&params.query)?;
     if query.is_empty() && params.filter.tag_ids.is_empty() {
         return Err(invalid("The query must not be empty unless tags are given"));
     }
     let filter = database_filter(&params.filter);
-    let permitted = permitted_roots(core, context, &params.root_ids, false).await?;
+    let permitted =
+        permitted_roots(core, context, method, &params.root_ids, permission, None).await?;
     let fingerprint = fingerprint(&query, &permitted, &filter, params.sort, params.order);
     let after = params
         .cursor
@@ -161,21 +160,29 @@ pub(crate) async fn content(
     core: &Core,
     context: &RequestContext,
     params: SearchContentParams,
+    method: &'static str,
+    search_permission: Permission,
+    read_permission: Permission,
 ) -> Result<SearchFilesResult> {
     let started = Instant::now();
     let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(invalid("The limit must be between 1 and 1000"));
     }
-    if !context.principal.is_user() {
-        return Err(denied());
-    }
     let query = normalize_query(&params.query)?;
     if query.is_empty() && params.filter.tag_ids.is_empty() {
         return Err(invalid("The query must not be empty unless tags are given"));
     }
     let filter = database_filter(&params.filter);
-    let permitted = permitted_roots(core, context, &params.root_ids, true).await?;
+    let permitted = permitted_roots(
+        core,
+        context,
+        method,
+        &params.root_ids,
+        search_permission,
+        Some(read_permission),
+    )
+    .await?;
     let fingerprint = fingerprint(
         &query,
         &permitted,
@@ -391,22 +398,38 @@ fn database_filter(filter: &SearchFilter) -> DbFilter {
 
 /// Roots that the caller may search, restricted to the requested ones.
 ///
-/// With `needs_read` every root must also be readable, which `search.content` requires.
+/// Agents are limited silently to roots for which they have every required permission with mode
+/// `allow`; without any permitted root the request is denied and audited.
 async fn permitted_roots(
     core: &Core,
     context: &RequestContext,
+    method: &'static str,
     requested: &[nexus_protocol::RootId],
-    needs_read: bool,
+    permission: Permission,
+    read_permission: Option<Permission>,
 ) -> Result<Vec<StorageRoot>> {
+    if !context.principal.is_user() {
+        let mut required = vec![permission];
+        if let Some(read) = read_permission {
+            required.push(read);
+        }
+        let allowed = permissions::permitted_root_ids(core, context, &required).await?;
+        if allowed.is_empty() {
+            return Err(permissions::deny(core, context, method, None, Some(permission)).await);
+        }
+        let mut roots = roots::all(core).await?;
+        roots.retain(|root| allowed.contains(&root.root_id));
+        if !requested.is_empty() {
+            let wanted: HashSet<_> = requested.iter().copied().collect();
+            roots.retain(|root| wanted.contains(&root.root_id));
+        }
+        return Ok(roots);
+    }
     let mut roots = roots::all(core).await?;
     if !requested.is_empty() {
         let wanted: HashSet<_> = requested.iter().copied().collect();
         roots.retain(|root| wanted.contains(&root.root_id));
     }
-    roots.retain(|root| {
-        authorize(context, root.root_id, Permission::Search).is_ok()
-            && (!needs_read || authorize(context, root.root_id, Permission::Read).is_ok())
-    });
     Ok(roots)
 }
 

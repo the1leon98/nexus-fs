@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "profiles": [
+      {
+        "profile_id": "coding-agent",
+        "display_name": "Coding agent",
+        "enabled": true,
+        "rate_limit_per_min": 120,
+        "max_read_bytes": 1048576,
+        "created_at": 1764832800000,
+        "updated_at": 1764832900000
+      }
+    ]
+  }
+}

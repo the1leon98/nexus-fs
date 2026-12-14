@@ -116,7 +116,8 @@ Gemeinsame Typen:
 
 `roots.add` lehnt Ordner mit `INVALID_ARGUMENT` ab und nennt den Grund in `details.reason`: `already_added`,
 `overlaps_root` (beide mit `root_id` des vorhandenen Roots), `system_folder` oder `nexus_data`. Ein fehlender Ordner ist
-`NOT_FOUND`. Solange es keine Freigaben für Agenten gibt, ist `roots.list` für sie leer.
+`NOT_FOUND`. `roots.list` liefert Agenten nur Roots, für die sie `filesystem.read` mit Mode `allow` haben; ohne
+mindestens einen solchen Root erhalten sie `PERMISSION_DENIED` (S6-04).
 
 `system.status` enthält das optionale Feld `index` mit `scanning` und den Zählern `folders` und `files` über alle Roots.
 `index.last_finished_at` (Unix-ms) ist das Ende des letzten erfolgreichen Laufs über alle Roots aus `scan_runs`; es fehlt,
@@ -201,7 +202,9 @@ Suche (S4-03/S4-04):
   übersetzt Wörter (alle müssen vorkommen), `"genaue Wortgruppe"` und `wort*` in ebenso gequotete Ausdrücke; Eingaben
   ohne Buchstaben oder Ziffern liefern eine leere Liste.
 - Ergebnisse enthalten nur Roots, für die der Aufrufer `search` hat; `search.content` verlangt zusätzlich `read`.
-  Agenten erhalten `PERMISSION_DENIED`. Ein leeres `query` ist nur zusammen mit `tag_ids` erlaubt.
+  Bei Agenten werden `root_ids` still auf die erlaubten Roots beschränkt (dieselbe Beschränkung gilt für Zähler und
+  `type_counts`); ohne mindestens einen erlaubten Root erhalten sie `PERMISSION_DENIED` (S6-04). Ein leeres `query`
+  ist nur zusammen mit `tag_ids` erlaubt.
 - Antwort: `items[]` (`root_id`, `rel_path`, `name`, `kind`, `size`, `modified_at`, `match` = `name`/`content`),
   `next_cursor`, `type_counts` (Endung → Anzahl über höchstens die ersten 10.000 Treffer; Einträge ohne Endung zählen
   nicht), `type_counts_capped`, `took_ms` und `index_fresh_at` (ältester Stand der durchsuchten Roots, `null`, wenn ein
@@ -226,6 +229,21 @@ Tags und UI-Daten (S4-05, D-128, D-138):
   „maximiert“ des Hauptfensters; der Desktop-Host liest und schreibt ihn über dieselben beiden Methoden wie jede
   Oberfläche, damit ab S6-03 nur der Transport getauscht werden muss (S6-00). Unbekannte Schlüssel, falsche Typen und
   Werte außerhalb des Bereichs sind `INVALID_ARGUMENT`.
+
+Agentenprofile und Rechte (S6-04, nur `user:desktop`):
+- `profiles.list` liefert `profiles[]`; `profiles.create { profile_id, display_name, enabled?, rate_limit_per_min?,
+  max_read_bytes? }`, `profiles.update { profile_id, display_name?, enabled?, rate_limit_per_min?, max_read_bytes? }`
+  und `profiles.delete { profile_id }` verwalten Agentenprofile. `profile_id` ist ein Slug `[a-z0-9-]{2,40}`;
+  Defaults sind `enabled = true`, `rate_limit_per_min = 120`, `max_read_bytes = 1 048 576`. `profiles.delete`
+  entfernt die Grants des Profils in derselben Transaktion.
+- `grants.list { profile_id? }` liefert `grants[]` mit `profile_id`, `root_id`, `permission` und `mode`.
+  `grants.set { profile_id, root_id, assign_root?, permission?, mode? }` vergibt mit `assign_root = true` die
+  Standardrechte aus SECURITY.md 3 (read/search `allow`, create/modify/move `approval_required`) oder ändert mit
+  `permission` und `mode` ein einzelnes Recht (`mode = null` entfernt es). `filesystem.delete` ist für Agenten nicht
+  speicherbar. Antwort ist `grants[]` des Profils auf dem Root. Jede Änderung schreibt Audit `grant_changed`.
+- `files.read` kappt für Agenten bei `max_read_bytes` des Profils (`truncated`), gesperrte Dateien der Schutzliste
+  ergeben `SENSITIVE_FILE`; `files.get_metadata` liefert Agenten für solche Dateien keinen `content_hash`. In S6-04
+  bleiben alle Schreibmethoden für Agenten `PERMISSION_DENIED` (Freigaben folgen mit S6-05).
 
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|

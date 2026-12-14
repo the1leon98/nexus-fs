@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `profiles.create`.",
+  "properties": {
+    "display_name": {
+      "description": "Name shown to the user.",
+      "type": "string"
+    },
+    "enabled": {
+      "description": "Whether the profile is active. Defaults to `true`.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "max_read_bytes": {
+      "description": "Maximum bytes returned by `files.read`. Defaults to 1 MiB.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "profile_id": {
+      "description": "Slug of the new profile, `[a-z0-9-]{2,40}`.",
+      "type": "string"
+    },
+    "rate_limit_per_min": {
+      "description": "Maximum calls per minute. Defaults to 120.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "profile_id",
+    "display_name"
+  ],
+  "title": "ProfilesCreateParams",
+  "type": "object"
+}

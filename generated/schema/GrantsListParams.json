@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `grants.list`.",
+  "properties": {
+    "profile_id": {
+      "description": "Only grants of this profile. Omitted lists all grants.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "GrantsListParams",
+  "type": "object"
+}

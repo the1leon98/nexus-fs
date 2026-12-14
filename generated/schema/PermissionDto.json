@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A grantable permission of an agent (DATABASE.md 6.13).",
+  "oneOf": [
+    {
+      "const": "filesystem.read",
+      "description": "List folders and read files.",
+      "type": "string"
+    },
+    {
+      "const": "filesystem.search",
+      "description": "Search the index of the root.",
+      "type": "string"
+    },
+    {
+      "const": "filesystem.create",
+      "description": "Create files and folders.",
+      "type": "string"
+    },
+    {
+      "const": "filesystem.modify",
+      "description": "Change file content.",
+      "type": "string"
+    },
+    {
+      "const": "filesystem.move",
+      "description": "Rename and move entries.",
+      "type": "string"
+    },
+    {
+      "const": "filesystem.delete",
+      "description": "Delete entries. Not grantable to agents in v0.1 (D-107).",
+      "type": "string"
+    }
+  ],
+  "title": "PermissionDto"
+}

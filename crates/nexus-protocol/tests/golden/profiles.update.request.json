@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "profiles.update",
+  "params": {
+    "profile_id": "coding-agent",
+    "display_name": "Coding helper",
+    "enabled": false,
+    "rate_limit_per_min": 60,
+    "max_read_bytes": 4096
+  }
+}

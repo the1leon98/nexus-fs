@@ -28,6 +28,7 @@ use crate::ops::{
     ExpectedState, OperationError, OperationPlan, PlannedStep, SnapshotCall, SnapshotRequest,
     SnapshotStore, StepAction, StepCall, StepFuture, StepState,
 };
+use crate::permissions::Permission;
 use crate::{Core, roots};
 
 /// The largest text `files.create` and `files.edit` accept (API.md 5).
@@ -42,9 +43,11 @@ pub(crate) async fn create(
     core: &Core,
     context: &RequestContext,
     params: FilesCreateParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     let (root, target_rel, target_path) =
-        locate(core, context, params.target, PermissionKind::Create).await?;
+        locate(core, context, params.target, method, permission).await?;
     ensure_safe(&target_path)?;
     let (folder, name) =
         split_relative(&target_rel).map(|(folder, name)| (folder.to_owned(), name.to_owned()))?;
@@ -116,9 +119,10 @@ pub(crate) async fn edit(
     core: &Core,
     context: &RequestContext,
     params: FilesEditParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
-    let (root, rel_path, path) =
-        locate(core, context, params.target, PermissionKind::Modify).await?;
+    let (root, rel_path, path) = locate(core, context, params.target, method, permission).await?;
     ensure_safe(&path)?;
     let expected = parse_hash(&params.expected_hash)?;
     let root_path = root_path(&root).await?;
@@ -173,9 +177,11 @@ pub(crate) async fn rename_entry(
     core: &Core,
     context: &RequestContext,
     params: FilesRenameParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     tracing::Instrument::instrument(
-        rename_entry_inner(core, context, params),
+        rename_entry_inner(core, context, params, method, permission),
         tracing::info_span!("files.rename"),
     )
     .await
@@ -186,13 +192,18 @@ async fn rename_entry_inner(
     core: &Core,
     context: &RequestContext,
     params: FilesRenameParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     // Everything before the plan is the "check" phase: permission, protection list, state on disk
     // and the conflict check. It must not grow with the size of the storage root.
     let check = tracing::info_span!("ops.check");
     let dry_run = params.dry_run;
-    let prepared =
-        tracing::Instrument::instrument(prepare_rename(core, context, params), check).await?;
+    let prepared = tracing::Instrument::instrument(
+        prepare_rename(core, context, params, method, permission),
+        check,
+    )
+    .await?;
     let (root, root_path, plan) = prepared;
     let action = FileAction::new(
         root_path,
@@ -208,8 +219,10 @@ async fn prepare_rename(
     core: &Core,
     context: &RequestContext,
     params: FilesRenameParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<(StorageRoot, NormalizedPath, OperationPlan)> {
-    let (root, rel_path, path) = locate(core, context, params.target, PermissionKind::Move).await?;
+    let (root, rel_path, path) = locate(core, context, params.target, method, permission).await?;
     ensure_safe(&path)?;
     validate_new_name(&params.new_name).map_err(|error| fs_error(error.into()))?;
     let root_path = root_path(&root).await?;
@@ -247,9 +260,11 @@ pub(crate) async fn move_entries(
     core: &Core,
     context: &RequestContext,
     params: FilesMoveParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     tracing::Instrument::instrument(
-        move_or_copy(core, context, params, false),
+        move_or_copy(core, context, params, false, method, permission),
         tracing::info_span!("files.move"),
     )
     .await
@@ -260,6 +275,8 @@ pub(crate) async fn copy_entries(
     core: &Core,
     context: &RequestContext,
     params: FilesCopyParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     tracing::Instrument::instrument(
         move_or_copy(
@@ -273,6 +290,8 @@ pub(crate) async fn copy_entries(
                 dry_run: params.dry_run,
             },
             true,
+            method,
+            permission,
         ),
         tracing::info_span!("files.copy"),
     )
@@ -284,6 +303,8 @@ async fn move_or_copy(
     context: &RequestContext,
     params: FilesMoveParams,
     copying: bool,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     if params.targets.is_empty() {
         return Err(invalid("At least one target is needed"));
@@ -291,13 +312,8 @@ async fn move_or_copy(
     if params.targets.len() > MAX_ITEMS {
         return Err(too_large("At most 1000 entries per operation"));
     }
-    let permission = if copying {
-        PermissionKind::Create
-    } else {
-        PermissionKind::Move
-    };
     // The destination may be the top level of the root; only the entries themselves may not.
-    let (root, dest_rel) = locate_dir(core, context, params.target_dir, permission).await?;
+    let (root, dest_rel) = locate_dir(core, context, params.target_dir, method, permission).await?;
     let root_path = root_path(&root).await?;
     // The destination folder must exist even when there is no target to resolve its name.
     if entry_kind(root_path.clone(), dest_rel.clone()).await? != EntryKind::Dir {
@@ -310,7 +326,7 @@ async fn move_or_copy(
     let mut copy_budget = MAX_ITEMS;
     for target in params.targets {
         let (source_root, source_rel, source_path) =
-            locate(core, context, target, permission).await?;
+            locate(core, context, target, method, permission).await?;
         if source_root.root_id != root.root_id {
             return Err(invalid("All entries must lie in the same storage root"));
         }
@@ -401,11 +417,15 @@ pub(crate) async fn delete(
     core: &Core,
     context: &RequestContext,
     params: FilesDeleteParams,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<OperationResultDto> {
     delete_with(
         core,
         context,
         params,
+        method,
+        permission,
         #[cfg(test)]
         false,
     )
@@ -416,6 +436,8 @@ async fn delete_with(
     core: &Core,
     context: &RequestContext,
     params: FilesDeleteParams,
+    method: &'static str,
+    permission: Permission,
     #[cfg(test)] no_recycle_bin: bool,
 ) -> Result<OperationResultDto> {
     if params.targets.is_empty() {
@@ -429,7 +451,7 @@ async fn delete_with(
     let mut paths = Vec::with_capacity(params.targets.len());
     for target in params.targets {
         let (target_root, rel_path, path) =
-            locate(core, context, target, PermissionKind::Delete).await?;
+            locate(core, context, target, method, permission).await?;
         if root
             .as_ref()
             .is_some_and(|known| known.root_id != target_root.root_id)
@@ -479,25 +501,6 @@ async fn delete_with(
     run(core, context, &root, plan, &action, params.dry_run).await
 }
 
-#[derive(Clone, Copy)]
-enum PermissionKind {
-    Create,
-    Modify,
-    Move,
-    Delete,
-}
-
-impl PermissionKind {
-    fn permission(self) -> crate::permissions::Permission {
-        match self {
-            Self::Create => crate::permissions::Permission::Create,
-            Self::Modify => crate::permissions::Permission::Modify,
-            Self::Move => crate::permissions::Permission::Move,
-            Self::Delete => crate::permissions::Permission::Delete,
-        }
-    }
-}
-
 /// Returns the current absolute path of a storage root.
 async fn root_path(root: &StorageRoot) -> Result<NormalizedPath> {
     let root = root.clone();
@@ -509,10 +512,10 @@ async fn locate(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
-    permission: PermissionKind,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<(StorageRoot, String, NormalizedPath)> {
-    let (root, rel_path) =
-        files::locate_with(core, context, target, permission.permission()).await?;
+    let (root, rel_path) = files::locate_with(core, context, target, method, permission).await?;
     let rel_path = rel_path.trim_matches('\\').to_owned();
     if rel_path.is_empty() {
         return Err(invalid(
@@ -587,10 +590,10 @@ async fn locate_dir(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
-    permission: PermissionKind,
+    method: &'static str,
+    permission: Permission,
 ) -> Result<(StorageRoot, String)> {
-    let (root, rel_path) =
-        files::locate_with(core, context, target, permission.permission()).await?;
+    let (root, rel_path) = files::locate_with(core, context, target, method, permission).await?;
     Ok((root, rel_path.trim_matches('\\').to_owned()))
 }
 
@@ -1458,7 +1461,15 @@ async fn delete_without_recycle_bin(
     context: &RequestContext,
     params: FilesDeleteParams,
 ) -> Result<OperationResultDto> {
-    delete_with(core, context, params, true).await
+    delete_with(
+        core,
+        context,
+        params,
+        "files.delete",
+        Permission::Delete,
+        true,
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -1556,6 +1567,8 @@ mod tests {
                 confirm_no_snapshot: false,
                 dry_run: false,
             },
+            "files.create",
+            Permission::Create,
         )
         .await
         .unwrap();

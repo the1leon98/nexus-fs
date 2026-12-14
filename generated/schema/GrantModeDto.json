@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a permission is applied to an agent.",
+  "oneOf": [
+    {
+      "const": "allow",
+      "description": "The agent may do it directly.",
+      "type": "string"
+    },
+    {
+      "const": "approval_required",
+      "description": "A human must approve before the action runs.",
+      "type": "string"
+    }
+  ],
+  "title": "GrantModeDto"
+}

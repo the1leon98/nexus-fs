@@ -7,7 +7,11 @@ use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
+use crate::methods::grants::{GrantsListResult, GrantsSetResult};
 use crate::methods::ops::{OpsGetResult, OpsHistoryResult};
+use crate::methods::profiles::{
+    ProfilesCreateResult, ProfilesDeleteResult, ProfilesListResult, ProfilesUpdateResult,
+};
 use crate::methods::projects::{
     ProjectsAddFilesResult, ProjectsCreateResult, ProjectsListResult, ProjectsRemoveFilesResult,
     ProjectsUpdateResult,
@@ -160,6 +164,24 @@ pub enum Response {
     /// `settings.set`: the stored setting.
     #[serde(rename = "settings.set")]
     SettingsSet(SettingsSetResult),
+    /// `profiles.list`: agent profiles.
+    #[serde(rename = "profiles.list")]
+    ProfilesList(ProfilesListResult),
+    /// `profiles.create`: the created agent profile.
+    #[serde(rename = "profiles.create")]
+    ProfilesCreate(ProfilesCreateResult),
+    /// `profiles.update`: the changed agent profile.
+    #[serde(rename = "profiles.update")]
+    ProfilesUpdate(ProfilesUpdateResult),
+    /// `profiles.delete`: the removed agent profile.
+    #[serde(rename = "profiles.delete")]
+    ProfilesDelete(ProfilesDeleteResult),
+    /// `grants.list`: permission grants of agents.
+    #[serde(rename = "grants.list")]
+    GrantsList(GrantsListResult),
+    /// `grants.set`: the grants of the profile on the root after the change.
+    #[serde(rename = "grants.set")]
+    GrantsSet(GrantsSetResult),
 }
 
 impl Response {

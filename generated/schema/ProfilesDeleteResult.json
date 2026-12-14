@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `profiles.delete`.",
+  "properties": {
+    "profile_id": {
+      "description": "The removed profile.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "profile_id"
+  ],
+  "title": "ProfilesDeleteResult",
+  "type": "object"
+}

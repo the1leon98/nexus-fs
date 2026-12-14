@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `profiles.update`. Omitted fields stay unchanged.",
+  "properties": {
+    "display_name": {
+      "description": "New display name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "enabled": {
+      "description": "New enabled state.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "max_read_bytes": {
+      "description": "New maximum bytes returned by `files.read`.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "profile_id": {
+      "description": "Profile to change.",
+      "type": "string"
+    },
+    "rate_limit_per_min": {
+      "description": "New maximum calls per minute.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "profile_id"
+  ],
+  "title": "ProfilesUpdateParams",
+  "type": "object"
+}

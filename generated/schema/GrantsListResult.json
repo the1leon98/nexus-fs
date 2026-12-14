@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "GrantDto": {
+      "description": "One permission grant of an agent profile on a root.",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/GrantModeDto",
+          "description": "Direct use or with human approval."
+        },
+        "permission": {
+          "$ref": "#/$defs/PermissionDto",
+          "description": "The granted permission."
+        },
+        "profile_id": {
+          "description": "Profile whose principal is `agent:<profile_id>`.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "Storage root the grant applies to."
+        }
+      },
+      "required": [
+        "profile_id",
+        "root_id",
+        "permission",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "GrantModeDto": {
+      "description": "How a permission is applied to an agent.",
+      "oneOf": [
+        {
+          "const": "allow",
+          "description": "The agent may do it directly.",
+          "type": "string"
+        },
+        {
+          "const": "approval_required",
+          "description": "A human must approve before the action runs.",
+          "type": "string"
+        }
+      ]
+    },
+    "PermissionDto": {
+      "description": "A grantable permission of an agent (DATABASE.md 6.13).",
+      "oneOf": [
+        {
+          "const": "filesystem.read",
+          "description": "List folders and read files.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.search",
+          "description": "Search the index of the root.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.create",
+          "description": "Create files and folders.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.modify",
+          "description": "Change file content.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.move",
+          "description": "Rename and move entries.",
+          "type": "string"
+        },
+        {
+          "const": "filesystem.delete",
+          "description": "Delete entries. Not grantable to agents in v0.1 (D-107).",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `grants.list`.",
+  "properties": {
+    "grants": {
+      "description": "Grants ordered by profile, root and permission.",
+      "items": {
+        "$ref": "#/$defs/GrantDto"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "grants"
+  ],
+  "title": "GrantsListResult",
+  "type": "object"
+}

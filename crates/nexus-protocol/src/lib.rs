@@ -32,9 +32,18 @@ pub use methods::files::{
     FilesRenameParams, OperationActionDto, OperationItemDto, OperationItemStatusDto,
     OperationResultDto, OperationStatusDto, PathRef, ReadEncoding, SortOrder, TextEdit,
 };
+pub use methods::grants::{
+    GrantDto, GrantModeDto, GrantsListParams, GrantsListResult, GrantsSetParams, GrantsSetResult,
+    PermissionDto,
+};
 pub use methods::ops::{
     OperationDetailDto, OperationItemDetailDto, OperationKindDto, OperationSummaryDto,
     OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams,
+};
+pub use methods::profiles::{
+    AgentProfileDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
+    ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
+    ProfilesUpdateResult,
 };
 pub use methods::projects::{
     ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,

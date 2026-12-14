@@ -330,15 +330,18 @@ jeden halb ausgeführten Schritt.
 ### 6.13 `permission_grants`
 | Spalte | Typ | Regeln |
 |---|---|---|
-| principal | TEXT | NN (`user:desktop`, `user:cli`, `agent:<profile_id>`, `ai:workspace`) |
+| principal | TEXT | NN, nur `agent:<profile_id>` (CHECK) [D-145] |
 | root_id | TEXT | NN, FK storage_roots ON DELETE CASCADE |
 | permission | TEXT | NN, CHECK IN ('filesystem.read','filesystem.search','filesystem.create','filesystem.modify','filesystem.move','filesystem.delete') |
 | mode | TEXT | NN, CHECK IN ('allow','approval_required') |
 | created_at | INTEGER | NN |
 
 **PK** (principal, root_id, permission). Fehlt eine Zeile → verweigert.
-Validierung (Core): `agent:*` + `filesystem.delete` ist in v0.1 **nicht speicherbar** [D-107].
-`user:*`-Principals bekommen beim Anlegen eines Roots automatisch alle Rechte mit `allow`.
+Menschen (`user:*`) haben alle Rechte im Code und **keine Zeilen** in dieser Tabelle [D-145]; Methoden nur für
+`user:desktop` (`approvals.decide`, `grants.*`, `profiles.*`) bleiben für `user:cli` gesperrt. `permission_grants`
+enthält deshalb nur Agenten-Zeilen.
+Validierung (Core **und** DB-Trigger auf INSERT/UPDATE): `agent:*` + `filesystem.delete` ist in v0.1
+**nicht speicherbar** [D-107]. `profiles.delete` entfernt die Grants des Profils in derselben Transaktion.
 
 ### 6.14 `audit_events`
 | Spalte | Typ | Regeln |

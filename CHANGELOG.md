@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Agent profiles and permission grants: migration `0005_agents.sql` creates `agent_profiles`,
+  `permission_grants` and `approvals` (D-107 forbids `filesystem.delete` for agents in the core and in
+  database triggers; humans have all rights in code and no grant rows per D-145). New desktop-only methods
+  `profiles.list/create/update/delete` and `grants.list/set` (standard rights per root, single permission
+  changes or removal, all changes audited as `grant_changed`). `permissions::authorize` returns
+  `Allow | ApprovalRequired | Deny`; every protocol method has one central access rule in the dispatcher
+  (unclassified methods are denied). Agents read only granted roots, `search.*` hides other roots including
+  counts, `files.read` honours the profile's `max_read_bytes` and the sensitive-file list (`SENSITIVE_FILE`),
+  and `files.get_metadata` omits `content_hash` for those files. Every denial writes a `permission_denied`
+  audit event without file paths or contents. All write methods stay denied for agents in S6-04 (S6-05
+  enables approvals). Golden files and TypeScript types include the new methods (S6-04).
 - The desktop window remembers its size, position and “maximized” state in the text setting
   `ui.window_state`. The host reads and writes it through `settings.get`/`settings.set`, the same
   call path the frontend uses, so a later transport change does not touch the window code. A stored
