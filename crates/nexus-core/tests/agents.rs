@@ -899,3 +899,122 @@ async fn roots_and_search_hide_foreign_roots_and_counters() {
     assert!(!serde_json::to_string(&result).unwrap().contains("alpha-b"));
     setup.close().await;
 }
+
+#[tokio::test]
+async fn a_grant_on_one_root_never_opens_another_root() {
+    // Review S6-04: reads in root B with grants only in root A – by root ID and by absolute path.
+    let setup = Setup::new().await;
+    setup.create_profile("cross-agent", None).await;
+    setup.assign_root("cross-agent", setup.root_id).await;
+    let root_b = setup
+        .add_second_root("other", "secret-b.txt", "content of root b")
+        .await;
+    let agent_context = agent("cross-agent");
+
+    let by_id = setup
+        .core
+        .handle(&agent_context, Request::FilesList(list_params(root_b)))
+        .await
+        .expect_err("files.list in a foreign root");
+    assert_eq!(by_id.code, ErrorCode::PermissionDenied);
+
+    let read_by_id = setup
+        .core
+        .handle(
+            &agent_context,
+            Request::FilesRead(read_params(PathRef::Root {
+                root_id: root_b,
+                rel_path: "secret-b.txt".to_owned(),
+            })),
+        )
+        .await
+        .expect_err("files.read in a foreign root");
+    assert_eq!(read_by_id.code, ErrorCode::PermissionDenied);
+
+    let absolute = setup.temp.path().join("other").join("secret-b.txt");
+    let read_by_path = setup
+        .core
+        .handle(
+            &agent_context,
+            Request::FilesRead(read_params(PathRef::Path {
+                path: absolute.to_str().unwrap().to_owned(),
+            })),
+        )
+        .await
+        .expect_err("files.read by absolute path in a foreign root");
+    assert!(
+        !format!("{read_by_path:?}").contains("content of root b"),
+        "no content of root B may leak"
+    );
+    assert_ne!(read_by_path.code, ErrorCode::Internal);
+
+    // The own root still works.
+    let own = setup
+        .core
+        .handle(
+            &agent_context,
+            Request::FilesRead(read_params(setup.target("notes.txt"))),
+        )
+        .await;
+    assert!(own.is_ok(), "{own:?}");
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn a_disabled_profile_or_an_approval_read_grant_reads_nothing() {
+    // Review S6-04: a disabled profile keeps its grants but loses every access; a read grant with
+    // mode approval_required never gives direct read access.
+    let setup = Setup::new().await;
+    setup.create_profile("paused-agent", None).await;
+    setup.assign_root("paused-agent", setup.root_id).await;
+    let agent_context = agent("paused-agent");
+    let before = setup
+        .core
+        .handle(
+            &agent_context,
+            Request::FilesList(list_params(setup.root_id)),
+        )
+        .await;
+    assert!(before.is_ok(), "{before:?}");
+
+    setup
+        .user(Request::ProfilesUpdate(ProfilesUpdateParams {
+            profile_id: "paused-agent".to_owned(),
+            display_name: None,
+            enabled: Some(false),
+            rate_limit_per_min: None,
+            max_read_bytes: None,
+        }))
+        .await
+        .unwrap();
+    let disabled = setup
+        .core
+        .handle(
+            &agent_context,
+            Request::FilesList(list_params(setup.root_id)),
+        )
+        .await
+        .expect_err("a disabled profile is denied");
+    assert_eq!(disabled.code, ErrorCode::PermissionDenied);
+
+    setup.create_profile("asking-agent", None).await;
+    setup
+        .set_grant(
+            "asking-agent",
+            setup.root_id,
+            PermissionDto::FilesystemRead,
+            Some(GrantModeDto::ApprovalRequired),
+        )
+        .await
+        .unwrap();
+    let asking = setup
+        .core
+        .handle(
+            &agent("asking-agent"),
+            Request::FilesRead(read_params(setup.target("notes.txt"))),
+        )
+        .await
+        .expect_err("approval_required is no direct read access");
+    assert_eq!(asking.code, ErrorCode::PermissionDenied);
+    setup.close().await;
+}
