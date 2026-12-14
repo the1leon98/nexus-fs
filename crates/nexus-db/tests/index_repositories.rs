@@ -437,6 +437,41 @@ async fn move_subtree_respects_case_in_case_sensitive_folders() {
 }
 
 #[tokio::test]
+async fn move_subtree_moves_children_whose_name_starts_with_the_last_code_point() {
+    // BUG-005 review: the key range must cover every descendant, also a name that begins with
+    // U+10FFFF (NTFS allows it), and must not touch a sibling whose name only shares the prefix.
+    let (dir, db, root_id, folder_id) = seeded().await;
+    db.write(async |conn| {
+        let exact = |parent, rel_path: &str, kind| {
+            let mut entry = common::entry(root_id, parent, rel_path, kind);
+            entry.name_key.clone_from(&entry.name);
+            entry.rel_path_key = rel_path.to_owned();
+            entry
+        };
+        let folder =
+            common::insert_entry(&mut *conn, &exact(Some(folder_id), "A", EntryKind::Dir)).await;
+        common::insert_entry(
+            &mut *conn,
+            &exact(Some(folder), "A\\\u{10FFFF}x.txt", EntryKind::File),
+        )
+        .await;
+        common::insert_entry(&mut *conn, &exact(Some(folder_id), "A]", EntryKind::File)).await;
+
+        let changed = entries::move_subtree(&mut *conn, root_id, "A", "A", "B", "B").await?;
+        assert_eq!(changed, 2);
+        for kept in ["A]", "B", "B\\\u{10FFFF}x.txt"] {
+            let found = entries::get_by_rel_path(&mut *conn, root_id, kept).await?;
+            assert!(found.is_some(), "{kept} is missing");
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    common::close(dir, db).await;
+}
+
+#[tokio::test]
 async fn delete_older_generation_removes_descendants_too() {
     let (dir, db, root_id, folder_id) = seeded().await;
     db.write(async |conn| {

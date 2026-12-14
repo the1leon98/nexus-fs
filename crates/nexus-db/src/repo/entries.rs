@@ -693,9 +693,10 @@ pub async fn move_subtree(
     // key lets SQLite use the index. `LIKE` would additionally ignore ASCII case and move `a\…`
     // when `A` moves in a case-sensitive folder.
     let prefix = format!("{old_rel_path_key}\\");
-    // Every descendant key is `prefix` followed by at least one character, so `prefix` plus the
-    // largest character is an inclusive upper bound that no other key can cross.
-    let descendants = format!("{prefix}\u{10FFFF}");
+    // Every descendant key starts with `prefix` (`<old key>\`). Keys compare as bytes (BINARY), and
+    // `]` is the byte after `\`, so `<old key>]` is an exclusive upper bound that holds exactly the
+    // descendants – whatever character follows the separator (BUG-005 review).
+    let descendants = format!("{old_rel_path_key}]");
     let updated_self = sqlx::query(MOVE_SUBTREE_SELF)
         .bind(root_id.to_string())
         .bind(old_rel_path_key)
@@ -732,7 +733,7 @@ const MOVE_SUBTREE_SELF: &str = "UPDATE file_entries \
 const MOVE_SUBTREE_DESCENDANTS: &str = "UPDATE file_entries \
      SET rel_path = ?5 || substr(rel_path, length(?4) + 1), \
          rel_path_key = ?7 || substr(rel_path_key, length(?6) + 1) \
-     WHERE root_id = ?1 AND rel_path_key >= ?2 AND rel_path_key <= ?3";
+     WHERE root_id = ?1 AND rel_path_key >= ?2 AND rel_path_key < ?3";
 
 /// Inserts or updates any number of entries in batches of at most [`MAX_BATCH_SIZE`].
 ///
