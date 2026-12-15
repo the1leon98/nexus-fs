@@ -9,7 +9,7 @@ use nexus_protocol::{ErrorCode, NexusError, PathRef, Principal, Request, Respons
 use crate::context::RequestContext;
 use crate::error::Result;
 use crate::permissions::{self, Permission};
-use crate::{Core, files, ops, projects, roots, search, settings, tags, ui};
+use crate::{Core, approvals, files, ops, projects, roots, search, settings, tags, ui};
 
 /// The access rule of one protocol method. The mapping lives only here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +22,13 @@ pub(crate) enum MethodPolicy {
     DesktopOnly,
     /// Requires a permission in the addressed storage root.
     Root(Permission),
+    /// Touches a source root and a target root with separate permissions (S6-05).
+    TwoRoots {
+        /// Permission in the root of every source entry.
+        source: Permission,
+        /// Permission in the root of the target folder.
+        target: Permission,
+    },
     /// Searches the roots that the caller may search; `read` is required additionally.
     Search {
         search: Permission,
@@ -45,7 +52,6 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "roots.remove"
         | "volumes.list"
         | "files.open_external"
-        | "ops.undo"
         | "projects.list"
         | "projects.create"
         | "projects.update"
@@ -67,12 +73,21 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "settings.get"
         | "settings.set" => MethodPolicy::UserOnly,
         "profiles.list" | "profiles.create" | "profiles.update" | "profiles.delete"
-        | "grants.list" | "grants.set" => MethodPolicy::DesktopOnly,
+        | "grants.list" | "grants.set" | "approvals.list" | "approvals.decide" => {
+            MethodPolicy::DesktopOnly
+        }
         "files.list" | "files.get_metadata" | "files.read" => MethodPolicy::Root(Permission::Read),
         "files.create" => MethodPolicy::Root(Permission::Create),
         "files.edit" => MethodPolicy::Root(Permission::Modify),
-        "files.rename" | "files.move" => MethodPolicy::Root(Permission::Move),
-        "files.copy" => MethodPolicy::Root(Permission::Create),
+        "files.rename" => MethodPolicy::Root(Permission::Move),
+        "files.move" => MethodPolicy::TwoRoots {
+            source: Permission::Move,
+            target: Permission::Move,
+        },
+        "files.copy" => MethodPolicy::TwoRoots {
+            source: Permission::Read,
+            target: Permission::Create,
+        },
         "files.delete" => MethodPolicy::Root(Permission::Delete),
         "search.files" => MethodPolicy::Search {
             search: Permission::Search,
@@ -82,7 +97,7 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
             search: Permission::Search,
             read: Some(Permission::Read),
         },
-        "ops.history" | "ops.get" => MethodPolicy::OwnOperations,
+        "ops.history" | "ops.get" | "ops.undo" => MethodPolicy::OwnOperations,
         _ => return None,
     })
 }
@@ -162,15 +177,15 @@ pub(crate) async fn dispatch(
             Ok(Response::FilesRename(result))
         }
         Request::FilesMove(params) => {
-            let permission = required_root_permission(access)?;
+            let (source, target) = two_root_permissions(access)?;
             let result =
-                files::write::move_entries(core, context, params, method, permission).await?;
+                files::write::move_entries(core, context, params, method, source, target).await?;
             Ok(Response::FilesMove(result))
         }
         Request::FilesCopy(params) => {
-            let permission = required_root_permission(access)?;
+            let (source, target) = two_root_permissions(access)?;
             let result =
-                files::write::copy_entries(core, context, params, method, permission).await?;
+                files::write::copy_entries(core, context, params, method, source, target).await?;
             Ok(Response::FilesCopy(result))
         }
         Request::FilesDelete(params) => {
@@ -184,7 +199,7 @@ pub(crate) async fn dispatch(
         Request::OpsGet(params) => ops::history::get(core, context, params, method)
             .await
             .map(Response::OpsGet),
-        Request::OpsUndo(params) => ops::undo::undo(core, context, params)
+        Request::OpsUndo(params) => ops::undo::undo(core, context, params, method)
             .await
             .map(Response::OpsUndo),
         Request::ProjectsList(params) => {
@@ -302,6 +317,12 @@ pub(crate) async fn dispatch(
         Request::GrantsSet(params) => permissions::grants_set(core, context, params)
             .await
             .map(Response::GrantsSet),
+        Request::ApprovalsList(params) => approvals::list(core, context, params)
+            .await
+            .map(Response::ApprovalsList),
+        Request::ApprovalsDecide(params) => approvals::decide(core, context, params)
+            .await
+            .map(|result| Response::ApprovalsDecide(Box::new(result))),
     }
 }
 
@@ -330,18 +351,10 @@ async fn authorize_method(
         }
         MethodPolicy::Root(permission) => {
             ensure_agent_profile(core, context, method, request, Some(permission)).await?;
-            if permission.is_write() {
-                // S6-04 keeps every write method closed for agents, even when the grant would
-                // return Allow or ApprovalRequired. S6-05 enables the approval workflow.
-                return Err(permissions::deny(
-                    core,
-                    context,
-                    method,
-                    root_hint(request),
-                    Some(permission),
-                )
-                .await);
-            }
+            Ok(access)
+        }
+        MethodPolicy::TwoRoots { source, .. } => {
+            ensure_agent_profile(core, context, method, request, Some(source)).await?;
             Ok(access)
         }
         MethodPolicy::Search { search, read } => {
@@ -429,6 +442,14 @@ fn required_root_permission(access: MethodPolicy) -> Result<Permission> {
     }
 }
 
+fn two_root_permissions(access: MethodPolicy) -> Result<(Permission, Permission)> {
+    if let MethodPolicy::TwoRoots { source, target } = access {
+        Ok((source, target))
+    } else {
+        Err(internal_error())
+    }
+}
+
 fn search_permissions(access: MethodPolicy) -> Result<(Permission, Option<Permission>)> {
     if let MethodPolicy::Search { search, read } = access {
         Ok((search, read))
@@ -473,6 +494,7 @@ const fn changes(request: &Request) -> bool {
             | Request::SettingsGet(_)
             | Request::ProfilesList(_)
             | Request::GrantsList(_)
+            | Request::ApprovalsList(_)
     )
 }
 
@@ -495,22 +517,39 @@ mod tests {
             "profiles.delete",
             "grants.list",
             "grants.set",
+            "approvals.list",
+            "approvals.decide",
         ] {
             assert_eq!(policy(method), Some(MethodPolicy::DesktopOnly), "{method}");
         }
-        for method in [
-            "files.create",
-            "files.edit",
-            "files.rename",
-            "files.move",
-            "files.copy",
-            "files.delete",
-        ] {
+        for method in ["files.create", "files.edit", "files.rename", "files.delete"] {
             assert!(
-                matches!(policy(method), Some(MethodPolicy::Root(p)) if p.is_write()),
+                matches!(
+                    policy(method),
+                    Some(MethodPolicy::Root(
+                        Permission::Create
+                            | Permission::Modify
+                            | Permission::Move
+                            | Permission::Delete
+                    ))
+                ),
                 "{method}"
             );
         }
+        assert_eq!(
+            policy("files.copy"),
+            Some(MethodPolicy::TwoRoots {
+                source: Permission::Read,
+                target: Permission::Create,
+            })
+        );
+        assert_eq!(
+            policy("files.move"),
+            Some(MethodPolicy::TwoRoots {
+                source: Permission::Move,
+                target: Permission::Move,
+            })
+        );
         assert_eq!(
             policy("search.content"),
             Some(MethodPolicy::Search {

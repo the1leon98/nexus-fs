@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a human chose in `approvals.decide`.",
+  "oneOf": [
+    {
+      "const": "approve",
+      "description": "Execute the operation after checking the state again.",
+      "type": "string"
+    },
+    {
+      "const": "reject",
+      "description": "Refuse the operation.",
+      "type": "string"
+    }
+  ],
+  "title": "ApprovalDecision"
+}

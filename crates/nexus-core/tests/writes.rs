@@ -170,6 +170,7 @@ impl Setup {
 
     async fn replace_all(&self, rel_path: &str, content: &str) -> FilesEditParams {
         FilesEditParams {
+            reason: None,
             target: self.target(rel_path),
             expected_hash: self.metadata(rel_path).await.content_hash.unwrap(),
             edits: Vec::new(),
@@ -181,6 +182,7 @@ impl Setup {
 
     fn create(&self, target: PathRef, content: Option<&str>) -> FilesCreateParams {
         FilesCreateParams {
+            reason: None,
             target,
             kind: CreateKind::File,
             content: content.map(str::to_owned),
@@ -192,6 +194,7 @@ impl Setup {
 
     fn move_params(&self, target: PathRef) -> FilesMoveParams {
         FilesMoveParams {
+            reason: None,
             targets: vec![target],
             target_dir: self.target("dest"),
             conflict: ConflictPolicy::Fail,
@@ -202,6 +205,7 @@ impl Setup {
 
     fn copy_params(&self, target: PathRef) -> FilesCopyParams {
         FilesCopyParams {
+            reason: None,
             targets: vec![target],
             target_dir: self.target("dest"),
             conflict: ConflictPolicy::Fail,
@@ -293,6 +297,7 @@ async fn create_has_a_dry_run_conflict_policy_and_checks_permissions() {
     assert!(!setup.folder.join("agent.txt").exists());
 
     let folder = FilesCreateParams {
+        reason: None,
         target: setup.target("created"),
         kind: CreateKind::Folder,
         content: None,
@@ -313,6 +318,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
     let metadata = setup.metadata(r"docs\a.txt").await;
     let original = metadata.content_hash.unwrap();
     let params = FilesEditParams {
+        reason: None,
         target: setup.target(r"docs\a.txt"),
         expected_hash: original.clone(),
         edits: vec![TextEdit {
@@ -367,6 +373,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
 
     // `a` occurs more than once in "banana", so the edit is rejected before anything changes.
     let twice = FilesEditParams {
+        reason: None,
         target: setup.target(r"docs\a.txt"),
         expected_hash: setup.metadata(r"docs\a.txt").await.content_hash.unwrap(),
         edits: vec![TextEdit {
@@ -401,6 +408,7 @@ async fn edit_requires_the_current_hash_and_leaves_a_stale_file_unchanged() {
 
     let agent_error = setup
         .agent(Request::FilesEdit(FilesEditParams {
+            reason: None,
             target: setup.target(r"docs\a.txt"),
             expected_hash: setup.metadata(r"docs\a.txt").await.content_hash.unwrap(),
             edits: Vec::new(),
@@ -457,6 +465,7 @@ async fn rename_and_move_keep_uid_tags_colour_and_pin_and_update_the_index_at_on
 
     let result = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\a.txt"),
             new_name: "renamed.txt".to_owned(),
             dry_run: false,
@@ -507,6 +516,7 @@ async fn rename_and_move_keep_uid_tags_colour_and_pin_and_update_the_index_at_on
     // A dry run changes nothing, a taken name is a conflict, and agents are refused.
     let result = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\b.txt"),
             new_name: "preview.txt".to_owned(),
             dry_run: true,
@@ -519,6 +529,7 @@ async fn rename_and_move_keep_uid_tags_colour_and_pin_and_update_the_index_at_on
 
     let result = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\b.txt"),
             new_name: "b2.txt".to_owned(),
             dry_run: false,
@@ -529,6 +540,7 @@ async fn rename_and_move_keep_uid_tags_colour_and_pin_and_update_the_index_at_on
     fs::write(setup.folder.join(r"docs\conflict.txt"), "taken").unwrap();
     let error = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\b2.txt"),
             new_name: "conflict.txt".to_owned(),
             dry_run: false,
@@ -539,6 +551,7 @@ async fn rename_and_move_keep_uid_tags_colour_and_pin_and_update_the_index_at_on
 
     let agent_error = setup
         .agent(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\b2.txt"),
             new_name: "agent.txt".to_owned(),
             dry_run: false,
@@ -640,6 +653,7 @@ async fn entries_can_be_copied_and_moved_to_the_top_level_of_a_root() {
     let setup = Setup::new().await;
     let result = setup
         .operation(Request::FilesCopy(FilesCopyParams {
+            reason: None,
             targets: vec![setup.target(r"source\one.txt")],
             target_dir: setup.target(""),
             conflict: ConflictPolicy::Fail,
@@ -656,6 +670,7 @@ async fn entries_can_be_copied_and_moved_to_the_top_level_of_a_root() {
 
     let result = setup
         .operation(Request::FilesMove(FilesMoveParams {
+            reason: None,
             targets: vec![setup.target(r"source\two.txt")],
             target_dir: setup.target(""),
             conflict: ConflictPolicy::Fail,
@@ -679,6 +694,7 @@ async fn a_folder_cannot_be_copied_or_moved_into_itself() {
         let error = if copying {
             setup
                 .operation(Request::FilesCopy(FilesCopyParams {
+                    reason: None,
                     targets: vec![setup.target("source")],
                     target_dir,
                     conflict: ConflictPolicy::Rename,
@@ -690,6 +706,7 @@ async fn a_folder_cannot_be_copied_or_moved_into_itself() {
         } else {
             setup
                 .operation(Request::FilesMove(FilesMoveParams {
+                    reason: None,
                     targets: vec![setup.target("source")],
                     target_dir,
                     conflict: ConflictPolicy::Rename,
@@ -806,6 +823,7 @@ async fn a_failed_target_leaves_the_other_steps_visible() {
     // rejected before any effect and the first entry stays where it is.
     let error = setup
         .operation(Request::FilesMove(FilesMoveParams {
+            reason: None,
             targets: vec![
                 setup.target(r"source\one.txt"),
                 setup.target(r"source\missing.txt"),

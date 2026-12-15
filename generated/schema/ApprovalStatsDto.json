@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Statistics of an approval request.",
+  "properties": {
+    "added_lines": {
+      "description": "Added lines in a text diff.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "entries": {
+      "description": "Entries affected in total, including copied or moved children.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "files": {
+      "description": "Files affected.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "folders": {
+      "description": "Folders affected.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "removed_lines": {
+      "description": "Removed lines in a text diff.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "files",
+    "folders",
+    "entries",
+    "added_lines",
+    "removed_lines"
+  ],
+  "title": "ApprovalStatsDto",
+  "type": "object"
+}

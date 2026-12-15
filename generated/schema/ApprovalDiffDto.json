@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A unified diff for a text edit, capped at 64 KiB.",
+  "properties": {
+    "limit_bytes": {
+      "description": "The cap in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "path": {
+      "description": "Path of the changed file.",
+      "type": "string"
+    },
+    "text": {
+      "description": "Unified diff text; includes a note when truncated.",
+      "type": "string"
+    },
+    "truncated": {
+      "description": "Whether the diff was capped at `limit_bytes`.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "path",
+    "text",
+    "truncated",
+    "limit_bytes"
+  ],
+  "title": "ApprovalDiffDto",
+  "type": "object"
+}

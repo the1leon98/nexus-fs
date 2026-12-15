@@ -26,9 +26,9 @@ use crate::error::{Result, blocking, fs_error};
 use crate::files;
 use crate::ops::{
     ExpectedState, OperationError, OperationPlan, PlannedStep, SnapshotCall, SnapshotRequest,
-    SnapshotStore, StepAction, StepCall, StepFuture, StepState,
+    SnapshotStore, StepAction, StepCall, StepFuture, StepPayload, StepState,
 };
-use crate::permissions::Permission;
+use crate::permissions::{Decision, Permission};
 use crate::{Core, roots};
 
 /// The largest text `files.create` and `files.edit` accept (API.md 5).
@@ -46,7 +46,8 @@ pub(crate) async fn create(
     method: &'static str,
     permission: Permission,
 ) -> Result<OperationResultDto> {
-    let (root, target_rel, target_path) =
+    let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
+    let (root, target_rel, target_path, decision) =
         locate(core, context, params.target, method, permission).await?;
     ensure_safe(&target_path)?;
     let (folder, name) =
@@ -103,15 +104,26 @@ pub(crate) async fn create(
     }
     let plan = OperationPlan::new(kind, summary, request)
         .root(root.root_id)
-        .step(step);
+        .step(step)
+        .affected_count(1);
     let payload = bytes.map_or(Payload::None, Payload::Bytes);
     let action = FileAction::new(
         root_path,
         vec![payload],
         core.snapshots.clone(),
-        params.confirm_no_snapshot,
+        params.confirm_no_snapshot && context.principal.is_user(),
     );
-    run(core, context, &root, plan, &action, params.dry_run).await
+    run(
+        core,
+        context,
+        &root,
+        plan,
+        &action,
+        params.dry_run,
+        decision,
+        reason.as_deref(),
+    )
+    .await
 }
 
 /// `files.edit`
@@ -122,7 +134,9 @@ pub(crate) async fn edit(
     method: &'static str,
     permission: Permission,
 ) -> Result<OperationResultDto> {
-    let (root, rel_path, path) = locate(core, context, params.target, method, permission).await?;
+    let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
+    let (root, rel_path, path, decision) =
+        locate(core, context, params.target, method, permission).await?;
     ensure_safe(&path)?;
     let expected = parse_hash(&params.expected_hash)?;
     let root_path = root_path(&root).await?;
@@ -146,12 +160,14 @@ pub(crate) async fn edit(
             apply_edits(&text, &params.edits)?
         }
     };
+    let diff = (!context.principal.is_user())
+        .then(|| crate::approvals::unified_diff(&rel_path, &text, &content));
     let bytes = content.into_bytes();
     if bytes.len() > MAX_CONTENT {
         return Err(too_large("At most 8 MiB can be written"));
     }
 
-    let plan = OperationPlan::new(
+    let mut plan = OperationPlan::new(
         OperationKind::Edit,
         format!("Edit {rel_path}"),
         json!({ "target": rel_path, "edits": params.edits.len() }),
@@ -162,14 +178,28 @@ pub(crate) async fn edit(
             .target(path.as_str())
             .expect(ExpectedState::hash(expected))
             .with_snapshot(),
-    );
+    )
+    .affected_count(1);
+    if let Some(diff) = diff {
+        plan = plan.preview_diff(diff);
+    }
     let action = FileAction::new(
         root_path,
         vec![Payload::Bytes(bytes)],
         core.snapshots.clone(),
-        params.confirm_no_snapshot,
+        params.confirm_no_snapshot && context.principal.is_user(),
     );
-    run(core, context, &root, plan, &action, params.dry_run).await
+    run(
+        core,
+        context,
+        &root,
+        plan,
+        &action,
+        params.dry_run,
+        decision,
+        reason.as_deref(),
+    )
+    .await
 }
 
 /// `files.rename`
@@ -199,19 +229,30 @@ async fn rename_entry_inner(
     // and the conflict check. It must not grow with the size of the storage root.
     let check = tracing::info_span!("ops.check");
     let dry_run = params.dry_run;
+    let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
     let prepared = tracing::Instrument::instrument(
         prepare_rename(core, context, params, method, permission),
         check,
     )
     .await?;
-    let (root, root_path, plan) = prepared;
+    let (root, root_path, plan, decision) = prepared;
     let action = FileAction::new(
         root_path,
         vec![Payload::None],
         core.snapshots.clone(),
         false,
     );
-    run(core, context, &root, plan, &action, dry_run).await
+    run(
+        core,
+        context,
+        &root,
+        plan,
+        &action,
+        dry_run,
+        decision,
+        reason.as_deref(),
+    )
+    .await
 }
 
 /// Resolves the rename target and builds the plan.
@@ -221,8 +262,9 @@ async fn prepare_rename(
     params: FilesRenameParams,
     method: &'static str,
     permission: Permission,
-) -> Result<(StorageRoot, NormalizedPath, OperationPlan)> {
-    let (root, rel_path, path) = locate(core, context, params.target, method, permission).await?;
+) -> Result<(StorageRoot, NormalizedPath, OperationPlan, Decision)> {
+    let (root, rel_path, path, decision) =
+        locate(core, context, params.target, method, permission).await?;
     ensure_safe(&path)?;
     validate_new_name(&params.new_name).map_err(|error| fs_error(error.into()))?;
     let root_path = root_path(&root).await?;
@@ -251,8 +293,9 @@ async fn prepare_rename(
         PlannedStep::new(OperationAction::Rename)
             .source(path.as_str())
             .target(final_path.as_str()),
-    );
-    Ok((root, root_path, plan))
+    )
+    .affected_count(1);
+    Ok((root, root_path, plan, decision))
 }
 
 /// `files.move`
@@ -261,10 +304,19 @@ pub(crate) async fn move_entries(
     context: &RequestContext,
     params: FilesMoveParams,
     method: &'static str,
-    permission: Permission,
+    source_permission: Permission,
+    target_permission: Permission,
 ) -> Result<OperationResultDto> {
     tracing::Instrument::instrument(
-        move_or_copy(core, context, params, false, method, permission),
+        move_or_copy(
+            core,
+            context,
+            params,
+            false,
+            method,
+            source_permission,
+            target_permission,
+        ),
         tracing::info_span!("files.move"),
     )
     .await
@@ -276,7 +328,8 @@ pub(crate) async fn copy_entries(
     context: &RequestContext,
     params: FilesCopyParams,
     method: &'static str,
-    permission: Permission,
+    source_permission: Permission,
+    target_permission: Permission,
 ) -> Result<OperationResultDto> {
     tracing::Instrument::instrument(
         move_or_copy(
@@ -284,6 +337,7 @@ pub(crate) async fn copy_entries(
             context,
             FilesMoveParams {
                 targets: params.targets,
+                reason: params.reason,
                 target_dir: params.target_dir,
                 conflict: params.conflict,
                 confirm_no_snapshot: params.confirm_no_snapshot,
@@ -291,7 +345,8 @@ pub(crate) async fn copy_entries(
             },
             true,
             method,
-            permission,
+            source_permission,
+            target_permission,
         ),
         tracing::info_span!("files.copy"),
     )
@@ -304,29 +359,41 @@ async fn move_or_copy(
     params: FilesMoveParams,
     copying: bool,
     method: &'static str,
-    permission: Permission,
+    source_permission: Permission,
+    target_permission: Permission,
 ) -> Result<OperationResultDto> {
+    let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
     if params.targets.is_empty() {
         return Err(invalid("At least one target is needed"));
     }
     if params.targets.len() > MAX_ITEMS {
         return Err(too_large("At most 1000 entries per operation"));
     }
-    // The destination may be the top level of the root; only the entries themselves may not.
-    let (root, dest_rel) = locate_dir(core, context, params.target_dir, method, permission).await?;
+    // Resolve the destination and every source, and check every permission before touching the
+    // file system. The strictest decision of all single checks wins (S6-05).
+    let (root, dest_rel, dest_decision) =
+        locate_dir(core, context, params.target_dir, method, target_permission).await?;
+    let mut decision = dest_decision;
+    let mut resolved = Vec::with_capacity(params.targets.len());
+    for target in params.targets {
+        let (source_root, source_rel, source_path, source_decision) =
+            locate(core, context, target, method, source_permission).await?;
+        decision = decision.strictest(source_decision);
+        resolved.push((source_root, source_rel, source_path));
+    }
+
     let root_path = root_path(&root).await?;
     // The destination folder must exist even when there is no target to resolve its name.
     if entry_kind(root_path.clone(), dest_rel.clone()).await? != EntryKind::Dir {
         return Err(invalid("The destination is not a folder"));
     }
 
-    let mut steps = Vec::with_capacity(params.targets.len());
+    let mut steps = Vec::with_capacity(resolved.len());
     let mut used = Vec::new();
-    let mut source_paths = Vec::with_capacity(params.targets.len());
+    let mut source_paths = Vec::with_capacity(resolved.len());
     let mut copy_budget = MAX_ITEMS;
-    for target in params.targets {
-        let (source_root, source_rel, source_path) =
-            locate(core, context, target, method, permission).await?;
+    let mut move_budget = 101_usize;
+    for (source_root, source_rel, source_path) in resolved {
         if source_root.root_id != root.root_id {
             return Err(invalid("All entries must lie in the same storage root"));
         }
@@ -344,6 +411,8 @@ async fn move_or_copy(
             // Count the whole tree before anything is created, so an oversized copy leaves no
             // half-finished folder behind (SECURITY.md 5).
             copy_budget = count_entries(root_path.clone(), source_rel.clone(), copy_budget).await?;
+        } else {
+            count_tree_up_to(root_path.clone(), source_rel.clone(), &mut move_budget).await?;
         }
         let (_, name) = split_relative(&source_rel)?;
         let final_name = destination(
@@ -373,6 +442,11 @@ async fn move_or_copy(
         }
         steps.push(step);
     }
+    let affected_count = if copying {
+        MAX_ITEMS - copy_budget
+    } else {
+        101_usize.saturating_sub(move_budget)
+    };
 
     let (kind, verb) = if copying {
         (OperationKind::Copy, "Copy")
@@ -398,7 +472,9 @@ async fn move_or_copy(
         "target_dir": dest_rel,
         "conflict": policy_name(params.conflict),
     });
-    let mut plan = OperationPlan::new(kind, summary, request).root(root.root_id);
+    let mut plan = OperationPlan::new(kind, summary, request)
+        .root(root.root_id)
+        .affected_count(affected_count);
     for step in steps {
         plan = plan.step(step);
     }
@@ -407,9 +483,19 @@ async fn move_or_copy(
         root_path,
         payloads,
         core.snapshots.clone(),
-        params.confirm_no_snapshot,
+        params.confirm_no_snapshot && context.principal.is_user(),
     );
-    run(core, context, &root, plan, &action, params.dry_run).await
+    run(
+        core,
+        context,
+        &root,
+        plan,
+        &action,
+        params.dry_run,
+        decision,
+        reason.as_deref(),
+    )
+    .await
 }
 
 /// `files.delete`
@@ -447,11 +533,13 @@ async fn delete_with(
         return Err(too_large("At most 1000 entries per operation"));
     }
     let mut root: Option<StorageRoot> = None;
+    let mut decision = Decision::Allow;
     let mut steps = Vec::with_capacity(params.targets.len());
     let mut paths = Vec::with_capacity(params.targets.len());
     for target in params.targets {
-        let (target_root, rel_path, path) =
+        let (target_root, rel_path, path, target_decision) =
             locate(core, context, target, method, permission).await?;
+        decision = decision.strictest(target_decision);
         if root
             .as_ref()
             .is_some_and(|known| known.root_id != target_root.root_id)
@@ -472,7 +560,8 @@ async fn delete_with(
         if paths.len() == 1 { "entry" } else { "entries" }
     );
     let mut plan = OperationPlan::new(OperationKind::Delete, summary, json!({ "targets": paths }))
-        .root(root.root_id);
+        .root(root.root_id)
+        .affected_count(paths.len());
     for step in steps {
         plan = plan.step(step);
     }
@@ -498,7 +587,17 @@ async fn delete_with(
             )
         }
     };
-    run(core, context, &root, plan, &action, params.dry_run).await
+    run(
+        core,
+        context,
+        &root,
+        plan,
+        &action,
+        params.dry_run,
+        decision,
+        None,
+    )
+    .await
 }
 
 /// Returns the current absolute path of a storage root.
@@ -507,15 +606,16 @@ async fn root_path(root: &StorageRoot) -> Result<NormalizedPath> {
     blocking(move || roots::current_path(&root)).await
 }
 
-/// Finds a target and returns its root, path relative to the root and absolute path.
+/// Finds a target and returns its root, relative path, absolute path and permission decision.
 async fn locate(
     core: &Core,
     context: &RequestContext,
     target: PathRef,
     method: &'static str,
     permission: Permission,
-) -> Result<(StorageRoot, String, NormalizedPath)> {
-    let (root, rel_path) = files::locate_with(core, context, target, method, permission).await?;
+) -> Result<(StorageRoot, String, NormalizedPath, Decision)> {
+    let (root, rel_path, decision) =
+        files::locate_write(core, context, target, method, permission).await?;
     let rel_path = rel_path.trim_matches('\\').to_owned();
     if rel_path.is_empty() {
         return Err(invalid(
@@ -529,7 +629,7 @@ async fn locate(
             .map_err(|error| fs_error(error.into()))
     })
     .await?;
-    Ok((root, rel_path, path))
+    Ok((root, rel_path, path, decision))
 }
 
 /// Whether `path` is `folder` itself or lies below it; both are relative to the same root.
@@ -562,6 +662,46 @@ async fn count_entries(
     .await
 }
 
+/// Counts entries until `remaining` reaches zero; used for the approval risk class.
+async fn count_tree_up_to(
+    root_path: NormalizedPath,
+    relative: String,
+    remaining: &mut usize,
+) -> Result<()> {
+    let mut left = *remaining;
+    blocking(move || {
+        let root = RootHandle::open(&root_path).map_err(fs_error)?;
+        let scoped = root.scope(&relative, Links::Deny).map_err(fs_error)?;
+        count_tree_up_to_inner(&root, &scoped, &mut left)?;
+        Ok(left)
+    })
+    .await
+    .map(|left| *remaining = left)
+}
+
+fn count_tree_up_to_inner(root: &RootHandle, entry: &ScopedPath, left: &mut usize) -> Result<()> {
+    if *left == 0 {
+        return Ok(());
+    }
+    *left -= 1;
+    if stat(entry).map_err(fs_error)?.kind != EntryKind::Dir {
+        return Ok(());
+    }
+    for child in read_dir(entry).map_err(fs_error)? {
+        let child = child.map_err(fs_error)?;
+        if *left == 0 {
+            return Ok(());
+        }
+        if child.kind == EntryKind::Dir {
+            let scoped = root.child(entry, &child.name).map_err(fs_error)?;
+            count_tree_up_to_inner(root, &scoped, left)?;
+        } else {
+            *left -= 1;
+        }
+    }
+    Ok(())
+}
+
 fn count_tree(root: &RootHandle, entry: &ScopedPath, left: &mut usize) -> Result<()> {
     if *left == 0 {
         return Err(too_large("At most 1000 entries per operation"));
@@ -592,9 +732,10 @@ async fn locate_dir(
     target: PathRef,
     method: &'static str,
     permission: Permission,
-) -> Result<(StorageRoot, String)> {
-    let (root, rel_path) = files::locate_with(core, context, target, method, permission).await?;
-    Ok((root, rel_path.trim_matches('\\').to_owned()))
+) -> Result<(StorageRoot, String, Decision)> {
+    let (root, rel_path, decision) =
+        files::locate_write(core, context, target, method, permission).await?;
+    Ok((root, rel_path.trim_matches('\\').to_owned(), decision))
 }
 
 /// Splits a path relative to the root into its folder and its name.
@@ -916,10 +1057,14 @@ pub(crate) fn result_dto(result: crate::ops::OperationResult) -> OperationResult
                 error_code: item.error_code,
             })
             .collect(),
+        approval_id: result.approval_id,
+        approval_required: result.approval_required,
+        error_code: result.error_code,
     }
 }
 
-/// Runs a plan as a dry run or through the pipeline and updates the index afterwards.
+/// Runs a plan as a dry run, through the pipeline, or into the approval workflow (S6-05).
+#[allow(clippy::too_many_arguments)]
 async fn run(
     core: &Core,
     context: &RequestContext,
@@ -927,18 +1072,33 @@ async fn run(
     plan: OperationPlan,
     action: &FileAction,
     dry_run: bool,
+    decision: Decision,
+    reason: Option<&str>,
 ) -> Result<OperationResultDto> {
+    let is_agent = !context.principal.is_user();
+    let approval_required = is_agent && decision == Decision::ApprovalRequired;
     if dry_run {
         let result = core
             .operations
-            .preview(&core.db, context, &plan)
+            .preview_authorized(
+                &core.db,
+                context,
+                &plan,
+                is_agent.then_some(approval_required),
+            )
+            .await
+            .map_err(operation_error)?;
+        return Ok(result_dto(result));
+    }
+    if approval_required {
+        let result = crate::approvals::request_approval(core, context, &plan, action, reason)
             .await
             .map_err(operation_error)?;
         return Ok(result_dto(result));
     }
     let result = core
         .operations
-        .execute(&core.db, context, &plan, action, &core.execute_options())
+        .execute_authorized(&core.db, context, &plan, action, &core.execute_options())
         .await
         .map_err(operation_error)?;
     update_index(core, root, &plan, &result).await;
@@ -1280,10 +1440,44 @@ impl StepAction for FileAction {
         let root_path = self.root_path.clone();
         let step = step.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || pre_step(&root_path, &step))
+            tokio::task::spawn_blocking(move || pre_step_with_hash(&root_path, &step, false))
                 .await
                 .map_err(join_error)?
         })
+    }
+
+    fn pre_for_approval<'a>(&'a self, step: &'a PlannedStep) -> StepFuture<'a, StepState> {
+        let root_path = self.root_path.clone();
+        let step = step.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || pre_step_with_hash(&root_path, &step, true))
+                .await
+                .map_err(join_error)?
+        })
+    }
+
+    fn observe<'a>(&'a self, step: &'a PlannedStep) -> StepFuture<'a, Option<StepState>> {
+        let root_path = self.root_path.clone();
+        let step = step.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || observe_step(&root_path, &step))
+                .await
+                .map_err(join_error)?
+        })
+    }
+
+    fn payload(&self, seq: i64) -> StepPayload {
+        match self
+            .payloads
+            .get(usize::try_from(seq).unwrap_or(usize::MAX))
+        {
+            Some(Payload::Bytes(bytes)) => StepPayload::Bytes(bytes.clone()),
+            Some(Payload::Snapshot { relative, hash, .. }) => StepPayload::Snapshot {
+                relative: relative.clone(),
+                hash: hash.clone(),
+            },
+            Some(Payload::None) | None => StepPayload::None,
+        }
     }
 
     fn snapshot<'a>(&'a self, call: SnapshotCall<'a>) -> StepFuture<'a, Option<String>> {
@@ -1386,9 +1580,10 @@ impl StepAction for FileAction {
     }
 }
 
-fn pre_step(
+fn pre_step_with_hash(
     root_path: &NormalizedPath,
     step: &PlannedStep,
+    force_hash: bool,
 ) -> std::result::Result<StepState, OperationError> {
     let root = RootHandle::open(root_path).map_err(storage)?;
     let relative = relative_of(root_path, step_path(step)?)?;
@@ -1434,12 +1629,13 @@ fn pre_step(
         | OperationAction::Recycle => {
             let scoped = root.scope(&relative, Links::Deny).map_err(storage)?;
             let metadata = stat(&scoped).map_err(storage)?;
-            let with_hash = step
-                .expected
-                .as_ref()
-                .and_then(|expected| expected.hash.as_ref())
-                .is_some();
-            let hash = if with_hash {
+            let with_hash = force_hash
+                || step
+                    .expected
+                    .as_ref()
+                    .and_then(|expected| expected.hash.as_ref())
+                    .is_some();
+            let hash = if with_hash && metadata.kind == EntryKind::File {
                 Some(hash_file(&scoped).map_err(storage)?.as_bytes().to_vec())
             } else {
                 None
@@ -1452,6 +1648,37 @@ fn pre_step(
             })
         }
     }
+}
+
+fn observe_step(
+    root_path: &NormalizedPath,
+    step: &PlannedStep,
+) -> std::result::Result<Option<StepState>, OperationError> {
+    let root = RootHandle::open(root_path).map_err(storage)?;
+    let relative = relative_of(root_path, step_path(step)?)?;
+    let (folder, name) = split_step(&relative)?;
+    let parent = match root.scope(folder, Links::Deny) {
+        Ok(parent) => parent,
+        Err(FsError::NotFound) => return Ok(None),
+        Err(error) => return Err(storage(error)),
+    };
+    let entry = match root.child(&parent, name) {
+        Ok(entry) => entry,
+        Err(FsError::NotFound) => return Ok(None),
+        Err(error) => return Err(storage(error)),
+    };
+    let metadata = stat(&entry).map_err(storage)?;
+    let hash = if metadata.kind == EntryKind::File {
+        Some(hash_file(&entry).map_err(storage)?.as_bytes().to_vec())
+    } else {
+        None
+    };
+    Ok(Some(StepState {
+        hash,
+        size: metadata.size.and_then(|size| i64::try_from(size).ok()),
+        mtime: Some(metadata.modified_at),
+        kind: Some(metadata.kind),
+    }))
 }
 
 /// Test seam: run `files.delete` as if the volume had no recycle bin.
@@ -1560,6 +1787,7 @@ mod tests {
             &core,
             &context,
             FilesCreateParams {
+                reason: None,
                 target: target.clone(),
                 kind: CreateKind::File,
                 content: Some("keep me".to_owned()),

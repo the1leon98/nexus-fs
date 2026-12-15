@@ -50,15 +50,6 @@ pub(crate) enum Permission {
 }
 
 impl Permission {
-    /// Whether this permission changes files or the index.
-    #[must_use]
-    pub(crate) const fn is_write(self) -> bool {
-        matches!(
-            self,
-            Self::Create | Self::Modify | Self::Move | Self::Delete
-        )
-    }
-
     /// Stored permission name for audit details.
     #[must_use]
     pub(crate) const fn as_str(self) -> &'static str {
@@ -86,6 +77,18 @@ pub(crate) enum Decision {
     ApprovalRequired,
     /// The caller may not do it.
     Deny,
+}
+
+impl Decision {
+    /// Combines two decisions: `Deny` beats `ApprovalRequired`, which beats `Allow`.
+    #[must_use]
+    pub(crate) const fn strictest(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Deny, _) | (_, Self::Deny) => Self::Deny,
+            (Self::ApprovalRequired, _) | (_, Self::ApprovalRequired) => Self::ApprovalRequired,
+            (Self::Allow, Self::Allow) => Self::Allow,
+        }
+    }
 }
 
 /// Checks whether the caller has a permission in a storage root.

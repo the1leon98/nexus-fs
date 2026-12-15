@@ -126,6 +126,13 @@
       "default": "file",
       "description": "Whether a file or a folder is created."
     },
+    "reason": {
+      "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "target": {
       "$ref": "#/$defs/PathRef",
       "description": "The new file or folder. Its folder must exist."

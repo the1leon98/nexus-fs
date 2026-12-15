@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Approval workflow for agent writes (S6-05): `files.create/edit/rename/move/copy` now follow the
+  grant mode. `allow` executes directly; `approval_required` stores the operation as
+  `pending_approval` with its plan and `pre_*` values and adds an `approvals` row for 24 hours.
+  A desktop human sees a preview with affected paths, sizes, a bounded unified diff (64 KiB,
+  marked when truncated), statistics, risk (`low` for create, `medium` for edit/rename/move/copy,
+  `high` for a hard-linked target or more than 100 affected entries) and the optional agent reason
+  (max. 500 characters, marked untrusted, never logged; audit stores only its length). New
+  `approvals.list` and `approvals.decide` methods are desktop-only. Approval re-checks existence,
+  kind and hash against the stored `pre_*` values under the path locks: a change fails the
+  operation with `CONFLICT` and leaves the file untouched. Reject, expiry (startup, every minute
+  and on decision, tested with a fake clock) and double decisions are rejected with clear errors.
+  Content for pending operations is staged outside the database; `approval.created` and
+  `approval.decided` run over the core event channel, and recovery leaves `pending_approval`
+  untouched. Agent `dry_run` responses include `approval_required`; copy and move check every
+  source and target root with the strictest decision (`Deny` > `ApprovalRequired` > `Allow`), and
+  agents may undo their own operations with the original right (including approval). Golden files
+  and TypeScript types cover `approvals.*`.
 - Agent profiles and permission grants: migration `0005_agents.sql` creates `agent_profiles`,
   `permission_grants` and `approvals` (D-107 forbids `filesystem.delete` for agents in the core and in
   database triggers; humans have all rights in code and no grant rows per D-145). New desktop-only methods
@@ -16,8 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (unclassified methods are denied). Agents read only granted roots, `search.*` hides other roots including
   counts, `files.read` honours the profile's `max_read_bytes` and the sensitive-file list (`SENSITIVE_FILE`),
   and `files.get_metadata` omits `content_hash` for those files. Every denial writes a `permission_denied`
-  audit event without file paths or contents. All write methods stay denied for agents in S6-04 (S6-05
-  enables approvals). Golden files and TypeScript types include the new methods (S6-04).
+  audit event without file paths or contents. All write methods were still denied for agents in
+  S6-04 (S6-05 enables approvals; `files.delete` stays denied). Golden files and TypeScript types
+  include the new methods (S6-04).
 - The desktop window remembers its size, position and “maximized” state in the text setting
   `ui.window_state`. The host reads and writes it through `settings.get`/`settings.set`, the same
   call path the frontend uses, so a later transport change does not touch the window code. A stored
@@ -30,6 +48,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (BUG-005).
 
 ### Changed
+- Agent undo (`ops.undo`) is available for an agent's own operations and needs the same right as
+  the original operation, including its approval mode; foreign operations remain hidden. Agent
+  write requests accept an optional `reason` of at most 500 characters (S6-05).
 - Every toast disappears on its own: success after 4 s, an error after 8 s, and each toast has a
   close button. While the mouse is over a toast its timer pauses, so an “Undo” cannot vanish under
   the pointer (S6-00).

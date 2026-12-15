@@ -253,7 +253,7 @@ Verwaltung der Inhaltsindizierung.
 | session_id | TEXT | NN |
 | root_id | TEXT | FK storage_roots ON DELETE SET NULL |
 | summary | TEXT | NN, menschenlesbar („3 Dateien nach D:\Archive verschieben“) |
-| request_json | TEXT | NN, json_valid – Parameter **ohne** Dateiinhalte |
+| request_json | TEXT | NN, json_valid - Parameter **ohne** Dateiinhalte; bei `pending_approval` zusätzlich `planned_steps[]` (Schrittmetadaten, erwarteter Zustand, `pre_kind`) und `approval_payloads[]` (nur Verweise auf gestagte Dateien/Snapshots) [S6-05] |
 | result_json | TEXT | json_valid |
 | error_code | TEXT | |
 | undo_of | TEXT | FK operations ON DELETE SET NULL |
@@ -288,6 +288,9 @@ Ein Schritt einer Operation (eine Operation kann viele Dateien betreffen).
 **Write-Ahead-Regel:** Item wird mit `status='pending'` und allen `pre_*`-Werten **committet, bevor**
 die Dateisystemaktion beginnt. Danach `done` + `post_*`. So findet die Wiederherstellung nach Absturz
 jeden halb ausgeführten Schritt.
+Bei `pending_approval` entstehen Operation, `pending`-Items mit `pre_*`-Werten und `approvals`-Zeile in
+einer Transaktion; die `pre_*`-Werte enthalten auch den Hash vorhandener Dateien für die spätere
+Erneut-Prüfung (S6-05).
 
 ### 6.10 `snapshots`
 | Spalte | Typ | Regeln |
@@ -316,6 +319,13 @@ jeden halb ausgeführten Schritt.
 | decided_at | INTEGER | |
 | expires_at | INTEGER | NN, Standard +24 h |
 | created_at | INTEGER | NN |
+
+`preview_json` speichert `ApprovalPreviewDto` (Pfade, Größen, Statistik, optional Diff und `reason` als
+fremden Text mit `untrusted: true`). Der Begründungstext erscheint nie im Log und im Audit nur als Länge.
+Dateiinhalte offener Operationen stehen nicht in der Datenbank, sondern unter
+`<Datenordner>\safety\pending\<op_id>-<seq>.bin`; die Zeile in `request_json` nennt nur den Dateinamen.
+Entscheidung, Ablauf und eine fehlgeschlagene Erneut-Prüfung entfernen die gestagten Dateien (S6-05).
+Keine neue Migration nötig; die Tabelle aus 0005 genügt.
 
 ### 6.12 `agent_profiles`
 | Spalte | Typ | Regeln |
@@ -479,10 +489,12 @@ Wiederherstellung (Abschnitt 10).
 Beim Start von `nexusd`:
 1. `PRAGMA quick_check`. Fehlschlag → DB umbenennen (`nexus.db.corrupt-<ts>`), letzte Sicherung
    wiederherstellen, falls vorhanden, sonst neue DB + Vollscan. Ereignis `recovery` in Audit + UI-Hinweis.
-2. Alle Operationen mit `status='running'`: Für jedes `pending`-Item tatsächlichen Zustand prüfen
-   (existiert Ziel? Hash = `post`/`pre`?) → `done` oder `failed`. Operation → `succeeded`,
-   `partially_failed` oder `failed`. Ergebnis als Audit-Event `recovery`, Hinweis in der UI.
-3. `pending_approval` mit `expires_at` in der Vergangenheit → `expired`.
+2. Alle Operationen mit `status='running'` oder `status='approved'`: Für jedes `pending`-Item
+   tatsächlichen Zustand prüfen (existiert Ziel? Hash = `post`/`pre`?) → `done` oder `failed`.
+   `approved` wird zuvor nach `running` überführt. Operation → `succeeded`, `partially_failed` oder
+   `failed`. Ergebnis als Audit-Event `recovery`, Hinweis in der UI.
+3. `pending_approval` bleibt bei der Absturzwiederherstellung unangetastet. Die Freigabe-Prüfung
+   setzt abgelaufene Anträge (`expires_at` in der Vergangenheit) beim Start auf `expired` (S6-05).
 4. Alle Roots: Abgleich (Reconciliation), weil Änderungen während der Laufzeitpause verpasst wurden.
 5. Snapshots: Dateien ohne DB-Eintrag (verwaist) werden nach 7 Tagen gelöscht; Einträge ohne Datei → `missing`.
 

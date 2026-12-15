@@ -1,0 +1,87 @@
+{
+  "$defs": {
+    "OperationActionDto": {
+      "description": "What one step of an operation does (API.md 5).",
+      "oneOf": [
+        {
+          "const": "mkdir",
+          "description": "A new folder.",
+          "type": "string"
+        },
+        {
+          "const": "create",
+          "description": "A new file.",
+          "type": "string"
+        },
+        {
+          "const": "write",
+          "description": "New content.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "A new name in the same folder.",
+          "type": "string"
+        },
+        {
+          "const": "move",
+          "description": "Another folder.",
+          "type": "string"
+        },
+        {
+          "const": "copy",
+          "description": "A copy.",
+          "type": "string"
+        },
+        {
+          "const": "recycle",
+          "description": "The recycle bin.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One affected path of an approval request.",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/OperationActionDto",
+      "description": "What the step does."
+    },
+    "path": {
+      "description": "Target path of the step.",
+      "type": "string"
+    },
+    "size_after": {
+      "description": "Size after the change, if known.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "size_before": {
+      "description": "Size before the change, if the entry existed.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "source_path": {
+      "description": "Source path for rename, move and copy.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "path",
+    "action"
+  ],
+  "title": "ApprovalPathDto",
+  "type": "object"
+}

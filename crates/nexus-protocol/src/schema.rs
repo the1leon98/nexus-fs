@@ -7,6 +7,11 @@ use schemars::{Schema, schema_for};
 use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::events::Event;
 use crate::ids::{FileId, OperationId, RootId, SessionId};
+use crate::methods::approvals::{
+    ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
+    ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
+    ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
+};
 use crate::methods::files::{
     ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
     FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -241,6 +246,20 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("GrantsListResult", schema_for!(GrantsListResult)),
         ("GrantsSetParams", schema_for!(GrantsSetParams)),
         ("GrantsSetResult", schema_for!(GrantsSetResult)),
+        ("ApprovalRiskDto", schema_for!(ApprovalRiskDto)),
+        ("ApprovalStatusDto", schema_for!(ApprovalStatusDto)),
+        ("ApprovalDecision", schema_for!(ApprovalDecision)),
+        ("ApprovalPathDto", schema_for!(ApprovalPathDto)),
+        ("ApprovalSizesDto", schema_for!(ApprovalSizesDto)),
+        ("ApprovalStatsDto", schema_for!(ApprovalStatsDto)),
+        ("ApprovalDiffDto", schema_for!(ApprovalDiffDto)),
+        ("ApprovalReasonDto", schema_for!(ApprovalReasonDto)),
+        ("ApprovalPreviewDto", schema_for!(ApprovalPreviewDto)),
+        ("ApprovalDto", schema_for!(ApprovalDto)),
+        ("ApprovalsListParams", schema_for!(ApprovalsListParams)),
+        ("ApprovalsListResult", schema_for!(ApprovalsListResult)),
+        ("ApprovalsDecideParams", schema_for!(ApprovalsDecideParams)),
+        ("ApprovalsDecideResult", schema_for!(ApprovalsDecideResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

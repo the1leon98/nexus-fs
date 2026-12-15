@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, OperationId, RootId};
+use crate::methods::approvals::{ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams};
 use crate::methods::files::{
     ConflictPolicy, CreateKind, FileFilter, FileSort, FilesCopyParams, FilesCreateParams,
     FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesMoveParams,
@@ -137,6 +138,7 @@ define_requests! {
     /// `files.create`: create a file or folder.
     FilesCreate => "files.create", FilesCreateParams, FilesCreateParams {
         target: sample_file_target(),
+        reason: Some("Create a greeting file".to_owned()),
         kind: CreateKind::File,
         content: Some("hello".to_owned()),
         conflict: ConflictPolicy::Fail,
@@ -146,6 +148,7 @@ define_requests! {
     /// `files.edit`: change the text of a file.
     FilesEdit => "files.edit", FilesEditParams, FilesEditParams {
         target: sample_file_target(),
+        reason: Some("Fix the wording".to_owned()),
         expected_hash: "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262".to_owned(),
         edits: vec![TextEdit {
             old_text: "alpha".to_owned(),
@@ -158,12 +161,14 @@ define_requests! {
     /// `files.rename`: give an entry a new name in its folder.
     FilesRename => "files.rename", FilesRenameParams, FilesRenameParams {
         target: sample_file_target(),
+        reason: None,
         new_name: "Neu.txt".to_owned(),
         dry_run: false,
     };
     /// `files.move`: move entries into another folder.
     FilesMove => "files.move", FilesMoveParams, FilesMoveParams {
         targets: vec![sample_file_target()],
+        reason: None,
         target_dir: sample_folder_target(),
         conflict: ConflictPolicy::Fail,
         confirm_no_snapshot: false,
@@ -172,6 +177,7 @@ define_requests! {
     /// `files.copy`: copy entries into another folder.
     FilesCopy => "files.copy", FilesCopyParams, FilesCopyParams {
         targets: vec![sample_file_target()],
+        reason: None,
         target_dir: sample_folder_target(),
         conflict: ConflictPolicy::Fail,
         confirm_no_snapshot: false,
@@ -192,6 +198,7 @@ define_requests! {
     OpsUndo => "ops.undo", OpsUndoParams, OpsUndoParams {
         op_id: sample_operation_id(),
         dry_run: false,
+        reason: None,
     };
     /// `projects.list`: virtual collections.
     ProjectsList => "projects.list", ProjectsListParams, ProjectsListParams {};
@@ -335,6 +342,14 @@ define_requests! {
         assign_root: true,
         permission: None,
         mode: None,
+    };
+    /// `approvals.list`: pending approval requests.
+    ApprovalsList => "approvals.list", ApprovalsListParams, ApprovalsListParams {};
+    /// `approvals.decide`: approve or reject a pending request.
+    ApprovalsDecide => "approvals.decide", ApprovalsDecideParams, ApprovalsDecideParams {
+        approval_id: "01900000-0000-7000-8000-0000000000ee".to_owned(),
+        decision: ApprovalDecision::Approve,
+        note: Some("Looks good".to_owned()),
     };
 }
 

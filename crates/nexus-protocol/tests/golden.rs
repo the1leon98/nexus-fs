@@ -1,7 +1,10 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    AgentProfileDto, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto,
+    AgentProfileDto, ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto,
+    ApprovalPreviewDto, ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto,
+    ApprovalStatusDto, ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams,
+    ApprovalsListResult, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto,
     FileFilter, FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
     FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
     FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
@@ -507,6 +510,9 @@ fn operation(
             status: item_status,
             error_code: None,
         }],
+        approval_id: None,
+        approval_required: None,
+        error_code: None,
     }
 }
 
@@ -514,6 +520,7 @@ fn operation(
 fn files_create_matches_golden() {
     check_method(
         Request::FilesCreate(FilesCreateParams {
+            reason: None,
             target: PathRef::Root {
                 root_id: root_id(ROOT_ID),
                 rel_path: r"docs\neu.txt".to_owned(),
@@ -539,6 +546,7 @@ fn files_create_matches_golden() {
 fn files_edit_matches_golden() {
     check_method(
         Request::FilesEdit(FilesEditParams {
+            reason: None,
             target: file_target(),
             expected_hash: EMPTY_HASH.to_owned(),
             edits: vec![TextEdit {
@@ -564,6 +572,7 @@ fn files_edit_matches_golden() {
 fn files_rename_matches_golden() {
     check_method(
         Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: file_target(),
             new_name: "Neu.txt".to_owned(),
             dry_run: false,
@@ -583,6 +592,7 @@ fn files_rename_matches_golden() {
 fn files_move_matches_golden() {
     check_method(
         Request::FilesMove(FilesMoveParams {
+            reason: None,
             targets: vec![file_target()],
             target_dir: folder_target(),
             conflict: ConflictPolicy::Fail,
@@ -604,6 +614,7 @@ fn files_move_matches_golden() {
 fn files_copy_matches_golden() {
     check_method(
         Request::FilesCopy(FilesCopyParams {
+            reason: None,
             targets: vec![file_target()],
             target_dir: folder_target(),
             conflict: ConflictPolicy::Rename,
@@ -710,6 +721,7 @@ fn ops_get_matches_golden() {
 fn ops_undo_matches_golden() {
     check_method(
         Request::OpsUndo(OpsUndoParams {
+            reason: None,
             op_id: operation_id(),
             dry_run: false,
         }),
@@ -1390,6 +1402,93 @@ fn grants_list_matches_golden() {
         }),
         desktop_only_error(),
         golden!("grants.list"),
+    );
+}
+
+const APPROVAL_ID: &str = "01900000-0000-7000-8000-0000000000ee";
+
+fn approval_preview() -> ApprovalPreviewDto {
+    ApprovalPreviewDto {
+        paths: vec![ApprovalPathDto {
+            path: r"D:\Projects\docs\Übersicht.txt".to_owned(),
+            source_path: None,
+            action: OperationActionDto::Write,
+            size_before: Some(12),
+            size_after: Some(10),
+        }],
+        sizes: ApprovalSizesDto {
+            before_bytes: 12,
+            after_bytes: 10,
+        },
+        stats: ApprovalStatsDto {
+            files: 1,
+            folders: 0,
+            entries: 1,
+            added_lines: 1,
+            removed_lines: 1,
+        },
+        diff: Some(ApprovalDiffDto {
+            path: r"docs\Übersicht.txt".to_owned(),
+            text: "--- a/docs\\Übersicht.txt\n+++ b/docs\\Übersicht.txt\n".to_owned(),
+            truncated: false,
+            limit_bytes: 65_536,
+        }),
+        reason: Some(ApprovalReasonDto {
+            text: "Fix typo".to_owned(),
+            untrusted: true,
+            length: 9,
+        }),
+    }
+}
+
+fn approval(status: ApprovalStatusDto) -> ApprovalDto {
+    let decided = status != ApprovalStatusDto::Pending;
+    ApprovalDto {
+        approval_id: APPROVAL_ID.to_owned(),
+        op_id: operation_id(),
+        requested_by: "agent:coding-agent".to_owned(),
+        risk: ApprovalRiskDto::Medium,
+        preview: approval_preview(),
+        status,
+        decided_by: decided.then(|| "user:desktop".to_owned()),
+        decided_at: decided.then_some(1_764_838_900_000),
+        expires_at: 1_764_925_200_000,
+        created_at: 1_764_838_800_000,
+    }
+}
+
+#[test]
+fn approvals_list_matches_golden() {
+    check_method(
+        Request::ApprovalsList(ApprovalsListParams {}),
+        Response::ApprovalsList(ApprovalsListResult {
+            approvals: vec![approval(ApprovalStatusDto::Pending)],
+        }),
+        desktop_only_error(),
+        golden!("approvals.list"),
+    );
+}
+
+#[test]
+fn approvals_decide_matches_golden() {
+    check_method(
+        Request::ApprovalsDecide(ApprovalsDecideParams {
+            approval_id: APPROVAL_ID.to_owned(),
+            decision: ApprovalDecision::Approve,
+            note: Some("Looks good".to_owned()),
+        }),
+        Response::ApprovalsDecide(Box::new(ApprovalsDecideResult {
+            approval: approval(ApprovalStatusDto::Approved),
+            operation: operation(
+                OperationStatusDto::Succeeded,
+                r"Edit docs\Übersicht.txt",
+                OperationActionDto::Write,
+                OperationItemStatusDto::Done,
+            ),
+        })),
+        NexusError::new(ErrorCode::ApprovalExpired, "The approval has expired")
+            .with_details(json!({ "reason": "expired" })),
+        golden!("approvals.decide"),
     );
 }
 

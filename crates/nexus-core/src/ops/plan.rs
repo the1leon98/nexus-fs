@@ -11,6 +11,21 @@ use super::locks::LockMode;
 use nexus_protocol::{FileId, OperationId, RootId};
 use serde_json::Value;
 
+/// Unified diff attached to an edit plan for the approval preview (S6-05).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewDiff {
+    /// Path of the edited file.
+    pub path: String,
+    /// Unified diff text, capped at 64 KiB.
+    pub text: String,
+    /// Whether the diff was truncated.
+    pub truncated: bool,
+    /// Number of lines added.
+    pub added_lines: u64,
+    /// Number of lines removed.
+    pub removed_lines: u64,
+}
+
 /// State that a step expects before it runs.
 ///
 /// `None` means "not checked". The fields match the `pre_*` columns in DATABASE.md 6.9.
@@ -141,6 +156,10 @@ pub struct OperationPlan {
     pub undo_of: Option<OperationId>,
     /// Ordered steps.
     pub steps: Vec<PlannedStep>,
+    /// Unified diff of a text edit, when the plan came from `files.edit`.
+    pub preview_diff: Option<PreviewDiff>,
+    /// Number of entries affected, including children of copied or moved folders.
+    pub affected_count: usize,
 }
 
 impl OperationPlan {
@@ -154,7 +173,23 @@ impl OperationPlan {
             request,
             undo_of: None,
             steps: Vec::new(),
+            preview_diff: None,
+            affected_count: 0,
         }
+    }
+
+    /// Attaches a unified diff for the approval preview.
+    #[must_use]
+    pub fn preview_diff(mut self, diff: PreviewDiff) -> Self {
+        self.preview_diff = Some(diff);
+        self
+    }
+
+    /// Sets how many entries the operation affects, including copied or moved children.
+    #[must_use]
+    pub fn affected_count(mut self, count: usize) -> Self {
+        self.affected_count = count;
+        self
     }
 
     /// Sets the storage root.

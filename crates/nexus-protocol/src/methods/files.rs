@@ -296,6 +296,9 @@ pub enum CreateKind {
 pub struct FilesCreateParams {
     /// The new file or folder. Its folder must exist.
     pub target: PathRef,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// Whether a file or a folder is created.
     #[serde(default)]
     pub kind: CreateKind,
@@ -329,6 +332,9 @@ pub struct TextEdit {
 pub struct FilesEditParams {
     /// The text file.
     pub target: PathRef,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// Hash of the content that the caller read, as `blake3:<hex>`.
     pub expected_hash: String,
     /// Replacements; each `old_text` must occur exactly once.
@@ -351,6 +357,9 @@ pub struct FilesEditParams {
 pub struct FilesRenameParams {
     /// The file or folder to rename.
     pub target: PathRef,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// The new name without a path.
     pub new_name: String,
     /// Only plan the operation without changing anything.
@@ -364,6 +373,9 @@ pub struct FilesRenameParams {
 pub struct FilesMoveParams {
     /// Files and folders to move. At most 1000.
     pub targets: Vec<PathRef>,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// The folder that receives them. It must lie in the same storage root.
     pub target_dir: PathRef,
     /// What to do when a name is taken.
@@ -383,6 +395,9 @@ pub struct FilesMoveParams {
 pub struct FilesCopyParams {
     /// Files and folders to copy. At most 1000 entries together.
     pub targets: Vec<PathRef>,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     /// The folder that receives the copies.
     pub target_dir: PathRef,
     /// What to do when a name is taken.
@@ -494,4 +509,13 @@ pub struct OperationResultDto {
     pub summary: String,
     /// Every step, in order.
     pub items: Vec<OperationItemDto>,
+    /// Approval that waits for a decision, when the operation is `pending_approval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_id: Option<String>,
+    /// Agent dry runs only: whether executing this request would need approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_required: Option<bool>,
+    /// Stable error code of a failed operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
 }

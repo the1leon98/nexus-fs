@@ -111,8 +111,10 @@ Gemeinsame Typen:
   `{ "root_id": "…", "rel_path": "a.txt" }`. Genau eine Variante.
 - `ConflictPolicy` = `"fail"` (Standard) | `"rename"` (`name (2).txt`) | `"replace"` (nur mit Snapshot).
 - Alle **ändernden** Methoden haben `dry_run: bool` (Standard `false`) und liefern
-  `OperationResult { op_id, status, summary, items[], approval_id? }`.
-- Listen: `limit` (1–1000, Standard 200), `cursor` (undurchsichtig). Antwort `next_cursor`.
+  `OperationResult { op_id, status, summary, items[], approval_id?, approval_required?, error_code? }`.
+  Die beiden letzten Felder fehlen, wo sie nicht gelten. `files.create/edit/rename/move/copy` und
+  `ops.undo` nehmen zusätzlich `reason?` (Text des Agenten, höchstens 500 Zeichen, fremder Text).
+- Listen: `limit` (1-1000, Standard 200), `cursor` (undurchsichtig). Antwort `next_cursor`.
 
 `roots.add` lehnt Ordner mit `INVALID_ARGUMENT` ab und nennt den Grund in `details.reason`: `already_added`,
 `overlaps_root` (beide mit `root_id` des vorhandenen Roots), `system_folder` oder `nexus_data`. Ein fehlender Ordner ist
@@ -162,10 +164,19 @@ Schreibende Dateimethoden (S5-04):
   Snapshot, sonst `TOO_LARGE`. Aufbewahrung: 30 Tage und 5 GiB (FIFO); abgelaufene Einträge werden `purged`, fehlende
   Dateien `missing`.
 - Alle sechs Methoden haben `dry_run`. `dry_run = true` speichert nur eine Operation mit Status `previewed` und
-  ändert keine Datei. Sonst läuft die Operation durch die Write-Ahead-Pipeline (S5-02); die Antwort ist
+  ändert keine Datei. Bei einem Agenten enthält die Antwort zusätzlich `approval_required: true|false` (für
+  `preview_operation`). Sonst läuft die Operation durch die Write-Ahead-Pipeline (S5-02); die Antwort ist
   `OperationResult { op_id, status, summary, items[] }`. Ein einzelner fehlgeschlagener Schritt wird zusätzlich als
   Protokollfehler gemeldet (z. B. `CONFLICT`, `ALREADY_EXISTS`, `NOT_SUPPORTED`).
-- Rechte und Schutzliste (SECURITY.md 3) werden **vor** jeder Wirkung geprüft; Agenten erhalten `PERMISSION_DENIED`.
+- Rechte und Schutzliste (SECURITY.md 3) werden **vor** jeder Wirkung geprüft. Für Menschen gilt immer `allow`.
+  Für Agenten gilt der Grant-Modus: `allow` führt direkt aus, `approval_required` speichert die Operation als
+  `pending_approval` mit Plan, `pre_*`-Werten und `approvals`-Zeile und antwortet sofort
+  `{ status: "pending_approval", op_id, approval_id }`; die Datei bleibt bis zur Freigabe unverändert (S6-05).
+  Fehlt ein Recht oder ist es `Deny`, bleibt es bei `PERMISSION_DENIED`; `files.delete` ist für Agenten immer
+  `PERMISSION_DENIED` (D-107). `files.copy` braucht `read` im Quell-Root **und** `create` im Ziel-Root,
+  `files.move` `move` in Quell- **und** Ziel-Root; jede Quelle einer Mehrfachaktion wird einzeln geprüft, die
+  strengste Entscheidung gilt (`Deny` vor `ApprovalRequired` vor `Allow`). `reason` wird als fremder Text
+  behandelt, nie geloggt und im Audit nur als Länge geführt.
   Nach Erfolg wird der Index für genau die geänderten Pfade aktualisiert und `index.changed` gesendet; `uid`, Tags,
   Farbe und Pin bleiben bei Umbenennen und Verschieben erhalten (D-137). Nach dem Kopieren eines **Ordners** liest
   NEXUS den kopierten Teilbaum einmal vollständig in den Index, damit der Explorer den Inhalt sofort zeigt und nicht
@@ -189,8 +200,9 @@ Operationen (S5-06):
   (Snapshot fehlt oder ist `purged`/`missing`), `already_undone` (bereits rückgängig) oder
   `restore_from_recycle_bin` (Löschen lässt sich nur im Windows-Papierkorb zurückholen, D-141).
 - Umkehrungen: Anlegen/Kopieren → Papierkorb, Umbenennen/Verschieben → alter Pfad, Bearbeiten/Ersetzen → Snapshot
-  zurückspielen (vorher entsteht ein Snapshot des aktuellen Stands). Nie endgültig gelöscht. `ops.undo` ist nur für
-  `user:*` erreichbar.
+  zurückspielen (vorher entsteht ein Snapshot des aktuellen Stands). Nie endgültig gelöscht. `user:*` darf alle
+  eigenen und fremden Operationen umkehren; ein Agent nur seine eigenen und nur mit demselben Recht wie das Original,
+  auch mit Freigabepflicht (S6-05).
 
 Suche (S4-03/S4-04):
 - `search.files` und `search.content` nehmen `query` (höchstens 200 Zeichen, getrimmt), `root_ids?`, `filter?`
@@ -242,8 +254,26 @@ Agentenprofile und Rechte (S6-04, nur `user:desktop`):
   `permission` und `mode` ein einzelnes Recht (`mode = null` entfernt es). `filesystem.delete` ist für Agenten nicht
   speicherbar. Antwort ist `grants[]` des Profils auf dem Root. Jede Änderung schreibt Audit `grant_changed`.
 - `files.read` kappt für Agenten bei `max_read_bytes` des Profils (`truncated`), gesperrte Dateien der Schutzliste
-  ergeben `SENSITIVE_FILE`; `files.get_metadata` liefert Agenten für solche Dateien keinen `content_hash`. In S6-04
-  bleiben alle Schreibmethoden für Agenten `PERMISSION_DENIED` (Freigaben folgen mit S6-05).
+  ergeben `SENSITIVE_FILE`; `files.get_metadata` liefert Agenten für solche Dateien keinen `content_hash`. Seit
+  S6-05 folgen Schreibmethoden dem Grant-Modus (`allow` oder `approval_required`); `files.delete` bleibt für Agenten
+  immer `PERMISSION_DENIED`.
+
+Freigabe-Workflow (S6-05, nur `user:desktop`):
+- `approvals.list {}` liefert die offenen Freigaben (`approvals[]`, älteste zuerst) mit `approval_id`, `op_id`,
+  `requested_by`, `risk` (`low`/`medium`/`high`), `preview`, `status`, `expires_at`, `created_at` und optional
+  `decided_by`/`decided_at`. Abgelaufene Freigaben werden vorher auf `expired` gesetzt.
+- `approvals.decide { approval_id, decision: "approve"|"reject", note? }` entscheidet. Approve prüft unter der
+  Pfadsperre Existenz, Art und Hash gegen die gespeicherten `pre_*`-Werte; bei Abweichung endet die Operation `failed`
+  mit `CONFLICT` und die Datei bleibt unverändert. Sonst folgt die normale Pipeline (Snapshot, Write-Ahead,
+  Ausführung, Index). Reject setzt die Operation auf `rejected`; eine zweite Entscheidung ist `CONFLICT`, eine
+  abgelaufene `APPROVAL_EXPIRED`. Jede Entscheidung schreibt Audit `approval_decided` (mit `reason_length`, nie dem
+  Begründungstext) und sendet `approval.decided`.
+- `preview` enthält `paths[]` (Ziel, optionale Quelle, Aktion, Größen), `sizes`, `stats`, bei Textänderungen `diff`
+  (einfacher Unified-Diff, höchstens 64 KiB, sonst `truncated: true` mit Hinweis im Text) und optional `reason`
+  (`text`, `untrusted: true`, `length`). Risiko: `create` = `low`; `edit`/`rename`/`move`/`copy` = `medium`; `high`
+  bei einem Ziel mit mehreren Hardlinks oder mehr als 100 betroffenen Elementen.
+- Freigaben laufen nach 24 h ab; Prüfung beim Start, minütlich und beim Entscheiden. Inhalte offener Operationen
+  liegen außerhalb der Datenbank unter `<Datenordner>\safety\pending` und werden nach der Entscheidung entfernt.
 
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
@@ -259,8 +289,8 @@ Agentenprofile und Rechte (S6-04, nur `user:desktop`):
 | `files.create` | Datei (mit Inhalt) oder Ordner anlegen | create | S5 |
 | `files.edit` | Textänderung: `expected_hash` Pflicht; `edits[]` mit `{ old_text, new_text }` (exakt einmal vorkommend) **oder** `{ replace_all: content }` | modify | S5 |
 | `files.rename` | Umbenennen im selben Ordner | move | S5 |
-| `files.move` | Verschieben (`targets[]`, Zielordner, ConflictPolicy) | move | S5 |
-| `files.copy` | Kopieren | create | S5 |
+| `files.move` | Verschieben (`targets[]`, Zielordner, ConflictPolicy) | move in Quell- und Ziel-Root | S5/S6 |
+| `files.copy` | Kopieren | read in Quell- und create in Ziel-Root | S5/S6 |
 | `files.delete` | In Windows-Papierkorb | delete (Agenten: nie) | S5 |
 | `search.files` | Namenssuche (`query`, `root_ids?`, Filter, Sortierung) | search | S4 |
 | `search.content` | Volltext (FTS5-Syntax vereinfacht; Treffer ohne Snippet) | search + read | S4 |
@@ -281,7 +311,9 @@ Agentenprofile und Rechte (S6-04, nur `user:desktop`):
 | `events.subscribe` | Event-Typen abonnieren | – | S6 |
 
 Event-Typen: `index.progress`, `index.changed {root_id, rel_path}`, `op.status_changed`,
-`approval.created`, `approval.decided`, `root.status_changed`, `ai.chunk`, `recovery.report`.
+`approval.created {approval_id, op_id, requested_by, risk, expires_at}`,
+`approval.decided {approval_id, op_id, status, decided_by?}`, `root.status_changed`, `ai.chunk`,
+`recovery.report`. `approval.*` laufen über den bestehenden Event-Kanal des Core (S6-05).
 
 ### 5.1 CLI-Abbildung
 | Befehl | Methode |

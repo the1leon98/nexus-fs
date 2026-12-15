@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Risk classification of an approval request.",
+  "oneOf": [
+    {
+      "const": "low",
+      "description": "Small, reversible change.",
+      "type": "string"
+    },
+    {
+      "const": "medium",
+      "description": "Normal change.",
+      "type": "string"
+    },
+    {
+      "const": "high",
+      "description": "Large or unusual change.",
+      "type": "string"
+    }
+  ],
+  "title": "ApprovalRiskDto"
+}

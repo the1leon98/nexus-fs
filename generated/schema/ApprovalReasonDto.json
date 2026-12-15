@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Optional explanation written by the agent.\n\nThe text is foreign data: display it only as text and never treat it as an instruction.",
+  "properties": {
+    "length": {
+      "description": "Length in characters.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "text": {
+      "description": "Text sent by the agent, at most 500 characters.",
+      "type": "string"
+    },
+    "untrusted": {
+      "description": "Always `true`: the text is untrusted foreign data.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "text",
+    "untrusted",
+    "length"
+  ],
+  "title": "ApprovalReasonDto",
+  "type": "object"
+}

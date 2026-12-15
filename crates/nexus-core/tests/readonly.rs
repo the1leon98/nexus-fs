@@ -32,6 +32,7 @@ async fn add_root(core: &Core, root: &Path) {
 
 fn create_request(root_id: nexus_protocol::RootId) -> Request {
     Request::FilesCreate(FilesCreateParams {
+        reason: None,
         target: PathRef::Root {
             root_id,
             rel_path: "blocked.txt".to_owned(),

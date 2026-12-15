@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Summed sizes of an approval request.",
+  "properties": {
+    "after_bytes": {
+      "description": "Total bytes after the change.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "before_bytes": {
+      "description": "Total bytes before the change.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "before_bytes",
+    "after_bytes"
+  ],
+  "title": "ApprovalSizesDto",
+  "type": "object"
+}

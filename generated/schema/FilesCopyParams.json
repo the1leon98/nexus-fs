@@ -99,6 +99,13 @@
       "description": "Only plan the operation without changing anything.",
       "type": "boolean"
     },
+    "reason": {
+      "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "target_dir": {
       "$ref": "#/$defs/PathRef",
       "description": "The folder that receives the copies."

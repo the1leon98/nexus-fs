@@ -81,12 +81,46 @@ pub struct SnapshotCall<'a> {
     pub step: &'a PlannedStep,
 }
 
+/// Content that an operation keeps in memory for one step (S6-05).
+#[derive(Debug, Clone, Default)]
+pub enum StepPayload {
+    /// The step needs no content.
+    #[default]
+    None,
+    /// New bytes for a create or write step; staged outside the database while approval waits.
+    Bytes(Vec<u8>),
+    /// Restore the content of an existing snapshot.
+    Snapshot {
+        /// Path relative to the snapshot base folder.
+        relative: String,
+        /// Hash the restored content must have.
+        hash: Vec<u8>,
+    },
+}
+
 /// What the pipeline can do with a step.
 ///
 /// S5-04 implements it with the functions of `nexus-filesystem`; tests use a fake action.
 pub trait StepAction: Send + Sync {
     /// Reads the current state without changing anything (step 3 of the pipeline).
     fn pre<'a>(&'a self, step: &'a PlannedStep) -> StepFuture<'a, StepState>;
+
+    /// Reads the current state for an approval request, including the hash of existing files.
+    fn pre_for_approval<'a>(&'a self, step: &'a PlannedStep) -> StepFuture<'a, StepState> {
+        self.pre(step)
+    }
+
+    /// Reads the current state of the step's stored path, or `None` when it does not exist.
+    ///
+    /// Approval execution compares this state with the stored `pre_*` values before any effect.
+    fn observe<'a>(&'a self, _step: &'a PlannedStep) -> StepFuture<'a, Option<StepState>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Returns the payload of one step so an approval request can stage it.
+    fn payload(&self, _seq: i64) -> StepPayload {
+        StepPayload::None
+    }
 
     /// Takes a snapshot of the target before the item is stored (S5-05).
     ///
@@ -231,6 +265,12 @@ pub struct OperationResult {
     pub summary: String,
     /// Every step, in order.
     pub items: Vec<ResultItem>,
+    /// Approval that waits for a decision, when the operation is `pending_approval`.
+    pub approval_id: Option<String>,
+    /// Agent dry runs only: whether executing this request would need approval.
+    pub approval_required: Option<bool>,
+    /// Stable error code of a failed operation.
+    pub error_code: Option<String>,
 }
 
 /// Extra behaviour for tests and for the crash simulation of S5-07.
@@ -298,6 +338,31 @@ impl Operations {
         if !context.principal.is_user() {
             return Err(OperationError::PermissionDenied);
         }
+        self.preview_inner(db, context, plan, None).await
+    }
+
+    /// Preview after the caller's permissions were already checked by the handler (S6-05).
+    ///
+    /// # Errors
+    /// Returns [`OperationError::TooLarge`] before any database write, and database errors.
+    pub(crate) async fn preview_authorized(
+        &self,
+        db: &Db,
+        context: &RequestContext,
+        plan: &OperationPlan,
+        approval_required: Option<bool>,
+    ) -> Result<OperationResult, OperationError> {
+        self.preview_inner(db, context, plan, approval_required)
+            .await
+    }
+
+    async fn preview_inner(
+        &self,
+        db: &Db,
+        context: &RequestContext,
+        plan: &OperationPlan,
+        approval_required: Option<bool>,
+    ) -> Result<OperationResult, OperationError> {
         if plan.steps.len() > MAX_STEPS {
             return Err(OperationError::TooLarge);
         }
@@ -336,6 +401,9 @@ impl Operations {
                     error_code: None,
                 })
                 .collect(),
+            approval_id: None,
+            approval_required,
+            error_code: None,
         })
     }
 
@@ -352,11 +420,37 @@ impl Operations {
         action: &dyn StepAction,
         options: &ExecuteOptions,
     ) -> Result<OperationResult, OperationError> {
-        #[cfg(not(any(test, feature = "fault-injection")))]
-        let _ = options;
         if !context.principal.is_user() {
             return Err(OperationError::PermissionDenied);
         }
+        self.execute_inner(db, context, plan, action, options).await
+    }
+
+    /// Runs the plan for an agent after the handler checked its permission (S6-05).
+    ///
+    /// # Errors
+    /// Same as [`Operations::execute`].
+    pub(crate) async fn execute_authorized(
+        &self,
+        db: &Db,
+        context: &RequestContext,
+        plan: &OperationPlan,
+        action: &dyn StepAction,
+        options: &ExecuteOptions,
+    ) -> Result<OperationResult, OperationError> {
+        self.execute_inner(db, context, plan, action, options).await
+    }
+
+    async fn execute_inner(
+        &self,
+        db: &Db,
+        context: &RequestContext,
+        plan: &OperationPlan,
+        action: &dyn StepAction,
+        options: &ExecuteOptions,
+    ) -> Result<OperationResult, OperationError> {
+        #[cfg(not(any(test, feature = "fault-injection")))]
+        let _ = options;
         if plan.steps.len() > MAX_STEPS {
             return Err(OperationError::TooLarge);
         }
@@ -572,6 +666,9 @@ impl Operations {
             status,
             summary: plan.summary.clone(),
             items,
+            approval_id: None,
+            approval_required: None,
+            error_code: error_code.clone(),
         };
         let stored = json!({
             "status": format!("{status:?}"),
@@ -624,6 +721,334 @@ impl Operations {
         .await?;
         Ok(result)
     }
+
+    /// Executes an operation that a human approved (S6-05).
+    ///
+    /// The operation and its `pending` items were stored with their `pre_*` values when the agent
+    /// asked. Under the path locks the current state is compared with those values; a deviation
+    /// finishes the operation as `failed` with `CONFLICT` without touching a file. Otherwise the
+    /// normal write-ahead procedure runs: snapshot, action, post values, done.
+    ///
+    /// # Errors
+    /// Returns lock, database or injected abort errors. A detected state change is not an error
+    /// here; it is stored as a failed operation and returned in the result.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn execute_approved(
+        &self,
+        db: &Db,
+        audit_context: &RequestContext,
+        op_id: OperationId,
+        plan: &OperationPlan,
+        action: &dyn StepAction,
+        stored_pre_kinds: &[Option<EntryKind>],
+        options: &ExecuteOptions,
+        now: i64,
+    ) -> Result<OperationResult, OperationError> {
+        #[cfg(not(any(test, feature = "fault-injection")))]
+        let _ = options;
+        if plan.steps.len() > MAX_STEPS {
+            return Err(OperationError::TooLarge);
+        }
+        let items = {
+            let mut conn = db.read().await?;
+            operations::items(&mut conn, op_id).await?
+        };
+        if items.len() != plan.steps.len() || stored_pre_kinds.len() != plan.steps.len() {
+            return Err(OperationError::action(
+                "INTERNAL",
+                "the stored approval plan does not match its steps",
+            ));
+        }
+
+        let _slot = match tokio::time::timeout(LOCK_TIMEOUT, self.parallel.acquire()).await {
+            Ok(Ok(permit)) => permit,
+            Ok(Err(_)) => return Err(OperationError::Busy),
+            Err(_) => return Err(OperationError::Busy),
+        };
+        let _locks = self.locks.acquire(&plan.lock_keys(), LOCK_TIMEOUT).await?;
+
+        db.write(async |conn| {
+            operations::transition(conn, op_id, OperationStatus::Running, now).await?;
+            Ok::<(), nexus_db::DbError>(())
+        })
+        .await?;
+
+        // Re-check the state against the stored pre_* values before any snapshot or action.
+        let mut conflict: Option<(usize, OperationError)> = None;
+        for (index, step) in plan.steps.iter().enumerate() {
+            let item = &items[index];
+            let stored_missing = item.pre_hash.is_none()
+                && item.pre_size.is_none()
+                && item.pre_mtime.is_none()
+                && stored_pre_kinds[index].is_none();
+            let observed = match action.observe(step).await {
+                Ok(observed) => observed,
+                Err(error) => {
+                    conflict = Some((index, error));
+                    break;
+                }
+            };
+            let matches = match observed {
+                None => stored_missing,
+                Some(state) => {
+                    !stored_missing
+                        && stored_pre_kinds[index].is_none_or(|kind| state.kind == Some(kind))
+                        && item
+                            .pre_hash
+                            .as_ref()
+                            .is_none_or(|hash| state.hash.as_ref() == Some(hash))
+                }
+            };
+            if !matches {
+                conflict = Some((index, OperationError::Conflict));
+                break;
+            }
+        }
+
+        if let Some((conflict_index, _error)) = conflict {
+            let mut result_items = Vec::with_capacity(plan.steps.len());
+            for (index, step) in plan.steps.iter().enumerate() {
+                let item = &items[index];
+                let (status, code) = if index == conflict_index {
+                    (ItemStatus::Failed, Some("CONFLICT"))
+                } else {
+                    (ItemStatus::Skipped, None)
+                };
+                db.write(async |conn| {
+                    operations::finish_item(
+                        conn,
+                        item.item_id,
+                        &ItemCompletion {
+                            status,
+                            post_hash: None,
+                            post_size: None,
+                            post_mtime: None,
+                            error_code: code,
+                        },
+                    )
+                    .await?;
+                    Ok::<(), nexus_db::DbError>(())
+                })
+                .await?;
+                result_items.push(ResultItem {
+                    seq: item.seq,
+                    action: step.action,
+                    status,
+                    error_code: code.map(str::to_owned),
+                });
+            }
+            let result = OperationResult {
+                op_id,
+                status: OperationStatus::Failed,
+                summary: plan.summary.clone(),
+                items: result_items,
+                approval_id: None,
+                approval_required: None,
+                error_code: Some("CONFLICT".to_owned()),
+            };
+            finish_operation_and_audit(db, audit_context, op_id, plan, &result, now).await?;
+            return Ok(result);
+        }
+
+        let mut result_items = Vec::with_capacity(plan.steps.len());
+        let mut failure: Option<OperationError> = None;
+        let mut any_done = false;
+        let mut next_index = 0;
+        for (index, step) in plan.steps.iter().enumerate() {
+            let item = &items[index];
+            next_index = index + 1;
+            let seq = item.seq;
+
+            let mut step_error: Option<OperationError> = None;
+            let mut snapshot_id: Option<String> = None;
+            if step.snapshot {
+                match take_snapshot(action, db, op_id, seq, step).await {
+                    Ok(id) => snapshot_id = id,
+                    Err(error) => step_error = Some(error),
+                }
+            }
+            if snapshot_id.is_some() {
+                let id = snapshot_id.clone();
+                db.write(async |conn| {
+                    operations::set_snapshot(conn, item.item_id, id.as_deref()).await?;
+                    Ok::<(), nexus_db::DbError>(())
+                })
+                .await?;
+            }
+
+            if let Some(error) = step_error {
+                finish_step(
+                    db,
+                    item.item_id,
+                    ItemStatus::Failed,
+                    None,
+                    Some(&error.code()),
+                )
+                .await?;
+                result_items.push(result_item(
+                    seq,
+                    step,
+                    ItemStatus::Failed,
+                    Some(error.code()),
+                ));
+                failure = Some(error);
+                break;
+            }
+
+            #[cfg(any(test, feature = "fault-injection"))]
+            if options.abort_after_pending == Some(seq) {
+                // A crash leaves the item pending and the file unchanged (REC-01).
+                return Err(OperationError::Injected);
+            }
+
+            match tracing::Instrument::instrument(
+                action.execute(StepCall {
+                    db,
+                    op_id,
+                    seq,
+                    step,
+                    #[cfg(any(test, feature = "fault-injection"))]
+                    write_crash: options.write_crash,
+                }),
+                tracing::info_span!("ops.fs"),
+            )
+            .await
+            {
+                Ok(post) => {
+                    db.write(async |conn| {
+                        operations::record_post(
+                            conn,
+                            item.item_id,
+                            post.hash.as_deref(),
+                            post.size,
+                            post.mtime,
+                        )
+                        .await?;
+                        Ok::<(), nexus_db::DbError>(())
+                    })
+                    .await?;
+                    #[cfg(any(test, feature = "fault-injection"))]
+                    if options.abort_before_done == Some(seq) {
+                        return Err(OperationError::Injected);
+                    }
+                    finish_step(db, item.item_id, ItemStatus::Done, Some(&post), None).await?;
+                    result_items.push(result_item(seq, step, ItemStatus::Done, None));
+                    any_done = true;
+                    #[cfg(any(test, feature = "fault-injection"))]
+                    if options.abort_after == Some(seq) {
+                        return Err(OperationError::Injected);
+                    }
+                }
+                Err(error) => {
+                    if matches!(error, OperationError::Injected) {
+                        return Err(error);
+                    }
+                    finish_step(
+                        db,
+                        item.item_id,
+                        ItemStatus::Failed,
+                        None,
+                        Some(&error.code()),
+                    )
+                    .await?;
+                    result_items.push(result_item(
+                        seq,
+                        step,
+                        ItemStatus::Failed,
+                        Some(error.code()),
+                    ));
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+
+        if next_index < plan.steps.len() {
+            for (index, step) in plan.steps.iter().enumerate().skip(next_index) {
+                let item = &items[index];
+                finish_step(db, item.item_id, ItemStatus::Skipped, None, None).await?;
+                result_items.push(result_item(item.seq, step, ItemStatus::Skipped, None));
+            }
+        }
+
+        let status = if failure.is_some() {
+            if any_done {
+                OperationStatus::PartiallyFailed
+            } else {
+                OperationStatus::Failed
+            }
+        } else {
+            OperationStatus::Succeeded
+        };
+        let error_code = failure.as_ref().map(OperationError::code);
+        let result = OperationResult {
+            op_id,
+            status,
+            summary: plan.summary.clone(),
+            items: result_items,
+            approval_id: None,
+            approval_required: None,
+            error_code,
+        };
+        finish_operation_and_audit(db, audit_context, op_id, plan, &result, now).await?;
+        Ok(result)
+    }
+}
+
+async fn finish_operation_and_audit(
+    db: &Db,
+    context: &RequestContext,
+    op_id: OperationId,
+    plan: &OperationPlan,
+    result: &OperationResult,
+    now: i64,
+) -> Result<(), OperationError> {
+    let stored = json!({
+        "status": format!("{:?}", result.status),
+        "items": result.items.iter().map(|item| json!({
+            "seq": item.seq,
+            "action": format!("{:?}", item.action),
+            "status": format!("{:?}", item.status),
+            "error_code": item.error_code,
+        })).collect::<Vec<_>>(),
+    });
+    db.write(async |conn| {
+        operations::finish(
+            conn,
+            op_id,
+            &OperationCompletion {
+                status: result.status,
+                result: Some(stored),
+                error_code: result.error_code.as_deref(),
+            },
+            now,
+        )
+        .await?;
+        let event_type = if result.status == OperationStatus::Succeeded {
+            AuditEventType::OpExecuted
+        } else {
+            AuditEventType::OpFailed
+        };
+        audit::insert(
+            conn,
+            &NewAuditEvent {
+                ts: now,
+                principal: context.principal.to_string(),
+                event_type,
+                op_id: Some(op_id),
+                target: Some(plan.summary.clone()),
+                details: Some(json!({
+                    "kind": format!("{:?}", plan.kind),
+                    "status": format!("{:?}", result.status),
+                    "error_code": result.error_code,
+                })),
+            },
+        )
+        .await?;
+        Ok(())
+    })
+    .await?;
+    Ok(())
 }
 
 impl Default for Operations {

@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "The approval has expired",
+    "data": {
+      "nexus_code": "APPROVAL_EXPIRED",
+      "retryable": false,
+      "details": {
+        "reason": "expired"
+      }
+    }
+  }
+}

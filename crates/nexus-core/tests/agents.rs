@@ -320,6 +320,7 @@ async fn agent_without_grant_is_denied_and_audited_without_file_details() {
 #[tokio::test]
 async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
     let setup = Setup::new().await;
+    fs::create_dir(setup.temp.path().join("root").join("dest")).unwrap();
     setup.create_profile("writer-agent", None).await;
     let grants = setup.assign_root("writer-agent", setup.root_id).await;
     assert_eq!(grants.len(), 5);
@@ -367,6 +368,7 @@ async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
     let write_requests = || {
         vec![
             Request::FilesCreate(FilesCreateParams {
+                reason: None,
                 target: setup.target("new.txt"),
                 kind: CreateKind::File,
                 content: Some("must not be written".to_owned()),
@@ -375,6 +377,7 @@ async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
                 dry_run: false,
             }),
             Request::FilesEdit(FilesEditParams {
+                reason: None,
                 target: setup.target("notes.txt"),
                 expected_hash: hash.clone(),
                 edits: vec![TextEdit {
@@ -386,20 +389,23 @@ async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
                 dry_run: false,
             }),
             Request::FilesRename(FilesRenameParams {
+                reason: None,
                 target: setup.target("notes.txt"),
                 new_name: "renamed.txt".to_owned(),
                 dry_run: false,
             }),
             Request::FilesMove(FilesMoveParams {
+                reason: None,
                 targets: vec![setup.target("notes.txt")],
-                target_dir: setup.target(""),
+                target_dir: setup.target("dest"),
                 conflict: ConflictPolicy::Fail,
                 confirm_no_snapshot: false,
                 dry_run: false,
             }),
             Request::FilesCopy(FilesCopyParams {
+                reason: None,
                 targets: vec![setup.target("notes.txt")],
-                target_dir: setup.target(""),
+                target_dir: setup.target("dest"),
                 conflict: ConflictPolicy::Fail,
                 confirm_no_snapshot: false,
                 dry_run: false,
@@ -411,12 +417,40 @@ async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
         ]
     };
 
-    // Standard grants have create/modify/move as approval_required ...
+    // Standard grants have create/modify/move as approval_required (S6-05): every write becomes
+    // pending_approval without touching a file; delete stays PERMISSION_DENIED (SEC-17).
     for request in write_requests() {
-        let error = setup.core.handle(&ctx, request.clone()).await.unwrap_err();
-        assert_eq!(error.code, ErrorCode::PermissionDenied, "{request:?}");
+        let method = request.method_name();
+        let result = setup.core.handle(&ctx, request.clone()).await;
+        if method == "files.delete" {
+            let error = result.expect_err("delete must stay denied");
+            assert_eq!(error.code, ErrorCode::PermissionDenied, "{request:?}");
+        } else {
+            let response = result.unwrap_or_else(|error| panic!("{method}: {error:?}"));
+            let dto = match response {
+                Response::FilesCreate(result)
+                | Response::FilesEdit(result)
+                | Response::FilesRename(result)
+                | Response::FilesMove(result)
+                | Response::FilesCopy(result) => result,
+                other => panic!("wrong response for {method}: {other:?}"),
+            };
+            assert_eq!(
+                dto.status,
+                nexus_protocol::OperationStatusDto::PendingApproval,
+                "{method}"
+            );
+            assert!(dto.approval_id.is_some(), "{method}");
+        }
     }
-    // ... and even Allow stays blocked for agents in S6-04 (writes arrive with S6-05).
+    assert_eq!(
+        fs::read_to_string(setup.temp.path().join(r"root\notes.txt")).unwrap(),
+        "0123456789abcdef"
+    );
+    assert!(!setup.temp.path().join(r"root\new.txt").exists());
+    assert!(!setup.temp.path().join(r"root\renamed.txt").exists());
+
+    // With allow, writes execute directly; delete is still refused.
     for permission in [
         PermissionDto::FilesystemCreate,
         PermissionDto::FilesystemModify,
@@ -437,17 +471,42 @@ async fn agent_with_all_grantable_rights_cannot_write_or_delete() {
                 .any(|grant| grant.permission == permission && grant.mode == GrantModeDto::Allow)
         );
     }
-    for request in write_requests() {
-        let error = setup.core.handle(&ctx, request.clone()).await.unwrap_err();
-        assert_eq!(error.code, ErrorCode::PermissionDenied, "{request:?}");
-    }
-
+    let response = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesCreate(FilesCreateParams {
+                target: setup.target("allowed.txt"),
+                reason: None,
+                kind: CreateKind::File,
+                content: Some("allowed".to_owned()),
+                conflict: ConflictPolicy::Fail,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::FilesCreate(result) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    assert_eq!(result.status, nexus_protocol::OperationStatusDto::Succeeded);
     assert_eq!(
-        fs::read_to_string(setup.temp.path().join(r"root\notes.txt")).unwrap(),
-        "0123456789abcdef"
+        fs::read_to_string(setup.temp.path().join(r"root\allowed.txt")).unwrap(),
+        "allowed"
     );
-    assert!(!setup.temp.path().join(r"root\new.txt").exists());
-    assert!(!setup.temp.path().join(r"root\renamed.txt").exists());
+    let error = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesDelete(FilesDeleteParams {
+                targets: vec![setup.target("allowed.txt")],
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
 
     let events = setup.audit_events().await;
     let delete_denied = events.iter().any(|event| {

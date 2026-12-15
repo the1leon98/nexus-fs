@@ -18,7 +18,8 @@ use serde_json::json;
 use crate::context::RequestContext;
 use crate::error::{Result, blocking, db_error, fs_error};
 use crate::files::write::{self, FileAction, Payload};
-use crate::ops::{ExecuteOptions, ExpectedState, OperationPlan, PlannedStep, StepState};
+use crate::ops::{ExpectedState, OperationPlan, PlannedStep, StepState};
+use crate::permissions::{self, Decision, Permission};
 use crate::{Core, roots};
 
 /// `ops.undo`
@@ -26,13 +27,9 @@ pub(crate) async fn undo(
     core: &Core,
     context: &RequestContext,
     params: OpsUndoParams,
+    method: &'static str,
 ) -> Result<OperationResultDto> {
-    if !context.principal.is_user() {
-        return Err(NexusError::new(
-            ErrorCode::PermissionDenied,
-            "Only the user may undo operations",
-        ));
-    }
+    let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
     let (original, items) = {
         let mut conn = core.db.read().await.map_err(db_error)?;
         let original = operations::get(&mut conn, params.op_id)
@@ -44,6 +41,22 @@ pub(crate) async fn undo(
             .map_err(db_error)?;
         (original, items)
     };
+    let mut decision = Decision::Allow;
+    if !context.principal.is_user() {
+        if original.principal != context.principal.to_string() {
+            return Err(permissions::deny(core, context, method, original.root_id, None).await);
+        }
+        let root_id = original
+            .root_id
+            .ok_or_else(|| undo_not_possible("changed_since"))?;
+        let permission = required_permission(core, &original).await?;
+        decision = permissions::authorize(core, context, root_id, permission).await?;
+        if decision == Decision::Deny {
+            return Err(
+                permissions::deny(core, context, method, Some(root_id), Some(permission)).await,
+            );
+        }
+    }
     if original.undone_by.is_some() || original.status == OperationStatus::Undone {
         return Err(undo_not_possible("already_undone"));
     }
@@ -170,29 +183,50 @@ pub(crate) async fn undo(
         return Err(undo_not_possible("changed_since"));
     }
 
+    let affected_count = steps.len();
     let mut plan = OperationPlan::new(
         OperationKind::Undo,
         format!("Undo {}", original.summary),
         json!({ "undo_of": original.op_id.to_string() }),
     )
     .root(root_id)
-    .undo_of(original.op_id);
+    .undo_of(original.op_id)
+    .affected_count(affected_count);
     for step in steps {
         plan = plan.step(step);
     }
-    let action = FileAction::new(root_path, payloads, core.snapshots.clone(), true);
+    let action = FileAction::new(
+        root_path,
+        payloads,
+        core.snapshots.clone(),
+        context.principal.is_user(),
+    );
+    let is_agent = !context.principal.is_user();
+    let approval_required = is_agent && decision == Decision::ApprovalRequired;
 
     if params.dry_run {
         let result = core
             .operations
-            .preview(&core.db, context, &plan)
+            .preview_authorized(
+                &core.db,
+                context,
+                &plan,
+                is_agent.then_some(approval_required),
+            )
             .await
             .map_err(write::operation_error)?;
         return Ok(write::result_dto(result));
     }
+    if approval_required {
+        let result =
+            crate::approvals::request_approval(core, context, &plan, &action, reason.as_deref())
+                .await
+                .map_err(write::operation_error)?;
+        return Ok(write::result_dto(result));
+    }
     let result = core
         .operations
-        .execute(&core.db, context, &plan, &action, &ExecuteOptions::new())
+        .execute_authorized(&core.db, context, &plan, &action, &core.execute_options())
         .await
         .map_err(write::operation_error)?;
     if result.status != OperationStatus::Succeeded {
@@ -218,6 +252,40 @@ pub(crate) async fn undo(
     finish.map_err(db_error)?;
     write::update_index(core, &root, &plan, &result).await;
     Ok(write::result_dto(result))
+}
+
+async fn required_permission(core: &Core, operation: &operations::Operation) -> Result<Permission> {
+    let mut current = operation.clone();
+    for _ in 0..16 {
+        match current.kind {
+            operations::OperationKind::CreateFile
+            | operations::OperationKind::CreateDir
+            | operations::OperationKind::Copy => return Ok(Permission::Create),
+            operations::OperationKind::Edit | operations::OperationKind::Write => {
+                return Ok(Permission::Modify);
+            }
+            operations::OperationKind::Rename | operations::OperationKind::Move => {
+                return Ok(Permission::Move);
+            }
+            operations::OperationKind::Delete => return Ok(Permission::Delete),
+            operations::OperationKind::Undo => {
+                let Some(previous_id) = current.undo_of else {
+                    return Ok(Permission::Modify);
+                };
+                let previous = {
+                    let mut conn = core.db.read().await.map_err(db_error)?;
+                    operations::get(&mut conn, previous_id)
+                        .await
+                        .map_err(db_error)?
+                };
+                match previous {
+                    Some(previous) => current = previous,
+                    None => return Ok(Permission::Modify),
+                }
+            }
+        }
+    }
+    Ok(Permission::Modify)
 }
 
 /// Whether a step of the original operation still matches its `post_*` values.

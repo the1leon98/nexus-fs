@@ -145,6 +145,48 @@ pub async fn get_by_op(
         .await?)
 }
 
+/// Returns all pending approvals, oldest first.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn pending(conn: &mut SqliteConnection) -> Result<Vec<Approval>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at, approval_id",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Returns pending approvals whose deadline is at or before `now`.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn due_for_expiry(conn: &mut SqliteConnection, now: i64) -> Result<Vec<Approval>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM approvals WHERE status = 'pending' AND expires_at <= ?1 \
+         ORDER BY expires_at, approval_id",
+    )
+    .bind(now)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Marks a pending approval as expired. Returns `false` if it was not pending.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn expire(conn: &mut SqliteConnection, approval_id: &str, at: i64) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE approvals SET status = 'expired', decided_by = NULL, decided_at = ?2 \
+         WHERE approval_id = ?1 AND status = 'pending'",
+    )
+    .bind(approval_id)
+    .bind(at)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Stores a decision on a pending approval. Returns `false` if the approval is not pending.
 ///
 /// # Errors

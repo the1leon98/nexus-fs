@@ -19,14 +19,23 @@ use nexus_db::Db;
 use nexus_db::repo::audit::{self, AuditEventType};
 use nexus_db::repo::operations::{self, ItemStatus, OperationStatus};
 use nexus_protocol::{
-    ConflictPolicy, ErrorCode, FilesCopyParams, FilesEditParams, PathRef, Request, Response,
-    RootId, RootsAddParams, StatusInfo, TextEdit,
+    ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams, ConflictPolicy, ErrorCode,
+    FilesCopyParams, FilesEditParams, GrantsSetParams, OperationStatusDto, PathRef,
+    ProfilesCreateParams, Request, Response, RootId, RootsAddParams, StatusInfo, TextEdit,
 };
 use tempfile::TempDir;
 
 fn user() -> RequestContext {
     RequestContext::new(
         Principal::UserDesktop,
+        SessionId::new(),
+        ClientInfo::new("recovery-test", "0.0.0"),
+    )
+}
+
+fn agent(profile: &str) -> RequestContext {
+    RequestContext::new(
+        Principal::Agent(profile.to_owned()),
         SessionId::new(),
         ClientInfo::new("recovery-test", "0.0.0"),
     )
@@ -99,6 +108,7 @@ async fn edit(
         .handle(
             &user(),
             Request::FilesEdit(FilesEditParams {
+                reason: None,
                 target: PathRef::Root {
                     root_id,
                     rel_path: rel_path.to_owned(),
@@ -227,6 +237,7 @@ async fn rec_05_steps_that_never_started_do_not_count_as_succeeded() {
         .handle(
             &user(),
             Request::FilesCopy(FilesCopyParams {
+                reason: None,
                 targets: vec![path(r"docs\a.txt"), path(r"docs\b.txt")],
                 target_dir: path("dest"),
                 conflict: ConflictPolicy::Fail,
@@ -363,6 +374,146 @@ async fn rec_04_a_damaged_database_is_replaced_by_the_newest_valid_backup() {
     let db = Db::open(database_path(&temp)).await.unwrap();
     db.quick_check().await.unwrap();
     db.close().await;
+}
+
+async fn create_writer(core: &Core, root_id: RootId) {
+    core.handle(
+        &user(),
+        Request::ProfilesCreate(ProfilesCreateParams {
+            profile_id: "writer".to_owned(),
+            display_name: "Writer".to_owned(),
+            enabled: None,
+            rate_limit_per_min: None,
+            max_read_bytes: None,
+        }),
+    )
+    .await
+    .unwrap();
+    core.handle(
+        &user(),
+        Request::GrantsSet(GrantsSetParams {
+            profile_id: "writer".to_owned(),
+            root_id,
+            assign_root: true,
+            permission: None,
+            mode: None,
+        }),
+    )
+    .await
+    .unwrap();
+}
+
+async fn request_pending_edit(core: &Core, root_id: RootId) -> nexus_protocol::OperationResultDto {
+    let hash = hash_of(core, root_id, r"docs\a.txt").await;
+    let response = core
+        .handle(
+            &agent("writer"),
+            Request::FilesEdit(FilesEditParams {
+                target: PathRef::Root {
+                    root_id,
+                    rel_path: r"docs\a.txt".to_owned(),
+                },
+                reason: Some("Change alpha to omega".to_owned()),
+                expected_hash: hash,
+                edits: vec![TextEdit {
+                    old_text: "alpha".to_owned(),
+                    new_text: "omega".to_owned(),
+                }],
+                replace_all: None,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::FilesEdit(result) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    assert_eq!(result.status, OperationStatusDto::PendingApproval);
+    result
+}
+
+#[tokio::test]
+async fn rec_06_pending_approval_survives_restart_and_stays_decidable() {
+    let (temp, folder, core, root_id) = setup().await;
+    create_writer(&core, root_id).await;
+    let pending = request_pending_edit(&core, root_id).await;
+    let approval_id = pending.approval_id.clone().expect("approval id");
+    assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"alpha");
+    core.shutdown().await;
+
+    let core = start(&temp).await;
+    let status = status(&core).await;
+    assert!(
+        status.recovery.is_none(),
+        "pending_approval is not recovered"
+    );
+    let Response::ApprovalsList(list) = core
+        .handle(&user(), Request::ApprovalsList(ApprovalsListParams {}))
+        .await
+        .unwrap()
+    else {
+        panic!("wrong approvals response");
+    };
+    assert_eq!(list.approvals.len(), 1);
+    assert_eq!(list.approvals[0].approval_id, approval_id);
+    assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"alpha");
+    assert_eq!(
+        inspect(&temp).await,
+        (OperationStatus::PendingApproval, ItemStatus::Pending, None)
+    );
+
+    core.handle(
+        &user(),
+        Request::ApprovalsDecide(ApprovalsDecideParams {
+            approval_id,
+            decision: ApprovalDecision::Approve,
+            note: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"omega");
+    core.shutdown().await;
+}
+
+#[tokio::test]
+async fn rec_07_an_approved_operation_crashing_after_pending_recovers_as_not_executed() {
+    let (temp, folder, core, root_id) = setup().await;
+    create_writer(&core, root_id).await;
+    let pending = request_pending_edit(&core, root_id).await;
+    let approval_id = pending.approval_id.clone().expect("approval id");
+    core.inject_fault(Fault::AfterPending);
+    let result = core
+        .handle(
+            &user(),
+            Request::ApprovalsDecide(ApprovalsDecideParams {
+                approval_id,
+                decision: ApprovalDecision::Approve,
+                note: None,
+            }),
+        )
+        .await;
+    assert_eq!(
+        result.map(|_| ()).map_err(|error| error.code),
+        Err(ErrorCode::Internal)
+    );
+    core.shutdown().await;
+    assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"alpha");
+
+    let core = start(&temp).await;
+    let report = status(&core).await.recovery.expect("a recovery notice");
+    assert_eq!(report.items_failed, 1);
+    core.shutdown().await;
+    assert_eq!(
+        inspect(&temp).await,
+        (
+            OperationStatus::Failed,
+            ItemStatus::Failed,
+            Some("RECOVERY_NOT_EXECUTED".to_owned())
+        )
+    );
+    assert_eq!(fs::read(folder.join(r"docs\a.txt")).unwrap(), b"alpha");
 }
 
 fn nexus_core_now() -> i64 {

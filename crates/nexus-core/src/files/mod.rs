@@ -26,7 +26,7 @@ use nexus_protocol::{
 
 use crate::context::RequestContext;
 use crate::error::{Result, blocking, db_error, fs_error};
-use crate::permissions::{self, Permission};
+use crate::permissions::{self, Decision, Permission};
 use crate::{Core, roots};
 
 const DEFAULT_LIMIT: u32 = 200;
@@ -513,6 +513,95 @@ pub(crate) async fn locate_with(
                         let current = roots::current_path(&root).ok()?;
                         let rel_path = path.relative_to(&current)?.to_owned();
                         Some((root, rel_path))
+                    })
+                    .ok_or_else(|| fs_error(PathError::OutsideRoot.into()))
+            })
+            .await
+        }
+    }
+}
+
+/// Resolves a write target and returns the permission decision instead of requiring `Allow`.
+///
+/// `Allow` and `ApprovalRequired` both resolve the target; `Deny` is audited and returned as
+/// `PERMISSION_DENIED` before the root or target is looked up (S6-05). Humans always get `Allow`.
+///
+/// # Errors
+/// Returns `PERMISSION_DENIED`, `PATH_OUTSIDE_ROOT`, path errors or database errors.
+pub(crate) async fn locate_write(
+    core: &Core,
+    context: &RequestContext,
+    target: PathRef,
+    method: &'static str,
+    permission: Permission,
+) -> Result<(StorageRoot, String, Decision)> {
+    match target {
+        PathRef::FileId { .. } => Err(invalid(
+            "References by file_id are not available yet; use path or root_id",
+        )),
+        PathRef::Root { root_id, rel_path } => {
+            let decision = permissions::authorize(core, context, root_id, permission).await?;
+            if decision == Decision::Deny {
+                return Err(permissions::deny(
+                    core,
+                    context,
+                    method,
+                    Some(root_id),
+                    Some(permission),
+                )
+                .await);
+            }
+            Ok((roots::find(core, root_id).await?, rel_path, decision))
+        }
+        PathRef::Path { path } => {
+            let path = NormalizedPath::parse(&path).map_err(|error| fs_error(error.into()))?;
+            let roots = roots::all(core).await?;
+            if !context.principal.is_user() {
+                if roots.is_empty() {
+                    return Err(
+                        permissions::deny(core, context, method, None, Some(permission)).await,
+                    );
+                }
+                let mut matched_deny = None;
+                for root in roots {
+                    let Ok(current) = roots::current_path(&root) else {
+                        continue;
+                    };
+                    let Some(rel_path) = path.relative_to(&current) else {
+                        continue;
+                    };
+                    let decision =
+                        permissions::authorize(core, context, root.root_id, permission).await?;
+                    if decision == Decision::Deny {
+                        matched_deny = Some(root.root_id);
+                        continue;
+                    }
+                    return Ok((root, rel_path.to_owned(), decision));
+                }
+                if let Some(root_id) = matched_deny {
+                    return Err(permissions::deny(
+                        core,
+                        context,
+                        method,
+                        Some(root_id),
+                        Some(permission),
+                    )
+                    .await);
+                }
+                if !permissions::agent_has_any_grant(core, context).await? {
+                    return Err(
+                        permissions::deny(core, context, method, None, Some(permission)).await,
+                    );
+                }
+                return Err(fs_error(PathError::OutsideRoot.into()));
+            }
+            blocking(move || {
+                roots
+                    .into_iter()
+                    .find_map(|root| {
+                        let current = roots::current_path(&root).ok()?;
+                        let rel_path = path.relative_to(&current)?.to_owned();
+                        Some((root, rel_path, Decision::Allow))
                     })
                     .ok_or_else(|| fs_error(PathError::OutsideRoot.into()))
             })

@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "ApprovalDecision": {
+      "description": "What a human chose in `approvals.decide`.",
+      "oneOf": [
+        {
+          "const": "approve",
+          "description": "Execute the operation after checking the state again.",
+          "type": "string"
+        },
+        {
+          "const": "reject",
+          "description": "Refuse the operation.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `approvals.decide`.",
+  "properties": {
+    "approval_id": {
+      "description": "Approval to decide.",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/ApprovalDecision",
+      "description": "Approve or reject."
+    },
+    "note": {
+      "description": "Optional note by the human; only its length is kept in the audit log.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "approval_id",
+    "decision"
+  ],
+  "title": "ApprovalsDecideParams",
+  "type": "object"
+}

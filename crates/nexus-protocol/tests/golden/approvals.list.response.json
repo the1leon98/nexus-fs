@@ -1,0 +1,49 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "approvals": [
+      {
+        "approval_id": "01900000-0000-7000-8000-0000000000ee",
+        "op_id": "01900000-0000-7000-8000-0000000000dd",
+        "requested_by": "agent:coding-agent",
+        "risk": "medium",
+        "preview": {
+          "paths": [
+            {
+              "path": "D:\\Projects\\docs\\Übersicht.txt",
+              "action": "write",
+              "size_before": 12,
+              "size_after": 10
+            }
+          ],
+          "sizes": {
+            "before_bytes": 12,
+            "after_bytes": 10
+          },
+          "stats": {
+            "files": 1,
+            "folders": 0,
+            "entries": 1,
+            "added_lines": 1,
+            "removed_lines": 1
+          },
+          "diff": {
+            "path": "docs\\Übersicht.txt",
+            "text": "--- a/docs\\Übersicht.txt\n+++ b/docs\\Übersicht.txt\n",
+            "truncated": false,
+            "limit_bytes": 65536
+          },
+          "reason": {
+            "text": "Fix typo",
+            "untrusted": true,
+            "length": 9
+          }
+        },
+        "status": "pending",
+        "expires_at": 1764925200000,
+        "created_at": 1764838800000
+      }
+    ]
+  }
+}

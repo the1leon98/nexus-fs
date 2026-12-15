@@ -6,7 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::RootId;
+use crate::ids::{OperationId, RootId};
+use crate::methods::approvals::{ApprovalRiskDto, ApprovalStatusDto};
 use crate::methods::roots::RootStatus;
 
 /// An event that the core sends to subscribed clients.
@@ -41,6 +42,33 @@ pub enum Event {
         /// The new availability.
         status: RootStatus,
     },
+    /// An agent operation waits for a human decision.
+    #[serde(rename = "approval.created")]
+    ApprovalCreated {
+        /// The new approval.
+        approval_id: String,
+        /// The operation that waits.
+        op_id: OperationId,
+        /// The agent principal that asked.
+        requested_by: String,
+        /// Risk classification.
+        risk: ApprovalRiskDto,
+        /// Deadline in Unix milliseconds.
+        expires_at: i64,
+    },
+    /// A human decided an approval, or it expired.
+    #[serde(rename = "approval.decided")]
+    ApprovalDecided {
+        /// The decided approval.
+        approval_id: String,
+        /// The operation of the approval.
+        op_id: OperationId,
+        /// New status: `approved`, `rejected` or `expired`.
+        status: ApprovalStatusDto,
+        /// Human principal that decided, or `None` for expiry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        decided_by: Option<String>,
+    },
 }
 
 #[cfg(test)]
@@ -61,6 +89,34 @@ mod tests {
         assert_eq!(value["event"], "index.changed");
         assert_eq!(value["rel_path"], "docs");
         assert_eq!(serde_json::from_value::<Event>(value).unwrap(), event);
+    }
+
+    #[test]
+    fn approval_events_roundtrip() {
+        use crate::methods::approvals::{ApprovalRiskDto, ApprovalStatusDto};
+        let created = Event::ApprovalCreated {
+            approval_id: "01900000-0000-7000-8000-0000000000ee".to_owned(),
+            op_id: crate::OperationId::from_uuid(
+                uuid::Uuid::parse_str("01900000-0000-7000-8000-0000000000dd").unwrap(),
+            ),
+            requested_by: "agent:coding-agent".to_owned(),
+            risk: ApprovalRiskDto::High,
+            expires_at: 1_764_925_200_000,
+        };
+        let value = serde_json::to_value(&created).unwrap();
+        assert_eq!(value["event"], "approval.created");
+        assert_eq!(serde_json::from_value::<Event>(value).unwrap(), created);
+        let decided = Event::ApprovalDecided {
+            approval_id: "01900000-0000-7000-8000-0000000000ee".to_owned(),
+            op_id: crate::OperationId::from_uuid(
+                uuid::Uuid::parse_str("01900000-0000-7000-8000-0000000000dd").unwrap(),
+            ),
+            status: ApprovalStatusDto::Rejected,
+            decided_by: Some("user:desktop".to_owned()),
+        };
+        let value = serde_json::to_value(&decided).unwrap();
+        assert_eq!(value["event"], "approval.decided");
+        assert_eq!(serde_json::from_value::<Event>(value).unwrap(), decided);
     }
 
     #[test]

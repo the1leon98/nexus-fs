@@ -1,5 +1,51 @@
 {
   "$defs": {
+    "ApprovalDecision": {
+      "description": "What a human chose in `approvals.decide`.",
+      "oneOf": [
+        {
+          "const": "approve",
+          "description": "Execute the operation after checking the state again.",
+          "type": "string"
+        },
+        {
+          "const": "reject",
+          "description": "Refuse the operation.",
+          "type": "string"
+        }
+      ]
+    },
+    "ApprovalsDecideParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `approvals.decide`.",
+      "properties": {
+        "approval_id": {
+          "description": "Approval to decide.",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision",
+          "description": "Approve or reject."
+        },
+        "note": {
+          "description": "Optional note by the human; only its length is kept in the audit log.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "ApprovalsListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `approvals.list`.",
+      "type": "object"
+    },
     "ConflictPolicy": {
       "description": "What happens when the target name is already taken (API.md 5).",
       "oneOf": [
@@ -127,6 +173,13 @@
           "description": "Only plan the operation without changing anything.",
           "type": "boolean"
         },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "target_dir": {
           "$ref": "#/$defs/PathRef",
           "description": "The folder that receives the copies."
@@ -174,6 +227,13 @@
           "$ref": "#/$defs/CreateKind",
           "default": "file",
           "description": "Whether a file or a folder is created."
+        },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "target": {
           "$ref": "#/$defs/PathRef",
@@ -230,6 +290,13 @@
         "expected_hash": {
           "description": "Hash of the content that the caller read, as `blake3:<hex>`.",
           "type": "string"
+        },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "replace_all": {
           "description": "Replace the whole content instead of using `edits`.",
@@ -336,6 +403,13 @@
           "description": "Only plan the operation without changing anything.",
           "type": "boolean"
         },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "target_dir": {
           "$ref": "#/$defs/PathRef",
           "description": "The folder that receives them. It must lie in the same storage root."
@@ -415,6 +489,13 @@
         "new_name": {
           "description": "The new name without a path.",
           "type": "string"
+        },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "target": {
           "$ref": "#/$defs/PathRef",
@@ -654,6 +735,13 @@
         "op_id": {
           "$ref": "#/$defs/OperationId",
           "description": "The operation to reverse."
+        },
+        "reason": {
+          "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -2476,6 +2564,40 @@
         },
         "params": {
           "$ref": "#/$defs/GrantsSetParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`approvals.list`: pending approval requests.",
+      "properties": {
+        "method": {
+          "const": "approvals.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ApprovalsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`approvals.decide`: approve or reject a pending request.",
+      "properties": {
+        "method": {
+          "const": "approvals.decide",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ApprovalsDecideParams"
         }
       },
       "required": [

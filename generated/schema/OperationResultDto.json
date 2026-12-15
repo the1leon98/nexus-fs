@@ -164,6 +164,27 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Result of a changing `files.*` method (API.md 5).",
   "properties": {
+    "approval_id": {
+      "description": "Approval that waits for a decision, when the operation is `pending_approval`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "approval_required": {
+      "description": "Agent dry runs only: whether executing this request would need approval.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "error_code": {
+      "description": "Stable error code of a failed operation.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "items": {
       "description": "Every step, in order.",
       "items": {

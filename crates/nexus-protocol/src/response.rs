@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
 use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
@@ -182,6 +183,12 @@ pub enum Response {
     /// `grants.set`: the grants of the profile on the root after the change.
     #[serde(rename = "grants.set")]
     GrantsSet(GrantsSetResult),
+    /// `approvals.list`: pending approval requests.
+    #[serde(rename = "approvals.list")]
+    ApprovalsList(ApprovalsListResult),
+    /// `approvals.decide`: the approval and operation after the decision.
+    #[serde(rename = "approvals.decide")]
+    ApprovalsDecide(Box<ApprovalsDecideResult>),
 }
 
 impl Response {

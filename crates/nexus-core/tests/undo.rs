@@ -118,6 +118,7 @@ impl Setup {
         op_id: nexus_protocol::OperationId,
     ) -> Result<OperationResultDto, NexusError> {
         self.operation(Request::OpsUndo(OpsUndoParams {
+            reason: None,
             op_id,
             dry_run: false,
         }))
@@ -170,6 +171,7 @@ impl Setup {
     async fn edit(&self, rel_path: &str, old: &str, new: &str) -> OperationResultDto {
         let response = self
             .user(Request::FilesEdit(FilesEditParams {
+                reason: None,
                 target: self.target(rel_path),
                 expected_hash: self.metadata(rel_path).await,
                 edits: vec![TextEdit {
@@ -191,6 +193,7 @@ impl Setup {
     async fn create(&self, rel_path: &str, content: &str) -> OperationResultDto {
         let response = self
             .user(Request::FilesCreate(FilesCreateParams {
+                reason: None,
                 target: self.target(rel_path),
                 kind: CreateKind::File,
                 content: Some(content.to_owned()),
@@ -273,6 +276,7 @@ async fn undo_of_rename_and_move_restores_the_old_path() {
     let setup = Setup::new().await;
     let rename = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\a.txt"),
             new_name: "renamed.txt".to_owned(),
             dry_run: false,
@@ -285,6 +289,7 @@ async fn undo_of_rename_and_move_restores_the_old_path() {
 
     let moved = setup
         .operation(Request::FilesMove(FilesMoveParams {
+            reason: None,
             targets: vec![setup.target(r"source\one.txt")],
             target_dir: setup.target("dest"),
             conflict: ConflictPolicy::Fail,
@@ -310,6 +315,7 @@ async fn undo_of_create_and_copy_moves_the_new_entry_to_the_recycle_bin() {
 
     let copied = setup
         .operation(Request::FilesCopy(FilesCopyParams {
+            reason: None,
             targets: vec![setup.target(r"source\two.txt")],
             target_dir: setup.target("dest"),
             conflict: ConflictPolicy::Fail,
@@ -346,6 +352,7 @@ async fn a_taken_old_path_blocks_the_undo() {
     let setup = Setup::new().await;
     let rename = setup
         .operation(Request::FilesRename(FilesRenameParams {
+            reason: None,
             target: setup.target(r"docs\a.txt"),
             new_name: "renamed.txt".to_owned(),
             dry_run: false,
@@ -401,6 +408,7 @@ async fn replacing_a_file_takes_a_snapshot_and_can_be_undone() {
     let original = setup.metadata(r"docs\a.txt").await;
     let replaced = setup
         .operation(Request::FilesCreate(FilesCreateParams {
+            reason: None,
             target: setup.target(r"docs\a.txt"),
             kind: CreateKind::File,
             content: Some("new content".to_owned()),
@@ -425,6 +433,7 @@ async fn replacing_a_file_takes_a_snapshot_and_can_be_undone() {
     fs::write(setup.folder.join(r"dest\two.txt"), "old copy").unwrap();
     let copied = setup
         .operation(Request::FilesCopy(FilesCopyParams {
+            reason: None,
             targets: vec![setup.target(r"source\two.txt")],
             target_dir: setup.target("dest"),
             conflict: ConflictPolicy::Replace,
@@ -447,6 +456,7 @@ async fn replacing_a_file_takes_a_snapshot_and_can_be_undone() {
     fs::write(setup.folder.join(r"dest\one.txt"), "old move").unwrap();
     let moved = setup
         .operation(Request::FilesMove(FilesMoveParams {
+            reason: None,
             targets: vec![setup.target(r"source\one.txt")],
             target_dir: setup.target("dest"),
             conflict: ConflictPolicy::Replace,
@@ -472,6 +482,7 @@ async fn replacing_a_file_takes_a_snapshot_and_can_be_undone() {
     // A folder can never be replaced.
     let error = setup
         .operation(Request::FilesCreate(FilesCreateParams {
+            reason: None,
             target: setup.target("docs"),
             kind: CreateKind::File,
             content: Some("no".to_owned()),
@@ -521,6 +532,7 @@ async fn agents_may_not_undo() {
         .handle(
             &agent,
             Request::OpsUndo(OpsUndoParams {
+                reason: None,
                 op_id: created.op_id,
                 dry_run: false,
             }),

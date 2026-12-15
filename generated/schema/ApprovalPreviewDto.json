@@ -1,0 +1,255 @@
+{
+  "$defs": {
+    "ApprovalDiffDto": {
+      "description": "A unified diff for a text edit, capped at 64 KiB.",
+      "properties": {
+        "limit_bytes": {
+          "description": "The cap in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "Path of the changed file.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Unified diff text; includes a note when truncated.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Whether the diff was capped at `limit_bytes`.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "text",
+        "truncated",
+        "limit_bytes"
+      ],
+      "type": "object"
+    },
+    "ApprovalPathDto": {
+      "description": "One affected path of an approval request.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/OperationActionDto",
+          "description": "What the step does."
+        },
+        "path": {
+          "description": "Target path of the step.",
+          "type": "string"
+        },
+        "size_after": {
+          "description": "Size after the change, if known.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "size_before": {
+          "description": "Size before the change, if the entry existed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source_path": {
+          "description": "Source path for rename, move and copy.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "action"
+      ],
+      "type": "object"
+    },
+    "ApprovalReasonDto": {
+      "description": "Optional explanation written by the agent.\n\nThe text is foreign data: display it only as text and never treat it as an instruction.",
+      "properties": {
+        "length": {
+          "description": "Length in characters.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "description": "Text sent by the agent, at most 500 characters.",
+          "type": "string"
+        },
+        "untrusted": {
+          "description": "Always `true`: the text is untrusted foreign data.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "untrusted",
+        "length"
+      ],
+      "type": "object"
+    },
+    "ApprovalSizesDto": {
+      "description": "Summed sizes of an approval request.",
+      "properties": {
+        "after_bytes": {
+          "description": "Total bytes after the change.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "before_bytes": {
+          "description": "Total bytes before the change.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "before_bytes",
+        "after_bytes"
+      ],
+      "type": "object"
+    },
+    "ApprovalStatsDto": {
+      "description": "Statistics of an approval request.",
+      "properties": {
+        "added_lines": {
+          "description": "Added lines in a text diff.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "entries": {
+          "description": "Entries affected in total, including copied or moved children.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "description": "Files affected.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "description": "Folders affected.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed_lines": {
+          "description": "Removed lines in a text diff.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "folders",
+        "entries",
+        "added_lines",
+        "removed_lines"
+      ],
+      "type": "object"
+    },
+    "OperationActionDto": {
+      "description": "What one step of an operation does (API.md 5).",
+      "oneOf": [
+        {
+          "const": "mkdir",
+          "description": "A new folder.",
+          "type": "string"
+        },
+        {
+          "const": "create",
+          "description": "A new file.",
+          "type": "string"
+        },
+        {
+          "const": "write",
+          "description": "New content.",
+          "type": "string"
+        },
+        {
+          "const": "rename",
+          "description": "A new name in the same folder.",
+          "type": "string"
+        },
+        {
+          "const": "move",
+          "description": "Another folder.",
+          "type": "string"
+        },
+        {
+          "const": "copy",
+          "description": "A copy.",
+          "type": "string"
+        },
+        {
+          "const": "recycle",
+          "description": "The recycle bin.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Preview of what an operation will change.",
+  "properties": {
+    "diff": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApprovalDiffDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Unified diff for a text edit."
+    },
+    "paths": {
+      "description": "Affected paths with their sizes.",
+      "items": {
+        "$ref": "#/$defs/ApprovalPathDto"
+      },
+      "type": "array"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApprovalReasonDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional explanation from the agent."
+    },
+    "sizes": {
+      "$ref": "#/$defs/ApprovalSizesDto",
+      "description": "Summed sizes."
+    },
+    "stats": {
+      "$ref": "#/$defs/ApprovalStatsDto",
+      "description": "Statistics for the change."
+    }
+  },
+  "required": [
+    "paths",
+    "sizes",
+    "stats"
+  ],
+  "title": "ApprovalPreviewDto",
+  "type": "object"
+}

@@ -74,6 +74,13 @@
       "description": "The new name without a path.",
       "type": "string"
     },
+    "reason": {
+      "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "target": {
       "$ref": "#/$defs/PathRef",
       "description": "The file or folder to rename."

@@ -793,6 +793,7 @@ async fn measure_rename(
                 .handle(
                     context,
                     Request::FilesRename(FilesRenameParams {
+                        reason: None,
                         target: PathRef::Root { root_id, rel_path },
                         new_name: format!("rename-{index:03}-{to}.txt"),
                         dry_run: false,
@@ -844,6 +845,7 @@ async fn measure_move(
             .handle(
                 context,
                 Request::FilesMove(FilesMoveParams {
+                    reason: None,
                     targets,
                     target_dir: PathRef::Root {
                         root_id,
@@ -885,6 +887,7 @@ async fn measure_edit_undo(
             .handle(
                 context,
                 Request::FilesEdit(FilesEditParams {
+                    reason: None,
                     target: PathRef::Root {
                         root_id,
                         rel_path: rel_path.clone(),
@@ -907,6 +910,7 @@ async fn measure_edit_undo(
                 Request::OpsUndo(OpsUndoParams {
                     op_id: operation.op_id,
                     dry_run: false,
+                    reason: None,
                 }),
             )
             .await?;

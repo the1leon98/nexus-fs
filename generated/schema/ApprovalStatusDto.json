@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Lifecycle of an approval.",
+  "oneOf": [
+    {
+      "const": "pending",
+      "description": "Waits for a human decision.",
+      "type": "string"
+    },
+    {
+      "const": "approved",
+      "description": "Approved by a human.",
+      "type": "string"
+    },
+    {
+      "const": "rejected",
+      "description": "Rejected by a human.",
+      "type": "string"
+    },
+    {
+      "const": "expired",
+      "description": "Expired before a decision.",
+      "type": "string"
+    }
+  ],
+  "title": "ApprovalStatusDto"
+}

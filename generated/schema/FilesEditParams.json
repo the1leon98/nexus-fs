@@ -104,6 +104,13 @@
       "description": "Hash of the content that the caller read, as `blake3:<hex>`.",
       "type": "string"
     },
+    "reason": {
+      "description": "Optional explanation by an agent, at most 500 characters (untrusted text).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "replace_all": {
       "description": "Replace the whole content instead of using `edits`.",
       "type": [

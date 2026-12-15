@@ -67,6 +67,17 @@ Weitere Regeln:
   Größenänderung, Risiko-Einstufung.
 - Risiko `high`: > 20 Dateien betroffen, Ziel außerhalb des Quellroots, Datei mit `link_count > 1`,
   ausführbare Dateien (`.exe`, `.dll`, `.ps1`, `.bat`, `.cmd`, `.vbs`, `.js` außerhalb von Projektordnern).
+  Umsetzung S6-05: `create` = `low`, `edit`/`rename`/`move`/`copy` = `medium`, `high` bei einem Ziel mit
+  mehreren Hardlinks oder mehr als 100 betroffenen Elementen.
+- Freigabeablauf (S6-05): `approval_required` speichert die Operation mit `pending_approval`, Plan und
+  `pre_*`-Werten; Dateiinhalte offener Operationen liegen nur gestagt unter `<Datenordner>\safety\pending`.
+  Approve prüft unter der Pfadsperre Existenz, Art und Hash erneut gegen die `pre_*`-Werte; eine Abweichung
+  ergibt `CONFLICT` ohne Dateiänderung. Die Begründung des Agenten (`reason`) ist fremder Text, höchstens
+  500 Zeichen, wird nie geloggt und im Audit nur als Länge geführt. Ein Undo durch einen Agenten braucht
+  dasselbe Recht wie das Original, auch die Freigabe.
+- Rechte über zwei Roots: `files.copy` prüft `read` im Quell-Root und `create` im Ziel-Root, `files.move`
+  `move` in beiden; jede Quelle einer Mehrfachaktion wird einzeln geprüft und die strengste Entscheidung
+  gilt (`Deny` vor `ApprovalRequired` vor `Allow`).
 
 **Schutzliste (sensible Dateien):** Für Agenten und Cloud-Übertragung standardmäßig gesperrt,
 Fehler `SENSITIVE_FILE`: `.env`, `.env.*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `id_rsa*`, `id_ed25519*`,

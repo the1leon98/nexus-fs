@@ -157,4 +157,7 @@ pub struct OpsUndoParams {
     /// Only plan the undo without changing anything.
     #[serde(default)]
     pub dry_run: bool,
+    /// Optional explanation by an agent, at most 500 characters (untrusted text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }

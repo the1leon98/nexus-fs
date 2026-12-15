@@ -14,6 +14,7 @@
 #[cfg(all(feature = "fault-injection", not(debug_assertions)))]
 compile_error!("the fault-injection feature must not be enabled in a release build");
 
+mod approvals;
 mod audit;
 mod base64;
 pub mod config;
@@ -33,6 +34,7 @@ mod settings;
 mod tags;
 mod ui;
 
+pub use approvals::{Clock, SystemClock, TestClock};
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
 pub use nexus_protocol::{
@@ -41,7 +43,8 @@ pub use nexus_protocol::{
 };
 use tokio::sync::broadcast;
 
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use nexus_db::repo::scans;
 use nexus_db::{Db, DbError};
@@ -82,6 +85,9 @@ pub struct Core {
     operations: Operations,
     snapshots: SnapshotStore,
     retention: Option<tokio::task::AbortHandle>,
+    approval_task: Option<tokio::task::AbortHandle>,
+    clock: Arc<dyn Clock>,
+    pending_payloads: approvals::PendingStore,
     recovery: Option<RecoveryStatusInfo>,
     readonly: bool,
     #[cfg(feature = "fault-injection")]
@@ -95,6 +101,27 @@ impl Core {
     /// Returns `SCHEMA_TOO_NEW` for a database of a newer version, and other errors if the data
     /// folder or the database cannot be used.
     pub async fn start(config: CoreConfig) -> Result<Self, NexusError> {
+        Self::start_with_clock(
+            config,
+            Arc::new(SystemClock),
+            approvals::APPROVAL_CHECK_INTERVAL,
+        )
+        .await
+    }
+
+    /// Starts the core with an injectable clock and approval check interval (tests, S6-05).
+    ///
+    /// Production code calls [`Core::start`]; tests advance a [`TestClock`] instead of waiting
+    /// 24 hours or one minute.
+    ///
+    /// # Errors
+    /// Same as [`Core::start`].
+    #[doc(hidden)]
+    pub async fn start_with_clock(
+        config: CoreConfig,
+        clock: Arc<dyn Clock>,
+        approval_check_interval: Duration,
+    ) -> Result<Self, NexusError> {
         let recovered_at = now_ms();
         let (db, corrupt, restored_from) = open_database(&config).await?;
         db.migrate(config.backup_dir(), nexus_filesystem::natural_sort_key)
@@ -108,6 +135,7 @@ impl Core {
         let events = EventBus::new();
         let index = IndexService::new(db.clone(), events.clone());
         let snapshots = SnapshotStore::open(&config.data_dir, SnapshotPolicy::default()).await?;
+        let pending_payloads = approvals::PendingStore::new(&config.data_dir)?;
         // The recovery runs before the core answers its first request: no new operation can start
         // while a pending item is being classified.
         let mut report = recovery::recover(&db, &snapshots).await?;
@@ -118,7 +146,7 @@ impl Core {
         }
         let recovery_info = recovery_status(&report, recovered_at);
         let retention = spawn_snapshot_retention(db.clone(), snapshots.clone());
-        let core = Self {
+        let mut core = Self {
             config,
             started_at: Instant::now(),
             db,
@@ -128,11 +156,22 @@ impl Core {
             operations: Operations::new(),
             snapshots,
             retention: Some(retention),
+            approval_task: None,
+            clock,
+            pending_payloads,
             recovery: recovery_info,
             readonly: false,
             #[cfg(feature = "fault-injection")]
             injection: std::sync::Mutex::new(None),
         };
+        approvals::expire_overdue(&core).await?;
+        core.approval_task = Some(approvals::spawn_expiry_task(
+            core.db.clone(),
+            Arc::clone(&core.clock),
+            core.pending_payloads.clone(),
+            core.events.clone(),
+            approval_check_interval,
+        ));
         core.index.spawn();
         Ok(core)
     }
@@ -163,6 +202,7 @@ impl Core {
         let events = EventBus::new();
         let index = IndexService::new(db.clone(), events.clone());
         let snapshots = SnapshotStore::read_only(&config.data_dir, SnapshotPolicy::default())?;
+        let pending_payloads = approvals::PendingStore::new(&config.data_dir)?;
         Ok(Self {
             config,
             started_at: Instant::now(),
@@ -173,6 +213,9 @@ impl Core {
             operations: Operations::new(),
             snapshots,
             retention: None,
+            approval_task: None,
+            clock: Arc::new(SystemClock),
+            pending_payloads,
             recovery: None,
             readonly: true,
             #[cfg(feature = "fault-injection")]
@@ -276,6 +319,9 @@ impl Core {
     pub async fn shutdown(&self) {
         if let Some(retention) = &self.retention {
             retention.abort();
+        }
+        if let Some(task) = &self.approval_task {
+            task.abort();
         }
         self.index.shutdown().await;
         self.db.close().await;

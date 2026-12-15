@@ -65,12 +65,24 @@ pub(crate) async fn recover(
     snapshots: &SnapshotStore,
 ) -> Result<RecoveryReport, NexusError> {
     let mut report = RecoveryReport::default();
-    let running = {
+    let interrupted = {
         let mut conn = db.read().await.map_err(db_error)?;
-        operations::running(&mut conn).await.map_err(db_error)?
+        operations::interrupted(&mut conn).await.map_err(db_error)?
     };
     let mut temp_dirs = BTreeSet::new();
-    for operation in running {
+    for mut operation in interrupted {
+        if operation.status == OperationStatus::Approved {
+            // An approved operation crashed before the pipeline marked it running. Continue the
+            // Sprint 5 recovery procedure from `running` (S6-05).
+            db.write(async |conn| {
+                operations::transition(conn, operation.op_id, OperationStatus::Running, now_ms())
+                    .await?;
+                Ok::<(), nexus_db::DbError>(())
+            })
+            .await
+            .map_err(db_error)?;
+            operation.status = OperationStatus::Running;
+        }
         recover_operation(db, &operation, &mut report, &mut temp_dirs).await?;
     }
 
@@ -78,7 +90,7 @@ pub(crate) async fn recover(
     // requests yet, so nothing new can start between this check and the cleanup.
     let still_running = {
         let mut conn = db.read().await.map_err(db_error)?;
-        operations::running(&mut conn).await.map_err(db_error)?
+        operations::interrupted(&mut conn).await.map_err(db_error)?
     };
     if still_running.is_empty() {
         for dir in temp_dirs {
@@ -200,12 +212,14 @@ async fn recover_operation(
         .count();
     // Steps are recorded only right before they run, so a step that never started has no row.
     // Older operations without `planned_steps` keep the previous behaviour.
-    let planned = operation
-        .request
-        .get("planned_steps")
-        .and_then(serde_json::Value::as_u64)
-        .and_then(|count| usize::try_from(count).ok())
-        .unwrap_or(items.len());
+    let planned = match operation.request.get("planned_steps") {
+        Some(serde_json::Value::Number(number)) => number
+            .as_u64()
+            .and_then(|count| usize::try_from(count).ok())
+            .unwrap_or(items.len()),
+        Some(serde_json::Value::Array(steps)) => steps.len(),
+        _ => items.len(),
+    };
     let not_started = planned.saturating_sub(items.len());
     let failed = items
         .iter()

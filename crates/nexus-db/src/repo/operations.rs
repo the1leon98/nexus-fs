@@ -296,6 +296,22 @@ pub async fn running(conn: &mut SqliteConnection) -> Result<Vec<Operation>> {
     .await?)
 }
 
+/// Returns operations that an interruption left unfinished: `approved` and `running`.
+///
+/// `pending_approval` is deliberately not included: it waits for a human and recovery leaves it
+/// untouched (S6-05). Oldest first.
+///
+/// # Errors
+/// Fails if the query cannot be executed.
+pub async fn interrupted(conn: &mut SqliteConnection) -> Result<Vec<Operation>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM operations WHERE status IN ('approved', 'running') \
+         ORDER BY created_at, op_id",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Moves an operation along the transitions of DATABASE.md 6.8.
 ///
 /// Sets `started_at` when the operation starts and `finished_at` when it ends.
@@ -603,6 +619,23 @@ pub async fn finish_item(
     .bind(completion.error_code)
     .execute(conn)
     .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Stores the snapshot identifier of a step that was created after the item row (S6-05).
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn set_snapshot(
+    conn: &mut SqliteConnection,
+    item_id: i64,
+    snapshot_id: Option<&str>,
+) -> Result<bool> {
+    let result = sqlx::query("UPDATE operation_items SET snapshot_id = ?2 WHERE item_id = ?1")
+        .bind(item_id)
+        .bind(snapshot_id)
+        .execute(conn)
+        .await?;
     Ok(result.rows_affected() > 0)
 }
 

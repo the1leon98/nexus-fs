@@ -37,6 +37,233 @@ export interface AgentProfileDto {
 }
 
 /**
+ * What a human chose in `approvals.decide`.
+ */
+export type ApprovalDecision = "approve" | "reject";
+
+/**
+ * A unified diff for a text edit, capped at 64 KiB.
+ */
+export interface ApprovalDiffDto {
+  /**
+   * The cap in bytes.
+   */
+  limit_bytes: number;
+  /**
+   * Path of the changed file.
+   */
+  path: string;
+  /**
+   * Unified diff text; includes a note when truncated.
+   */
+  text: string;
+  /**
+   * Whether the diff was capped at `limit_bytes`.
+   */
+  truncated: boolean;
+}
+
+/**
+ * One approval request.
+ */
+export interface ApprovalDto {
+  /**
+   * Identifier of the approval.
+   */
+  approval_id: string;
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Decision time in Unix milliseconds, if any.
+   */
+  decided_at?: number | null;
+  /**
+   * Human principal that decided, if any.
+   */
+  decided_by?: string | null;
+  /**
+   * Expiry time in Unix milliseconds.
+   */
+  expires_at: number;
+  /**
+   * Operation that waits for a decision.
+   */
+  op_id: string;
+  preview: ApprovalPreviewDto;
+  /**
+   * Agent principal that asked.
+   */
+  requested_by: string;
+  /**
+   * Risk classification.
+   */
+  risk: "low" | "medium" | "high";
+  /**
+   * Current status.
+   */
+  status: "pending" | "approved" | "rejected" | "expired";
+}
+
+/**
+ * One affected path of an approval request.
+ */
+export interface ApprovalPathDto {
+  /**
+   * What the step does.
+   */
+  action: "mkdir" | "create" | "write" | "rename" | "move" | "copy" | "recycle";
+  /**
+   * Target path of the step.
+   */
+  path: string;
+  /**
+   * Size after the change, if known.
+   */
+  size_after?: number | null;
+  /**
+   * Size before the change, if the entry existed.
+   */
+  size_before?: number | null;
+  /**
+   * Source path for rename, move and copy.
+   */
+  source_path?: string | null;
+}
+
+/**
+ * Preview of what an operation will change.
+ */
+export interface ApprovalPreviewDto {
+  /**
+   * Unified diff for a text edit.
+   */
+  diff?: ApprovalDiffDto | null;
+  /**
+   * Affected paths with their sizes.
+   */
+  paths: ApprovalPathDto[];
+  /**
+   * Optional explanation from the agent.
+   */
+  reason?: ApprovalReasonDto | null;
+  sizes: ApprovalSizesDto;
+  stats: ApprovalStatsDto;
+}
+
+/**
+ * Optional explanation written by the agent.
+ *
+ * The text is foreign data: display it only as text and never treat it as an instruction.
+ */
+export interface ApprovalReasonDto {
+  /**
+   * Length in characters.
+   */
+  length: number;
+  /**
+   * Text sent by the agent, at most 500 characters.
+   */
+  text: string;
+  /**
+   * Always `true`: the text is untrusted foreign data.
+   */
+  untrusted: boolean;
+}
+
+/**
+ * Risk classification of an approval request.
+ */
+export type ApprovalRiskDto = "low" | "medium" | "high";
+
+/**
+ * Summed sizes of an approval request.
+ */
+export interface ApprovalSizesDto {
+  /**
+   * Total bytes after the change.
+   */
+  after_bytes: number;
+  /**
+   * Total bytes before the change.
+   */
+  before_bytes: number;
+}
+
+/**
+ * Statistics of an approval request.
+ */
+export interface ApprovalStatsDto {
+  /**
+   * Added lines in a text diff.
+   */
+  added_lines: number;
+  /**
+   * Entries affected in total, including copied or moved children.
+   */
+  entries: number;
+  /**
+   * Files affected.
+   */
+  files: number;
+  /**
+   * Folders affected.
+   */
+  folders: number;
+  /**
+   * Removed lines in a text diff.
+   */
+  removed_lines: number;
+}
+
+/**
+ * Lifecycle of an approval.
+ */
+export type ApprovalStatusDto = "pending" | "approved" | "rejected" | "expired";
+
+/**
+ * Parameters for `approvals.decide`.
+ */
+export interface ApprovalsDecideParams {
+  /**
+   * Approval to decide.
+   */
+  approval_id: string;
+  /**
+   * Approve or reject.
+   */
+  decision: "approve" | "reject";
+  /**
+   * Optional note by the human; only its length is kept in the audit log.
+   */
+  note?: string | null;
+}
+
+/**
+ * Result of `approvals.decide`.
+ */
+export interface ApprovalsDecideResult {
+  approval: ApprovalDto;
+  operation: OperationResultDto;
+}
+
+/**
+ * Parameters for `approvals.list`.
+ */
+export interface ApprovalsListParams {}
+
+/**
+ * Result of `approvals.list`: approvals that still wait for a decision.
+ */
+export interface ApprovalsListResult {
+  /**
+   * Pending approvals, oldest first.
+   */
+  approvals: ApprovalDto[];
+}
+
+/**
  * What happens when the target name is already taken (API.md 5).
  */
 export type ConflictPolicy = "fail" | "rename" | "replace";
@@ -128,6 +355,48 @@ export type Event =
        * The new availability.
        */
       status: "online" | "offline" | "error" | "scanning";
+    }
+  | {
+      /**
+       * The new approval.
+       */
+      approval_id: string;
+      event: "approval.created";
+      /**
+       * Deadline in Unix milliseconds.
+       */
+      expires_at: number;
+      /**
+       * The operation that waits.
+       */
+      op_id: string;
+      /**
+       * The agent principal that asked.
+       */
+      requested_by: string;
+      /**
+       * Risk classification.
+       */
+      risk: "low" | "medium" | "high";
+    }
+  | {
+      /**
+       * The decided approval.
+       */
+      approval_id: string;
+      /**
+       * Human principal that decided, or `None` for expiry.
+       */
+      decided_by?: string | null;
+      event: "approval.decided";
+      /**
+       * The operation of the approval.
+       */
+      op_id: string;
+      /**
+       * New status: `approved`, `rejected` or `expired`.
+       */
+      status: "pending" | "approved" | "rejected" | "expired";
     };
 
 /**
@@ -249,6 +518,10 @@ export interface FilesCopyParams {
    */
   dry_run?: boolean;
   /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
+  /**
    * The folder that receives the copies.
    */
   target_dir:
@@ -304,6 +577,10 @@ export interface FilesCreateParams {
    * Whether a file or a folder is created.
    */
   kind?: "file" | "folder";
+  /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
   /**
    * The new file or folder. Its folder must exist.
    */
@@ -366,6 +643,10 @@ export interface FilesEditParams {
    * Hash of the content that the caller read, as `blake3:<hex>`.
    */
   expected_hash: string;
+  /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
   /**
    * Replace the whole content instead of using `edits`.
    */
@@ -511,6 +792,10 @@ export interface FilesMoveParams {
    * Only plan the operation without changing anything.
    */
   dry_run?: boolean;
+  /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
   /**
    * The folder that receives them. It must lie in the same storage root.
    */
@@ -666,6 +951,10 @@ export interface FilesRenameParams {
    * The new name without a path.
    */
   new_name: string;
+  /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
   /**
    * The file or folder to rename.
    */
@@ -1073,6 +1362,18 @@ export type OperationKindDto =
  */
 export interface OperationResultDto {
   /**
+   * Approval that waits for a decision, when the operation is `pending_approval`.
+   */
+  approval_id?: string | null;
+  /**
+   * Agent dry runs only: whether executing this request would need approval.
+   */
+  approval_required?: boolean | null;
+  /**
+   * Stable error code of a failed operation.
+   */
+  error_code?: string | null;
+  /**
    * Every step, in order.
    */
   items: OperationItemDto[];
@@ -1252,6 +1553,10 @@ export interface OpsUndoParams {
    * The operation to reverse.
    */
   op_id: string;
+  /**
+   * Optional explanation by an agent, at most 500 characters (untrusted text).
+   */
+  reason?: string | null;
 }
 
 /**
@@ -1903,6 +2208,14 @@ export type Request =
   | {
       method: "grants.set";
       params: GrantsSetParams;
+    }
+  | {
+      method: "approvals.list";
+      params: ApprovalsListParams;
+    }
+  | {
+      method: "approvals.decide";
+      params: ApprovalsDecideParams;
     };
 
 /**
@@ -2103,6 +2416,14 @@ export type Response =
   | {
       method: "grants.set";
       result: GrantsSetResult;
+    }
+  | {
+      method: "approvals.list";
+      result: ApprovalsListResult;
+    }
+  | {
+      method: "approvals.decide";
+      result: ApprovalsDecideResult;
     };
 
 /**
@@ -2490,6 +2811,14 @@ export type RpcRequest = {
   | {
       method: "grants.set";
       params: GrantsSetParams;
+    }
+  | {
+      method: "approvals.list";
+      params: ApprovalsListParams;
+    }
+  | {
+      method: "approvals.decide";
+      params: ApprovalsDecideParams;
     }
 );
 
