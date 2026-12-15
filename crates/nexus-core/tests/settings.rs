@@ -101,7 +101,11 @@ async fn defaults_are_returned_and_can_be_changed() {
         Setup::setting(&all, "user.display_name").value,
         SettingValue::Text(String::new())
     );
-    assert_eq!(all.settings.len(), 4);
+    assert_eq!(
+        Setup::setting(&all, "daemon.idle_shutdown_minutes").value,
+        SettingValue::Number(10)
+    );
+    assert_eq!(all.settings.len(), 5);
 
     let subset = setup
         .get(Some(vec!["index.content.enabled"]))
@@ -189,10 +193,41 @@ async fn unknown_keys_types_and_ranges_are_rejected() {
             .set("user.display_name", SettingValue::Number(7))
             .await
             .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("daemon.idle_shutdown_minutes", SettingValue::Number(-1))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set(
+                "daemon.idle_shutdown_minutes",
+                SettingValue::Number(7 * 24 * 60 + 1),
+            )
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("daemon.idle_shutdown_minutes", SettingValue::Bool(true))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
     ] {
         assert_eq!(result.unwrap_err().code, ErrorCode::InvalidArgument);
     }
-    assert_eq!(setup.get(None).await.unwrap().settings.len(), 4);
+    assert_eq!(setup.get(None).await.unwrap().settings.len(), 5);
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn the_idle_shutdown_minutes_allow_zero_and_integer_minutes() {
+    let setup = Setup::new().await;
+    for minutes in [0, 1, 42, 7 * 24 * 60] {
+        let set = setup
+            .set(
+                "daemon.idle_shutdown_minutes",
+                SettingValue::Number(minutes),
+            )
+            .await
+            .unwrap();
+        assert_eq!(set.setting.value, SettingValue::Number(minutes));
+    }
     setup.close().await;
 }
 

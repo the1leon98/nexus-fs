@@ -7,10 +7,21 @@ license.workspace = true
 [dependencies]
 nexus-core = { path = "../../crates/nexus-core" }
 nexus-ipc = { path = "../../crates/nexus-ipc" }
+tokio = { workspace = true, features = ["signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+tracing-appender = "0.2"
 
 [dev-dependencies]
 tempfile = { workspace = true }
 tokio = { workspace = true }
+sqlx = { workspace = true }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [lints]
 workspace = true

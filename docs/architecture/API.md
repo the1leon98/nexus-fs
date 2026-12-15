@@ -244,11 +244,13 @@ Tags und UI-Daten (S4-05, D-128, D-138):
 - Jedes Ziel ist ein `PathRef` und muss im Index stehen; sonst `NOT_FOUND` mit `details.reason = "not_indexed"`.
   Jede Änderung schreibt ein Audit-Ereignis (`settings_changed` mit Ziel `tags.*` bzw. `ui.*`).
 - `files.list` und `files.get_metadata` liefern `tags[]` (Name, Farbe) und `color` mit, wenn der Eintrag im Index steht.
-- `settings.get` / `settings.set` kennen `index.content.enabled`, `index.content.max_bytes`, `user.display_name` und
-  `ui.window_state`. `ui.window_state` ist undurchsichtiger Text (JSON, höchstens 400 Zeichen) mit Größe, Position und
-  „maximiert“ des Hauptfensters; der Desktop-Host liest und schreibt ihn über dieselben beiden Methoden wie jede
-  Oberfläche, damit ab S6-03 nur der Transport getauscht werden muss (S6-00). Unbekannte Schlüssel, falsche Typen und
-  Werte außerhalb des Bereichs sind `INVALID_ARGUMENT`.
+- `settings.get` / `settings.set` kennen `index.content.enabled`, `index.content.max_bytes`, `user.display_name`,
+  `ui.window_state` und `daemon.idle_shutdown_minutes`. `ui.window_state` ist undurchsichtiger Text (JSON, höchstens 400 Zeichen) mit Größe, Position und
+  "maximiert" des Hauptfensters; der Desktop-Host liest und schreibt ihn über dieselben beiden Methoden wie jede
+  Oberfläche, damit ab S6-03 nur der Transport getauscht werden muss (S6-00). `daemon.idle_shutdown_minutes` ist eine
+  ganze Zahl von 0 bis 10080 (Standard 10, 0 = nie): nach so vielen Minuten ohne Clients, Anfragen und offene
+  `approved`/`running`-Operationen beendet sich `nexusd` (S6-02; `pending_approval` zählt nicht). Unbekannte Schlüssel,
+  falsche Typen und Werte außerhalb des Bereichs sind `INVALID_ARGUMENT`.
 
 Agentenprofile und Rechte (S6-04, nur `user:desktop`):
 - `profiles.list` liefert `profiles[]`; `profiles.create { profile_id, display_name, enabled?, rate_limit_per_min?,

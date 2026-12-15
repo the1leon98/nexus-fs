@@ -27,22 +27,29 @@ pub const CONTENT_MAX_BYTES: &str = "index.content.max_bytes";
 pub const USER_DISPLAY_NAME: &str = "user.display_name";
 /// Window geometry of the desktop app as opaque text (S6-00).
 pub const UI_WINDOW_STATE: &str = "ui.window_state";
+/// Idle time in minutes after which `nexusd` stops; `0` means never (S6-02).
+pub const DAEMON_IDLE_SHUTDOWN_MINUTES: &str = "daemon.idle_shutdown_minutes";
 
 /// Default of [`CONTENT_MAX_BYTES`]: 2 MiB.
 pub const DEFAULT_CONTENT_MAX_BYTES: i64 = 2 * 1024 * 1024;
 /// Upper bound of [`CONTENT_MAX_BYTES`]: 20 MiB.
 pub const MAX_CONTENT_MAX_BYTES: i64 = 20 * 1024 * 1024;
+/// Default of [`DAEMON_IDLE_SHUTDOWN_MINUTES`].
+pub const DEFAULT_IDLE_SHUTDOWN_MINUTES: i64 = 10;
+/// Upper bound of [`DAEMON_IDLE_SHUTDOWN_MINUTES`]: seven days.
+pub const MAX_IDLE_SHUTDOWN_MINUTES: i64 = 7 * 24 * 60;
 /// Longest accepted display name.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 40;
 /// Longest accepted window state. The host writes a short JSON object.
 pub const MAX_WINDOW_STATE_CHARS: usize = 400;
 
 /// Every setting that clients may use.
-pub const ALLOWED_KEYS: [&str; 4] = [
+pub const ALLOWED_KEYS: [&str; 5] = [
     CONTENT_ENABLED,
     CONTENT_MAX_BYTES,
     USER_DISPLAY_NAME,
     UI_WINDOW_STATE,
+    DAEMON_IDLE_SHUTDOWN_MINUTES,
 ];
 
 enum Definition {
@@ -103,6 +110,11 @@ fn definition(key: &str) -> Option<Definition> {
         UI_WINDOW_STATE => Some(Definition::Text {
             default: "",
             max: MAX_WINDOW_STATE_CHARS,
+        }),
+        DAEMON_IDLE_SHUTDOWN_MINUTES => Some(Definition::Number {
+            default: DEFAULT_IDLE_SHUTDOWN_MINUTES,
+            min: 0,
+            max: MAX_IDLE_SHUTDOWN_MINUTES,
         }),
         _ => None,
     }

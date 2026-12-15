@@ -9,7 +9,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use nexus_protocol::{
@@ -93,6 +93,27 @@ pub struct PipeServer {
     shutdown: watch::Sender<bool>,
     task: Option<JoinHandle<()>>,
     dropped_events: Arc<AtomicU64>,
+    connections: Arc<AtomicUsize>,
+}
+
+/// Keeps the connection counter of a [`PipeServer`] correct for the lifetime of a connection.
+struct ConnectionGuard {
+    connections: Arc<AtomicUsize>,
+}
+
+impl ConnectionGuard {
+    fn new(connections: &Arc<AtomicUsize>) -> Self {
+        connections.fetch_add(1, Ordering::SeqCst);
+        Self {
+            connections: Arc::clone(connections),
+        }
+    }
+}
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.connections.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for PipeServer {
@@ -133,7 +154,9 @@ impl PipeServer {
         let config = Arc::new(config);
         let (shutdown, shutdown_rx) = watch::channel(false);
         let dropped_events = Arc::new(AtomicU64::new(0));
+        let connections = Arc::new(AtomicUsize::new(0));
         let task_dropped = Arc::clone(&dropped_events);
+        let task_connections = Arc::clone(&connections);
         let task_pipe_name = pipe_name.clone();
         let task = tokio::spawn(async move {
             accept_loop(
@@ -146,6 +169,7 @@ impl PipeServer {
                 events,
                 shutdown_rx,
                 task_dropped,
+                task_connections,
             )
             .await;
         });
@@ -155,6 +179,7 @@ impl PipeServer {
             shutdown,
             task: Some(task),
             dropped_events,
+            connections,
         })
     }
 
@@ -168,6 +193,12 @@ impl PipeServer {
     #[must_use]
     pub fn dropped_events(&self) -> u64 {
         self.dropped_events.load(Ordering::Relaxed)
+    }
+
+    /// Returns how many client connections are currently accepted and not yet closed.
+    #[must_use]
+    pub fn active_connections(&self) -> usize {
+        self.connections.load(Ordering::SeqCst)
     }
 
     /// Stops accepting new connections and closes the listening instance.
@@ -208,6 +239,7 @@ async fn accept_loop(
     events: Arc<dyn EventSource>,
     mut shutdown: watch::Receiver<bool>,
     dropped_events: Arc<AtomicU64>,
+    connections: Arc<AtomicUsize>,
 ) {
     loop {
         if *shutdown.borrow() {
@@ -241,7 +273,9 @@ async fn accept_loop(
         let connection_events = Arc::clone(&events);
         let connection_config = Arc::clone(&config);
         let connection_dropped = Arc::clone(&dropped_events);
+        let connection_guard = ConnectionGuard::new(&connections);
         tokio::spawn(async move {
+            let _connection_guard = connection_guard;
             handle_connection(
                 connected_instance,
                 connection_handler,

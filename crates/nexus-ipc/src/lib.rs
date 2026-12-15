@@ -11,13 +11,16 @@
 
 pub mod framing;
 pub mod in_process;
+pub mod launcher;
 pub mod pipe_client;
 pub mod pipe_server;
 pub mod security;
 pub mod transport;
 
 pub use in_process::InProcessTransport;
-pub use nexus_protocol::{Request, RequestContext, Response};
+pub use launcher::{connect_or_spawn, connect_or_spawn_at};
+pub use nexus_protocol;
+pub use nexus_protocol::{ErrorCode, NexusError, Principal, Request, RequestContext, Response};
 pub use pipe_client::PipeClient;
 pub use pipe_server::{
     EventSource, PipeServer, PipeServerConfig, PrincipalResolver, ResolverFuture,
@@ -56,6 +59,29 @@ pub enum PipeError {
     /// The connection was closed before a response arrived.
     #[error("the pipe connection was closed")]
     Closed,
+}
+
+impl PipeError {
+    /// Whether binding the pipe failed because another instance already owns the pipe name.
+    ///
+    /// Windows reports this as `ERROR_ACCESS_DENIED` or `ERROR_PIPE_BUSY` depending on the
+    /// creation flags and the existing instance.
+    #[must_use]
+    pub fn is_pipe_occupied(&self) -> bool {
+        let is_code = |code: Option<u32>| matches!(code, Some(5 | 231));
+        match self {
+            Self::Windows(error) => {
+                let raw = error.code().0 as u32;
+                is_code(Some(raw & 0xFFFF))
+            }
+            Self::Io(error) => is_code(
+                error
+                    .raw_os_error()
+                    .and_then(|code| u32::try_from(code).ok()),
+            ),
+            _ => false,
+        }
+    }
 }
 
 #[cfg(test)]

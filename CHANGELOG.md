@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `nexusd` daemon lifecycle (S6-02): one instance per user and data folder. The daemon binds the
+  named pipe first (an occupied pipe exits with code 2 and a log line), starts the core (migrations,
+  recovery, roots, background indexer and watchers) and answers requests that arrive during start-up
+  only after the core is ready (at most 30 s). `session.hello` resolves `desktop`/`cli` to `user:*`
+  and `mcp` to `agent:<profile>` only when the profile exists and is enabled. `nexus-ipc` gains the
+  start-on-demand launcher `connect_or_spawn` / `connect_or_spawn_at` (also `PipeClient::connect_or_spawn()`):
+  it starts `nexusd.exe` next to the own executable detached without a console window
+  (`DETACHED_PROCESS | CREATE_NO_WINDOW`), inherits the environment including `NEXUS_DATA_DIR`, retries
+  five times with backoff and still verifies the server executable. Idle shutdown uses the new setting
+  `daemon.idle_shutdown_minutes` (default 10, 0 = never) or `nexusd --idle-seconds N` for tests and
+  waits until no client is connected, no request is in flight and no operation is `approved` or
+  `running`; `pending_approval` does not keep the daemon alive. On idle timeout, Ctrl+C/Ctrl+Break,
+  console close, logoff or shutdown new requests receive `SHUTTING_DOWN`, in-flight requests finish
+  within 30 s, watchers stop and closing the database checkpoints the WAL. Logs rotate daily with
+  `tracing-appender` in `<data folder>/logs/nexusd.log.<date>` (seven files kept) and never contain
+  file contents, secrets or approval reasons. Release builds have no console window. `PipeServer`
+  reports `active_connections()` and `PipeError::is_pipe_occupied()`.
 - Windows named-pipe transport and `session.hello` handshake (S6-01). `PipeServer` binds
   `\\.\pipe\nexus-v1-<user SID>` (with `-<first 16 hex characters of blake3(normalized data dir)>`
   when `NEXUS_DATA_DIR` is set), uses a protected DACL with exactly one full-access entry for the

@@ -14,7 +14,16 @@ the core (`nexus-core`). A host connects the two with a small adapter, as requir
   per-connection buffer, and server executable verification in the client.
 
 The server receives a `Handler`, a `PrincipalResolver` and an `EventSource`; it never depends on
-`nexus-core`.
+`nexus-core`. `PipeServer::active_connections()` reports how many clients are currently connected.
+
+## Starting the server on demand
+
+`nexus_ipc::launcher` (also available as `PipeClient::connect_or_spawn()`) tries to connect first.
+If no server is listening, it starts `nexusd.exe` next to the current executable detached and
+without a console window (`DETACHED_PROCESS | CREATE_NO_WINDOW`), retries five times with backoff
+and verifies the server executable on every attempt. The environment, including `NEXUS_DATA_DIR`,
+is inherited unchanged. `connect_or_spawn_at(path)` exists for hosts with a different layout and
+for integration tests.
 
 ## Wiring the core
 

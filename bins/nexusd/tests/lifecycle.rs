@@ -1,0 +1,390 @@
+//! Lifecycle integration tests for `nexusd` (S6-02).
+//!
+//! Every test uses its own temporary data folder, which also gets its own pipe name, so no test
+//! talks to the real daemon or to another test.
+
+#![allow(unsafe_code)]
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::fs;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use common::{Daemon, nexusd_executable, read_logs, session_hello, system_status};
+use nexus_ipc::nexus_protocol::{
+    ClientKind, ConflictPolicy, CreateKind, ErrorCode, FilesCreateParams, FilesReadParams,
+    GrantsSetParams, OperationStatusDto, PathRef, ProfilesCreateParams, Request, Response,
+    RootsAddParams, SettingValue, SettingsGetParams, SettingsSetParams,
+};
+use nexus_ipc::{PipeClient, Transport};
+use sqlx::Connection;
+use sqlx::sqlite::SqliteConnectOptions;
+
+const EXIT_TIMEOUT: Duration = Duration::from_secs(20);
+
+async fn open_database(data_dir: &Path) -> sqlx::SqliteConnection {
+    let options = SqliteConnectOptions::new()
+        .filename(data_dir.join("database").join("nexus.db"))
+        .create_if_missing(false)
+        .busy_timeout(Duration::from_secs(5));
+    sqlx::SqliteConnection::connect_with(&options)
+        .await
+        .expect("open test database")
+}
+
+async fn insert_operation(data_dir: &Path, op_id: &str, status: &str) {
+    let mut conn = open_database(data_dir).await;
+    sqlx::query(
+        "INSERT INTO operations \
+         (op_id, kind, status, principal, session_id, summary, request_json, created_at) \
+         VALUES (?1, 'create_file', ?2, 'user:desktop', 'test', 'open operation', '{}', 1)",
+    )
+    .bind(op_id)
+    .bind(status)
+    .execute(&mut conn)
+    .await
+    .expect("insert test operation");
+    conn.close().await.expect("close test database connection");
+}
+
+async fn finish_operation(data_dir: &Path, op_id: &str) {
+    let mut conn = open_database(data_dir).await;
+    sqlx::query("UPDATE operations SET status = 'succeeded', finished_at = 2 WHERE op_id = ?1")
+        .bind(op_id)
+        .execute(&mut conn)
+        .await
+        .expect("finish test operation");
+    conn.close().await.expect("close test database connection");
+}
+
+async fn open_operation_keeps_daemon_alive(status: &str, op_id: &str) {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    insert_operation(&data_dir, op_id, status).await;
+    drop(client);
+
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(
+        daemon.is_running(),
+        "an {status} operation must keep the daemon alive past the idle timeout"
+    );
+
+    finish_operation(&data_dir, op_id).await;
+    let exit = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(exit.code(), Some(0));
+}
+
+#[tokio::test]
+async fn approved_operation_keeps_daemon_alive() {
+    open_operation_keeps_daemon_alive("approved", "0190f7a0-0000-7000-8000-000000000001").await;
+}
+
+#[tokio::test]
+async fn running_operation_keeps_daemon_alive() {
+    open_operation_keeps_daemon_alive("running", "0190f7a0-0000-7000-8000-000000000002").await;
+}
+
+async fn add_root(client: &PipeClient, path: &Path) -> nexus_ipc::nexus_protocol::RootId {
+    let response = client
+        .call(Request::RootsAdd(RootsAddParams {
+            path: path.to_string_lossy().into_owned(),
+            display_name: Some("Test root".to_owned()),
+        }))
+        .await
+        .expect("roots.add succeeds");
+    match response {
+        Response::RootsAdd(root) => root.root_id,
+        other => panic!("wrong response: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn idle_daemon_stops_and_logs_the_reason() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (client, hello) = daemon.connect_ready(ClientKind::Cli, None).await;
+    assert_eq!(hello.principal, "user:cli");
+    assert!(system_status(&client).await.is_ok());
+    drop(client);
+
+    let status = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(status.code(), Some(0), "idle shutdown must exit cleanly");
+    let logs = read_logs(&data_dir);
+    assert!(logs.contains("nexusd ready"), "{logs}");
+    assert!(logs.contains("reason=\"idle\""), "{logs}");
+    assert!(logs.contains("nexusd stopped"), "{logs}");
+}
+
+#[tokio::test]
+async fn second_instance_exits_with_code_2_and_logs_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let mut first = Daemon::spawn(&data_dir, 30);
+    let (_client, _hello) = first.connect_ready(ClientKind::Desktop, None).await;
+
+    let second = Command::new(nexusd_executable())
+        .args(["--idle-seconds", "30"])
+        .env("NEXUS_DATA_DIR", &data_dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn second nexusd");
+    let output = tokio::task::spawn_blocking(move || {
+        let mut second = second;
+        second.wait().expect("wait for second nexusd")
+    })
+    .await
+    .unwrap();
+    assert_eq!(output.code(), Some(2));
+    assert!(first.is_running(), "the first instance must keep running");
+    let logs = read_logs(&data_dir);
+    assert!(logs.contains("already_running"), "{logs}");
+}
+
+#[tokio::test]
+async fn connected_client_keeps_daemon_alive() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (client, _hello) = daemon.connect_ready(ClientKind::Desktop, None).await;
+
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(
+        daemon.is_running(),
+        "a connected client must keep the daemon alive past the idle timeout"
+    );
+
+    drop(client);
+    let status = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(status.code(), Some(0));
+}
+
+#[tokio::test]
+async fn two_data_folders_get_two_independent_daemons() {
+    let temp_a = tempfile::tempdir().unwrap();
+    let temp_b = tempfile::tempdir().unwrap();
+    let data_a = temp_a.path().join("data");
+    let data_b = temp_b.path().join("data");
+    let mut daemon_a = Daemon::spawn(&data_a, 1);
+    let mut daemon_b = Daemon::spawn(&data_b, 1);
+    assert_ne!(daemon_a.pipe_name, daemon_b.pipe_name);
+
+    let (client_a, hello_a) = daemon_a.connect_ready(ClientKind::Desktop, None).await;
+    let (client_b, hello_b) = daemon_b.connect_ready(ClientKind::Desktop, None).await;
+    assert_eq!(hello_a.principal, "user:desktop");
+    assert_eq!(hello_b.principal, "user:desktop");
+    assert_ne!(hello_a.session_id, hello_b.session_id);
+
+    client_a
+        .call(Request::SettingsSet(SettingsSetParams {
+            key: "user.display_name".to_owned(),
+            value: SettingValue::Text("Only A".to_owned()),
+        }))
+        .await
+        .expect("settings.set on A");
+    let response = client_b
+        .call(Request::SettingsGet(SettingsGetParams {
+            keys: Some(vec!["user.display_name".to_owned()]),
+        }))
+        .await
+        .expect("settings.get on B");
+    match response {
+        Response::SettingsGet(result) => assert_eq!(
+            result.settings[0].value,
+            SettingValue::Text(String::new()),
+            "the second daemon must use its own database"
+        ),
+        other => panic!("wrong response: {other:?}"),
+    }
+
+    drop(client_a);
+    drop(client_b);
+    assert_eq!(daemon_a.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+    assert_eq!(daemon_b.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+}
+
+#[tokio::test]
+async fn pending_approval_does_not_keep_the_daemon_alive() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let root_dir = temp.path().join("root");
+    fs::create_dir_all(&root_dir).unwrap();
+
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let root_id = add_root(&desktop, &root_dir).await;
+    desktop
+        .call(Request::ProfilesCreate(ProfilesCreateParams {
+            profile_id: "agent-a".to_owned(),
+            display_name: "Agent A".to_owned(),
+            enabled: Some(true),
+            rate_limit_per_min: None,
+            max_read_bytes: None,
+        }))
+        .await
+        .expect("profiles.create succeeds");
+    desktop
+        .call(Request::GrantsSet(GrantsSetParams {
+            profile_id: "agent-a".to_owned(),
+            root_id,
+            assign_root: true,
+            permission: None,
+            mode: None,
+        }))
+        .await
+        .expect("grants.set succeeds");
+
+    let (agent, hello) = daemon.connect_ready(ClientKind::Mcp, Some("agent-a")).await;
+    assert_eq!(hello.principal, "agent:agent-a");
+    let response = agent
+        .call(Request::FilesCreate(FilesCreateParams {
+            target: PathRef::Root {
+                root_id,
+                rel_path: "waiting.txt".to_owned(),
+            },
+            reason: Some("please create".to_owned()),
+            kind: CreateKind::File,
+            content: Some("content".to_owned()),
+            conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
+            dry_run: false,
+        }))
+        .await
+        .expect("files.create returns pending approval");
+    match response {
+        Response::FilesCreate(result) => {
+            assert_eq!(result.status, OperationStatusDto::PendingApproval);
+            assert!(result.approval_id.is_some());
+        }
+        other => panic!("wrong response: {other:?}"),
+    }
+
+    drop(agent);
+    drop(desktop);
+    let status = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(
+        status.code(),
+        Some(0),
+        "pending_approval must not keep the daemon alive"
+    );
+}
+
+#[tokio::test]
+async fn logs_never_contain_file_content() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let root_dir = temp.path().join("root");
+    fs::create_dir_all(&root_dir).unwrap();
+    let secret = "UNIQUE_FILE_CONTENT_7f3a9c0b_NOT_FOR_LOGS";
+    fs::write(root_dir.join("secret.txt"), secret).unwrap();
+
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let root_id = add_root(&desktop, &root_dir).await;
+    let response = desktop
+        .call(Request::FilesRead(FilesReadParams {
+            target: PathRef::Root {
+                root_id,
+                rel_path: "secret.txt".to_owned(),
+            },
+            offset: 0,
+            max_bytes: None,
+            encoding: Default::default(),
+        }))
+        .await
+        .expect("files.read succeeds");
+    match response {
+        Response::FilesRead(result) => assert_eq!(result.content, secret),
+        other => panic!("wrong response: {other:?}"),
+    }
+
+    drop(desktop);
+    let status = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(status.code(), Some(0));
+    let logs = read_logs(&data_dir);
+    assert!(!logs.is_empty(), "the daemon must write a log file");
+    assert!(
+        !logs.contains(secret),
+        "the log must not contain file content: {logs}"
+    );
+}
+
+#[tokio::test]
+async fn unknown_agent_profile_is_rejected_and_inactive_profile_too() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+
+    let rejected = daemon.connect().await;
+    let error = session_hello(&rejected, ClientKind::Mcp, Some("missing"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
+    drop(rejected);
+
+    desktop
+        .call(Request::ProfilesCreate(ProfilesCreateParams {
+            profile_id: "disabled".to_owned(),
+            display_name: "Disabled".to_owned(),
+            enabled: Some(false),
+            rate_limit_per_min: None,
+            max_read_bytes: None,
+        }))
+        .await
+        .expect("profiles.create succeeds");
+    let inactive = daemon.connect().await;
+    let error = session_hello(&inactive, ClientKind::Mcp, Some("disabled"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
+    drop(inactive);
+    drop(desktop);
+    assert_eq!(daemon.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+}
+
+#[tokio::test]
+async fn ctrl_break_shuts_the_daemon_down_cleanly() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let exe = nexusd_executable();
+    let child = Command::new(&exe)
+        .args(["--idle-seconds", "30"])
+        .env("NEXUS_DATA_DIR", &data_dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        // A new process group receives the break without affecting the test process.
+        .creation_flags(0x0000_0200)
+        .spawn()
+        .expect("spawn nexusd");
+    let mut daemon = Daemon {
+        child,
+        data_dir: data_dir.clone(),
+        exe,
+        pipe_name: nexus_ipc::pipe_name_for_data_dir(Some(&data_dir)).unwrap(),
+    };
+    let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let pid = daemon.child.id();
+    let sent = unsafe {
+        windows::Win32::System::Console::GenerateConsoleCtrlEvent(
+            windows::Win32::System::Console::CTRL_BREAK_EVENT,
+            pid,
+        )
+    };
+    assert!(sent.is_ok(), "GenerateConsoleCtrlEvent failed: {sent:?}");
+    drop(client);
+    let status = daemon.wait_for_exit(EXIT_TIMEOUT).await;
+    assert_eq!(status.code(), Some(0));
+    let logs = read_logs(&data_dir);
+    assert!(logs.contains("ctrl_break"), "{logs}");
+    assert!(logs.contains("nexusd stopped"), "{logs}");
+}

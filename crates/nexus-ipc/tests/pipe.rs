@@ -263,9 +263,36 @@ async fn second_server_with_the_same_name_is_rejected() {
         matches!(error, PipeError::Windows(_) | PipeError::Io(_)),
         "{error:?}"
     );
+    assert!(error.is_pipe_occupied(), "{error:?}");
     if let PipeError::Io(io_error) = &error {
         assert_eq!(io_error.raw_os_error(), Some(5), "{io_error:?}");
     }
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn active_connections_counts_open_clients() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (server, _handler, _event_tx) =
+        start_server(config(temp.path(), Duration::from_secs(2))).await;
+    assert_eq!(server.active_connections(), 0);
+
+    let client = PipeClient::connect_to(server.pipe_name(), &current_exe())
+        .await
+        .expect("client connects");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while server.active_connections() != 1 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(server.active_connections(), 1);
+
+    drop(client);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while server.active_connections() != 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(server.active_connections(), 0);
 
     server.shutdown().await;
 }

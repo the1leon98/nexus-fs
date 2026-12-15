@@ -232,6 +232,16 @@ impl PipeClient {
         })
     }
 
+    /// Connects to the pipe and starts `nexusd.exe` next to this executable when needed
+    /// (ARCHITECTURE.md 4.4, S6-02).
+    ///
+    /// # Errors
+    /// Returns the last connection error when the server cannot be reached after the retries,
+    /// or the error of starting the server process.
+    pub async fn connect_or_spawn() -> Result<Self, PipeError> {
+        crate::launcher::connect_or_spawn().await
+    }
+
     /// Returns a subscription to events sent by the server after `subscribe_events`.
     #[must_use]
     pub fn events(&self) -> broadcast::Receiver<Event> {
