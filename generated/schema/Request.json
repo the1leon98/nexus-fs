@@ -46,6 +46,85 @@
       "description": "Parameters for `approvals.list`.",
       "type": "object"
     },
+    "ClientDisplayDto": {
+      "additionalProperties": false,
+      "description": "Display information claimed by the client.\n\nThese values are shown on agent cards and never used for authorization or any other\ndecision (API.md 3).",
+      "properties": {
+        "locality": {
+          "description": "Locality claimed by the client, for example `cloud` or `local`.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Model claimed by the client, for example `Claude`.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider claimed by the client, for example `Anthropic`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "locality"
+      ],
+      "type": "object"
+    },
+    "ClientHelloDto": {
+      "additionalProperties": false,
+      "description": "Client identification sent in `session.hello`.",
+      "properties": {
+        "display": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientDisplayDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional display information for agent cards. Never used for authorization."
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind",
+          "description": "Kind of client software."
+        },
+        "name": {
+          "description": "Client name, for example `nexus-mcp`.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Client version, for example `0.1.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "ClientKind": {
+      "description": "The kind of client that opens a session.\n\nThe server derives the principal from this value; the client cannot send a principal of its\nown (API.md 3, SECURITY.md 2).",
+      "oneOf": [
+        {
+          "const": "desktop",
+          "description": "The desktop application (`user:desktop`).",
+          "type": "string"
+        },
+        {
+          "const": "cli",
+          "description": "The command-line client (`user:cli`).",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "A model context protocol client (`agent:<profile>`).",
+          "type": "string"
+        }
+      ]
+    },
     "ConflictPolicy": {
       "description": "What happens when the target name is already taken (API.md 5).",
       "oneOf": [
@@ -1383,6 +1462,32 @@
         }
       ]
     },
+    "SessionHelloParams": {
+      "additionalProperties": false,
+      "description": "Parameters of the `session.hello` handshake.\n\nUnknown fields are rejected so that a client cannot smuggle caller-context members into the\nhello message (SEC-20).",
+      "properties": {
+        "agent_profile": {
+          "description": "Agent profile identifier, required when `client.kind` is `mcp`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "client": {
+          "$ref": "#/$defs/ClientHelloDto",
+          "description": "Description of the calling client."
+        },
+        "protocol_version": {
+          "description": "Protocol version in `MAJOR.MINOR` form, for example `1.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "client"
+      ],
+      "type": "object"
+    },
     "SettingValue": {
       "anyOf": [
         {
@@ -1731,6 +1836,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A protocol request, tagged by its method name.\n\nSerialized form: `{\"method\": \"system.status\", \"params\": {}}`.",
   "oneOf": [
+    {
+      "description": "`session.hello`: first message of every connection; the server determines the principal.",
+      "properties": {
+        "method": {
+          "const": "session.hello",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SessionHelloParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
     {
       "description": "`system.status`: server version, uptime, and root status.",
       "properties": {

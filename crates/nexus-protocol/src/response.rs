@@ -19,6 +19,7 @@ use crate::methods::projects::{
 };
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::search::{SearchContentResult, SearchFilesResult};
+use crate::methods::session::SessionHelloResult;
 use crate::methods::settings::{SettingsGetResult, SettingsSetResult};
 use crate::methods::system::StatusInfo;
 use crate::methods::tags::{
@@ -39,6 +40,9 @@ use crate::request::Request;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "method", content = "result")]
 pub enum Response {
+    /// `session.hello`: the established session and server-determined principal.
+    #[serde(rename = "session.hello")]
+    SessionHello(SessionHelloResult),
     /// `system.status`: server version, uptime, and root status.
     #[serde(rename = "system.status")]
     SystemStatus(StatusInfo),

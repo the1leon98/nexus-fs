@@ -44,7 +44,8 @@ Server-Ereignis (Notification, ohne `id`):
 ```json
 { "jsonrpc": "2.0", "method": "event", "params": { "type": "op.status_changed", "op_id": "…", "status": "succeeded" } }
 ```
-Rahmung auf der Pipe: eine JSON-Nachricht pro Zeile (`\n`), UTF-8, max. 16 MiB pro Nachricht.
+Rahmung auf der Pipe: 4-Byte-Längenpräfix (little endian) + JSON-Nachricht, UTF-8, max. 16 MiB pro Nachricht.
+Die Länge wird geprüft, bevor Speicher reserviert wird; eine längere Nachricht schließt die Verbindung (S6-01).
 
 ## 3. Sitzung und Versionierung
 
@@ -60,6 +61,13 @@ Erste Nachricht jeder Verbindung **muss** sein:
 die Angaben sind vom Client behauptet und nicht überprüfbar.
 
 Antwort: `{ "session_id", "server_version", "protocol_version", "principal", "capabilities": [..] }`.
+
+`session.hello` muss auf der Pipe die erste Nachricht innerhalb von 5 s sein (unbekannte Felder → `INVALID_ARGUMENT`;
+ein Request vor `hello` wird abgewiesen). Der Server leitet den Principal aus `client.kind` und `agent_profile` über
+den Resolver des Hosts ab (`desktop`/`cli` → `user:*`, `mcp` → `agent:<profil>`, vorhandenes aktives Profil nötig;
+SEC-20). Nach `events.subscribe {}` schickt der Server JSON-RPC-Notifications
+`{ "jsonrpc": "2.0", "method": "event", "params": <Event> }`; der Puffer je Verbindung ist begrenzt, langsame Clients
+verlieren Events statt den Server zu blockieren (S6-01).
 
 Regeln:
 - Version `MAJOR.MINOR`. **MINOR** = nur Hinzufügungen (neue Methoden, neue optionale Felder).

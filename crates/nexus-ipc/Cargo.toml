@@ -6,9 +6,20 @@ license.workspace = true
 
 [dependencies]
 nexus-protocol = { path = "../nexus-protocol" }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util"] }
+blake3 = { workspace = true }
+tracing = { workspace = true }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
-tokio = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

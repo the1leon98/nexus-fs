@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "ClientDisplayDto": {
+      "additionalProperties": false,
+      "description": "Display information claimed by the client.\n\nThese values are shown on agent cards and never used for authorization or any other\ndecision (API.md 3).",
+      "properties": {
+        "locality": {
+          "description": "Locality claimed by the client, for example `cloud` or `local`.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Model claimed by the client, for example `Claude`.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider claimed by the client, for example `Anthropic`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "locality"
+      ],
+      "type": "object"
+    },
+    "ClientKind": {
+      "description": "The kind of client that opens a session.\n\nThe server derives the principal from this value; the client cannot send a principal of its\nown (API.md 3, SECURITY.md 2).",
+      "oneOf": [
+        {
+          "const": "desktop",
+          "description": "The desktop application (`user:desktop`).",
+          "type": "string"
+        },
+        {
+          "const": "cli",
+          "description": "The command-line client (`user:cli`).",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "A model context protocol client (`agent:<profile>`).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Client identification sent in `session.hello`.",
+  "properties": {
+    "display": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClientDisplayDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional display information for agent cards. Never used for authorization."
+    },
+    "kind": {
+      "$ref": "#/$defs/ClientKind",
+      "description": "Kind of client software."
+    },
+    "name": {
+      "description": "Client name, for example `nexus-mcp`.",
+      "type": "string"
+    },
+    "version": {
+      "description": "Client version, for example `0.1.0`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "name",
+    "version"
+  ],
+  "title": "ClientHelloDto",
+  "type": "object"
+}

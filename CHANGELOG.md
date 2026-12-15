@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Windows named-pipe transport and `session.hello` handshake (S6-01). `PipeServer` binds
+  `\\.\pipe\nexus-v1-<user SID>` (with `-<first 16 hex characters of blake3(normalized data dir)>`
+  when `NEXUS_DATA_DIR` is set), uses a protected DACL with exactly one full-access entry for the
+  current user SID, `first_pipe_instance(true)` and `reject_remote_clients(true)` on every
+  instance, and resolves the principal from `session.hello` through a host-supplied resolver
+  (`desktop`/`cli` -> `user:*`, `mcp` -> `agent:<profile>`); request fields never override it.
+  Messages use a 4-byte little-endian length prefix and are rejected above 16 MiB before any
+  payload allocation. The first message must be `session.hello` within 5 seconds (configurable for
+  tests); unknown fields return `INVALID_ARGUMENT`. After `events.subscribe`, events are sent as
+  JSON-RPC notifications from a bounded per-connection buffer; full buffers drop events with a
+  counter and log line instead of blocking the server. `PipeClient::connect(expected_server)`
+  verifies the server executable with `GetNamedPipeServerProcessId` and
+  `QueryFullProcessImageNameW` (normalized, case-insensitive, no environment bypass) and
+  implements `Transport`. Golden files, generated schemas (166) and TypeScript types include
+  `session.hello`.
 - Approval workflow for agent writes (S6-05): `files.create/edit/rename/move/copy` now follow the
   grant mode. `allow` executes directly; `approval_required` stores the operation as
   `pending_approval` with its plan and `pre_*` values and adds an `approvals` row for 24 hours.

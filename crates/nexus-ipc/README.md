@@ -4,11 +4,17 @@ Transport layer for the NEXUS protocol. The crate knows the protocol (`nexus-pro
 the core (`nexus-core`). A host connects the two with a small adapter, as required by
 `docs/architecture/ARCHITECTURE.md` 3.1.
 
-## Current transports
+## Transports
 
-- `InProcessTransport` calls a `Handler` in the current process. It is used while the core runs
-  inside the desktop application (Sprint 1-5).
-- A Windows named-pipe transport is added in Sprint 6 and implements the same `Transport` trait.
+- `InProcessTransport` calls a `Handler` in the current process. It is used in tests and while a
+  host runs the core in-process.
+- `PipeServer` and `PipeClient` implement the Windows named-pipe transport (S6-01): a protected
+  DACL for the current user only, `session.hello` with a host-supplied `PrincipalResolver`,
+  length-prefixed JSON-RPC frames (16 MiB limit), `events.subscribe` notifications with a bounded
+  per-connection buffer, and server executable verification in the client.
+
+The server receives a `Handler`, a `PrincipalResolver` and an `EventSource`; it never depends on
+`nexus-core`.
 
 ## Wiring the core
 

@@ -78,7 +78,8 @@ nexus-db      → nexus-protocol
 nexus-index   → nexus-filesystem, nexus-db, nexus-protocol
 nexus-ai      → nexus-protocol
 nexus-core    → nexus-filesystem, nexus-db, nexus-index, nexus-ai, nexus-protocol
-nexus-ipc     → nexus-protocol            (kennt den Core NICHT; Server bekommt einen Handler übergeben)
+nexus-ipc     → nexus-protocol, tokio, windows, serde_json, blake3, tracing, thiserror
+              (kennt den Core NICHT; Server bekommt Handler, Principal-Resolver und Event-Quelle übergeben)
 
 Programme:
 nexusd         → nexus-core, nexus-ipc
@@ -191,7 +192,8 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
   Handshake `session.hello`, Weiterleiten von Server-Events.
 - **Öffentliche Schnittstelle:** `trait Transport { async fn call(Request) -> Result<Response, NexusError>; fn events() }`,
   `PipeServer::bind(handler)`, `PipeClient::connect_or_spawn()`.
-- **Abhängigkeiten:** nexus-protocol, tokio (net/named_pipe), serde_json, windows (ACL, Prozess-ID).
+- **Abhängigkeiten:** nexus-protocol, tokio (net/named_pipe), serde_json, windows (ACL, Prozess-ID),
+  blake3 (Pipe-Name je Datenordner), tracing (Logzeile bei verworfenen Events), thiserror.
 - **Verboten:** nexus-core (bekommt Handler als `Arc<dyn Handler>` übergeben), nexus-filesystem, nexus-db.
 - **Tests:** Roundtrip über echte Pipe; zweite Server-Instanz wird abgewiesen; Client einer
   anderen Sitzung/eines anderen Benutzers wird abgewiesen (manueller Testfall).
@@ -237,7 +239,8 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - Der In-Process-Transport bleibt für Tests erhalten.
 
 ### 4.4 Lebenszyklus von nexusd
-- Pro Windows-Benutzer genau eine Instanz (Pipe `\\.\pipe\nexus-v1-<Benutzer-SID>` mit
+- Pro Windows-Benutzer genau eine Instanz (Pipe `\\.\pipe\nexus-v1-<Benutzer-SID>`, mit gesetztem
+  `NEXUS_DATA_DIR` zusätzlich `-<16 Hex-Zeichen von blake3 des normalisierten Datenordners>`, und
   `FILE_FLAG_FIRST_PIPE_INSTANCE`). Kein Windows-Dienst (der liefe als SYSTEM bzw. in Sitzung 0 –
   falsche Rechte für Benutzerdateien).
 - Start bei Bedarf: Jeder Client versucht zu verbinden; schlägt das fehl, startet er `nexusd`

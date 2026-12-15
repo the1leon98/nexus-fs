@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The kind of client that opens a session.\n\nThe server derives the principal from this value; the client cannot send a principal of its\nown (API.md 3, SECURITY.md 2).",
+  "oneOf": [
+    {
+      "const": "desktop",
+      "description": "The desktop application (`user:desktop`).",
+      "type": "string"
+    },
+    {
+      "const": "cli",
+      "description": "The command-line client (`user:cli`).",
+      "type": "string"
+    },
+    {
+      "const": "mcp",
+      "description": "A model context protocol client (`agent:<profile>`).",
+      "type": "string"
+    }
+  ],
+  "title": "ClientKind"
+}

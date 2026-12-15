@@ -856,7 +856,7 @@ async fn method_table_denies_agents_without_grants_and_cli_for_desktop_methods()
     for request in Request::sample_requests() {
         let method = request.method_name();
         let response = setup.core.handle(&agent_context, request).await;
-        if method == "system.status" {
+        if method == "system.status" || method == "session.hello" {
             assert!(response.is_ok(), "{method}: {response:?}");
         } else {
             let error = response.expect_err(&format!(

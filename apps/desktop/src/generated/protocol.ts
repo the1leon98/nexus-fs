@@ -264,6 +264,57 @@ export interface ApprovalsListResult {
 }
 
 /**
+ * Display information claimed by the client.
+ *
+ * These values are shown on agent cards and never used for authorization or any other
+ * decision (API.md 3).
+ */
+export interface ClientDisplayDto {
+  /**
+   * Locality claimed by the client, for example `cloud` or `local`.
+   */
+  locality: string;
+  /**
+   * Model claimed by the client, for example `Claude`.
+   */
+  model: string;
+  /**
+   * Provider claimed by the client, for example `Anthropic`.
+   */
+  provider: string;
+}
+
+/**
+ * Client identification sent in `session.hello`.
+ */
+export interface ClientHelloDto {
+  /**
+   * Optional display information for agent cards. Never used for authorization.
+   */
+  display?: ClientDisplayDto | null;
+  /**
+   * Kind of client software.
+   */
+  kind: "desktop" | "cli" | "mcp";
+  /**
+   * Client name, for example `nexus-mcp`.
+   */
+  name: string;
+  /**
+   * Client version, for example `0.1.0`.
+   */
+  version: string;
+}
+
+/**
+ * The kind of client that opens a session.
+ *
+ * The server derives the principal from this value; the client cannot send a principal of its
+ * own (API.md 3, SECURITY.md 2).
+ */
+export type ClientKind = "desktop" | "cli" | "mcp";
+
+/**
  * What happens when the target name is already taken (API.md 5).
  */
 export type ConflictPolicy = "fail" | "rename" | "replace";
@@ -2018,6 +2069,10 @@ export interface RecoveryStatusInfo {
  */
 export type Request =
   | {
+      method: "session.hello";
+      params: SessionHelloParams;
+    }
+  | {
       method: "system.status";
       params: SystemStatusParams;
     }
@@ -2225,6 +2280,10 @@ export type Request =
  * method tag never appears on the wire.
  */
 export type Response =
+  | {
+      method: "session.hello";
+      result: SessionHelloResult;
+    }
   | {
       method: "system.status";
       result: StatusInfo;
@@ -2621,6 +2680,10 @@ export type RpcRequest = {
   jsonrpc: "2.0";
 } & (
   | {
+      method: "session.hello";
+      params: SessionHelloParams;
+    }
+  | {
       method: "system.status";
       params: SystemStatusParams;
     }
@@ -3015,6 +3078,50 @@ export interface SearchResult {
  * Order of search results.
  */
 export type SearchSort = "relevance" | "name" | "modified" | "size";
+
+/**
+ * Parameters of the `session.hello` handshake.
+ *
+ * Unknown fields are rejected so that a client cannot smuggle caller-context members into the
+ * hello message (SEC-20).
+ */
+export interface SessionHelloParams {
+  /**
+   * Agent profile identifier, required when `client.kind` is `mcp`.
+   */
+  agent_profile?: string | null;
+  client: ClientHelloDto;
+  /**
+   * Protocol version in `MAJOR.MINOR` form, for example `1.0`.
+   */
+  protocol_version: string;
+}
+
+/**
+ * Result of a successful `session.hello` handshake.
+ */
+export interface SessionHelloResult {
+  /**
+   * Protocol methods and transport capabilities the server accepts.
+   */
+  capabilities: string[];
+  /**
+   * Server-determined principal, for example `user:desktop` or `agent:coding-agent`.
+   */
+  principal: string;
+  /**
+   * Protocol version spoken by the server.
+   */
+  protocol_version: string;
+  /**
+   * Version of the running NEXUS server.
+   */
+  server_version: string;
+  /**
+   * Identifier of the new session on this connection.
+   */
+  session_id: string;
+}
 
 /**
  * Identifier of a client session.

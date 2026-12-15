@@ -2428,8 +2428,14 @@ dependencies = [
 name = "nexus-ipc"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "nexus-protocol",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
+ "tracing",
+ "windows",
 ]
 
 [[package]]

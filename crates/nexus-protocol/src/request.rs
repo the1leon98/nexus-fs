@@ -23,6 +23,7 @@ use crate::methods::roots::{
     RootsAddParams, RootsCreateManagedParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
 };
 use crate::methods::search::{SearchContentParams, SearchFilesParams, SearchFilter, SearchSort};
+use crate::methods::session::{ClientHelloDto, ClientKind, SessionHelloParams};
 use crate::methods::settings::{SettingValue, SettingsGetParams, SettingsSetParams};
 use crate::methods::system::SystemStatusParams;
 use crate::methods::tags::{
@@ -84,6 +85,17 @@ macro_rules! define_requests {
 }
 
 define_requests! {
+    /// `session.hello`: first message of every connection; the server determines the principal.
+    SessionHello => "session.hello", SessionHelloParams, SessionHelloParams {
+        protocol_version: "1.0".to_owned(),
+        client: ClientHelloDto {
+            kind: ClientKind::Desktop,
+            name: "nexus-desktop".to_owned(),
+            version: "0.1.0".to_owned(),
+            display: None,
+        },
+        agent_profile: None,
+    };
     /// `system.status`: server version, uptime, and root status.
     SystemStatus => "system.status", SystemStatusParams, SystemStatusParams {};
     /// `roots.list`: storage roots with their availability.

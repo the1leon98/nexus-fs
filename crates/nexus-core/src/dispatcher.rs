@@ -117,6 +117,19 @@ pub(crate) async fn dispatch(
     let method = request.method_name();
     let access = authorize_method(core, context, method, &request).await?;
     match request {
+        Request::SessionHello(_) => {
+            let capabilities = Request::ALL_METHOD_NAMES
+                .iter()
+                .map(|method| (*method).to_owned())
+                .collect();
+            Ok(Response::SessionHello(nexus_protocol::SessionHelloResult {
+                session_id: context.session_id,
+                server_version: core.config().server_version.clone(),
+                protocol_version: nexus_protocol::protocol_version_string(),
+                principal: context.principal.as_wire_name(),
+                capabilities,
+            }))
+        }
         Request::SystemStatus(_) => core.status().await.map(Response::SystemStatus),
         Request::RootsList(_) => {
             let permission = required_root_permission(access)?;
@@ -476,7 +489,8 @@ fn internal_error() -> NexusError {
 const fn changes(request: &Request) -> bool {
     !matches!(
         request,
-        Request::SystemStatus(_)
+        Request::SessionHello(_)
+            | Request::SystemStatus(_)
             | Request::RootsList(_)
             | Request::VolumesList(_)
             | Request::FilesList(_)

@@ -47,6 +47,9 @@ use crate::methods::search::{
     SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult,
     SearchSort,
 };
+use crate::methods::session::{
+    ClientDisplayDto, ClientHelloDto, ClientKind, SessionHelloParams, SessionHelloResult,
+};
 use crate::methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,
@@ -84,6 +87,11 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("FileId", schema_for!(FileId)),
         ("OperationId", schema_for!(OperationId)),
         ("SessionId", schema_for!(SessionId)),
+        ("ClientKind", schema_for!(ClientKind)),
+        ("ClientDisplayDto", schema_for!(ClientDisplayDto)),
+        ("ClientHelloDto", schema_for!(ClientHelloDto)),
+        ("SessionHelloParams", schema_for!(SessionHelloParams)),
+        ("SessionHelloResult", schema_for!(SessionHelloResult)),
         ("SystemStatusParams", schema_for!(SystemStatusParams)),
         ("StatusInfo", schema_for!(StatusInfo)),
         ("IndexStatusInfo", schema_for!(IndexStatusInfo)),

@@ -231,12 +231,22 @@ Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-
 
 ## 12. Named Pipe
 
-- Name: `\\.\pipe\nexus-v1-<Benutzer-SID>`.
-- Security Descriptor: Vollzugriff nur aktueller Benutzer-SID; keine anderen Einträge.
-- `FILE_FLAG_FIRST_PIPE_INSTANCE` (Schutz vor Pipe-Squatting), `PIPE_REJECT_REMOTE_CLIENTS`.
-- Client prüft per `GetNamedPipeServerProcessId`, dass der Server-Prozess `nexusd.exe` aus dem
-  Installationsordner ist.
-- Nachrichtenlimit 16 MiB, Zeitlimit für `session.hello` 5 s.
+- Name: `\\.\pipe\nexus-v1-<Benutzer-SID>`; ist `NEXUS_DATA_DIR` gesetzt, zusätzlich
+  `-<erste 16 Hex-Zeichen von blake3(normalisierter Datenordner)>`. So spricht eine Test-App nie mit dem
+  echten Dienst. Zwei Datenordner ergeben zwei getrennte Pipes.
+- Security Descriptor: geschützte DACL mit genau einem Eintrag für die aktuelle Benutzer-SID (Vollzugriff,
+  `GA`); kein Eintrag für `Everyone`, Administratoren oder andere Principals. Jede Pipe-Instanz nutzt
+  denselben Descriptor.
+- `FILE_FLAG_FIRST_PIPE_INSTANCE` (Schutz vor Pipe-Squatting, SEC-21), `PIPE_REJECT_REMOTE_CLIENTS`.
+- Client prüft per `GetNamedPipeServerProcessId` und `QueryFullProcessImageNameW`, dass der Server-Prozess
+  genau die erwartete EXE ist (normalisiert, ohne Beachtung der Groß-/Kleinschreibung); kein Schalter über
+  Umgebungsvariablen umgeht die Prüfung.
+- Rahmung: 4-Byte-Längenpräfix (little endian) + JSON-RPC 2.0, Nachrichtenlimit 16 MiB. Die Länge wird vor
+  jeder Speicherreservierung geprüft; Überschreitung schließt die Verbindung.
+- Erste Nachricht jeder Verbindung ist `session.hello`; Zeitlimit 5 s. Den Principal bestimmt ausschließlich der
+  Server über den vom Host übergebenen Resolver, nie ein Feld eines Requests (SEC-20).
+- Events werden je Verbindung nur in einem begrenzten Puffer gehalten; ist er voll, wird das Event verworfen
+  (Zähler und Logzeile), statt den Server oder andere Clients zu blockieren.
 
 ## 13. Sicherheits-Checkliste für Code-Reviews
 

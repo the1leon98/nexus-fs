@@ -2098,6 +2098,46 @@
       ],
       "type": "object"
     },
+    "SessionHelloResult": {
+      "description": "Result of a successful `session.hello` handshake.",
+      "properties": {
+        "capabilities": {
+          "description": "Protocol methods and transport capabilities the server accepts.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "principal": {
+          "description": "Server-determined principal, for example `user:desktop` or `agent:coding-agent`.",
+          "type": "string"
+        },
+        "protocol_version": {
+          "description": "Protocol version spoken by the server.",
+          "type": "string"
+        },
+        "server_version": {
+          "description": "Version of the running NEXUS server.",
+          "type": "string"
+        },
+        "session_id": {
+          "$ref": "#/$defs/SessionId",
+          "description": "Identifier of the new session on this connection."
+        }
+      },
+      "required": [
+        "session_id",
+        "server_version",
+        "protocol_version",
+        "principal",
+        "capabilities"
+      ],
+      "type": "object"
+    },
+    "SessionId": {
+      "description": "Identifier of a client session.",
+      "type": "string"
+    },
     "SettingDto": {
       "description": "One setting with its current value.",
       "properties": {
@@ -2587,6 +2627,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "An internal, typed successful protocol response.\n\nThe wire envelope ([`RpcResponse`]) serializes only the variant payload in `result`; the\nmethod tag never appears on the wire.",
   "oneOf": [
+    {
+      "description": "`session.hello`: the established session and server-determined principal.",
+      "properties": {
+        "method": {
+          "const": "session.hello",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/SessionHelloResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
     {
       "description": "`system.status`: server version, uptime, and root status.",
       "properties": {

@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "SessionId": {
+      "description": "Identifier of a client session.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of a successful `session.hello` handshake.",
+  "properties": {
+    "capabilities": {
+      "description": "Protocol methods and transport capabilities the server accepts.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "principal": {
+      "description": "Server-determined principal, for example `user:desktop` or `agent:coding-agent`.",
+      "type": "string"
+    },
+    "protocol_version": {
+      "description": "Protocol version spoken by the server.",
+      "type": "string"
+    },
+    "server_version": {
+      "description": "Version of the running NEXUS server.",
+      "type": "string"
+    },
+    "session_id": {
+      "$ref": "#/$defs/SessionId",
+      "description": "Identifier of the new session on this connection."
+    }
+  },
+  "required": [
+    "session_id",
+    "server_version",
+    "protocol_version",
+    "principal",
+    "capabilities"
+  ],
+  "title": "SessionHelloResult",
+  "type": "object"
+}

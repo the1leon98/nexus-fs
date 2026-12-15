@@ -2,19 +2,61 @@
 //!
 //! This crate provides the in-process transport used in Sprints 1-5 and the Windows named-pipe
 //! server and client used from Sprint 6. It knows the protocol but not the core; the host
-//! passes in a handler.
+//! passes in a handler, a principal resolver for `session.hello`, and an event source.
 
 #![allow(unsafe_code)]
 // Unsafe code is allowed only in this crate (Windows API). Every unsafe block needs a // SAFETY: comment.
 //  See docs/architecture/ARCHITECTURE.md, section 3.2.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod framing;
 pub mod in_process;
+pub mod pipe_client;
+pub mod pipe_server;
+pub mod security;
 pub mod transport;
 
 pub use in_process::InProcessTransport;
 pub use nexus_protocol::{Request, RequestContext, Response};
+pub use pipe_client::PipeClient;
+pub use pipe_server::{
+    EventSource, PipeServer, PipeServerConfig, PrincipalResolver, ResolverFuture,
+};
+pub use security::{PipeSecurity, current_user_sid, pipe_name, pipe_name_for_data_dir};
 pub use transport::{Handler, ResponseFuture, Transport};
+
+/// Errors of the named-pipe transport and its Windows helpers.
+#[derive(Debug, thiserror::Error)]
+pub enum PipeError {
+    /// A Windows API call failed.
+    #[error("Windows API error: {0}")]
+    Windows(#[from] windows::core::Error),
+    /// A pipe read or write failed.
+    #[error("pipe I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    /// The message or data stream violated the pipe protocol.
+    #[error("pipe protocol error: {0}")]
+    Protocol(String),
+    /// The frame length exceeds the 16 MiB message limit.
+    #[error("message of {size} bytes exceeds the limit of {limit} bytes")]
+    MessageTooLarge {
+        /// Declared or actual size.
+        size: u64,
+        /// Maximum accepted size.
+        limit: u64,
+    },
+    /// The pipe server is not the executable the caller expected.
+    #[error("unexpected pipe server: expected {expected}, found {actual}")]
+    UnexpectedServer {
+        /// Normalized path the caller expected.
+        expected: String,
+        /// Normalized path of the actual server process.
+        actual: String,
+    },
+    /// The connection was closed before a response arrived.
+    #[error("the pipe connection was closed")]
+    Closed,
+}
 
 #[cfg(test)]
 mod tests {

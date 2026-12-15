@@ -8,6 +8,7 @@ pub mod profiles;
 pub mod projects;
 pub mod roots;
 pub mod search;
+pub mod session;
 pub mod settings;
 pub mod system;
 pub mod tags;

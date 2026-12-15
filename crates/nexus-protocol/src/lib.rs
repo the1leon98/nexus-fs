@@ -64,6 +64,9 @@ pub use methods::search::{
     SearchContentParams, SearchContentResult, SearchFilesParams, SearchFilesResult, SearchFilter,
     SearchHitDto, SearchMatch, SearchResult, SearchSort,
 };
+pub use methods::session::{
+    ClientDisplayDto, ClientHelloDto, ClientKind, SessionHelloParams, SessionHelloResult,
+};
 pub use methods::settings::{
     SettingDto, SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams,
     SettingsSetResult,

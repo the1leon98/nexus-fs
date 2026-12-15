@@ -4,34 +4,35 @@ use nexus_protocol::{
     AgentProfileDto, ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto,
     ApprovalPreviewDto, ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto,
     ApprovalStatusDto, ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams,
-    ApprovalsListResult, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto,
-    FileFilter, FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
-    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
-    FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
-    FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams,
-    GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion,
-    NexusError, OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto,
-    OperationItemDto, OperationItemStatusDto, OperationKindDto, OperationResultDto,
-    OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams,
-    OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto,
-    ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult,
-    ProfilesListParams, ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto,
-    ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
-    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
-    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ApprovalsListResult, ClientHelloDto, ClientKind, ConflictPolicy, ContentEncoding, CreateKind,
+    ErrorCode, FileEntryDto, FileFilter, FileId, FileKind, FileMetadataDto, FileSort,
+    FilesCopyParams, FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams,
+    FilesListParams, FilesListResult, FilesMoveParams, FilesOpenExternalParams,
+    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FilesRenameParams, FsType, GrantDto,
+    GrantModeDto, GrantsListParams, GrantsListResult, GrantsSetParams, GrantsSetResult,
+    IndexStatusInfo, JsonRpcVersion, NexusError, OperationActionDto, OperationDetailDto,
+    OperationId, OperationItemDetailDto, OperationItemDto, OperationItemStatusDto,
+    OperationKindDto, OperationResultDto, OperationStatusDto, OperationSummaryDto, OpsGetParams,
+    OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto,
+    PinPlacement, PinnedEntryDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
+    ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
+    ProfilesUpdateResult, ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams,
+    ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams,
+    ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
     ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response, RootDto, RootId,
     RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
     RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
     RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
-    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SettingDto, SettingValue,
-    SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder,
-    StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
-    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
-    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
-    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
-    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
-    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
-    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
+    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SessionHelloParams,
+    SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult,
+    SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto,
+    TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams,
+    TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult,
+    TagsUpdateParams, TagsUpdateResult, TextEdit, UiAppearanceSetParams, UiAppearanceSetResult,
+    UiColor, UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult,
+    UiPinsRemoveParams, UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult,
+    UiRecentListParams, UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult, VolumeDto,
+    VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -53,6 +54,63 @@ fn status_info() -> StatusInfo {
         snapshots: None,
         recovery: None,
     }
+}
+
+#[test]
+fn session_hello_matches_golden() {
+    let session_id = SessionId::from_uuid(
+        uuid::Uuid::parse_str("01900000-0000-7000-8000-0000000000ef").expect("valid session id"),
+    );
+    check_method(
+        Request::SessionHello(SessionHelloParams {
+            protocol_version: "1.0".to_owned(),
+            client: ClientHelloDto {
+                kind: ClientKind::Desktop,
+                name: "nexus-desktop".to_owned(),
+                version: "0.1.0".to_owned(),
+                display: None,
+            },
+            agent_profile: None,
+        }),
+        Response::SessionHello(SessionHelloResult {
+            session_id,
+            server_version: "0.1.0".to_owned(),
+            protocol_version: "1.0".to_owned(),
+            principal: "user:desktop".to_owned(),
+            capabilities: vec![
+                "session.hello".to_owned(),
+                "system.status".to_owned(),
+                "roots.list".to_owned(),
+            ],
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The first message must be session.hello",
+        ),
+        [
+            include_str!("golden/session.hello.request.json"),
+            include_str!("golden/session.hello.response.json"),
+            include_str!("golden/session.hello.error.json"),
+        ],
+    );
+}
+
+#[test]
+fn session_hello_rejects_unknown_fields() {
+    let json = json!({
+        "method": "session.hello",
+        "params": {
+            "protocol_version": "1.0",
+            "client": {
+                "kind": "mcp",
+                "name": "nexus-mcp",
+                "version": "0.1.0"
+            },
+            "agent_profile": "coding",
+            "principal": "user:desktop"
+        }
+    });
+    assert!(serde_json::from_value::<Request>(json).is_err());
 }
 
 #[test]
@@ -355,6 +413,7 @@ fn volumes_list_matches_golden() {
 #[test]
 fn unknown_parameters_are_rejected_for_every_method() {
     for request in [
+        json!({ "method": "session.hello", "params": { "protocol_version": "1.0", "client": { "kind": "desktop", "name": "a", "version": "1" }, "x": 1 } }),
         json!({ "method": "roots.list", "params": { "x": 1 } }),
         json!({ "method": "roots.add", "params": { "path": "C:\\a", "x": 1 } }),
         json!({ "method": "roots.create_managed", "params": { "path": "C:\\a", "x": 1 } }),

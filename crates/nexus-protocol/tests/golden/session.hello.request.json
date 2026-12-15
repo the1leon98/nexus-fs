@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session.hello",
+  "params": {
+    "protocol_version": "1.0",
+    "client": {
+      "kind": "desktop",
+      "name": "nexus-desktop",
+      "version": "0.1.0"
+    }
+  }
+}
