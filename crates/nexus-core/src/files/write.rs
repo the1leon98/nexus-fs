@@ -47,6 +47,7 @@ pub(crate) async fn create(
     permission: Permission,
 ) -> Result<OperationResultDto> {
     let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
+    deny_agent_replace(core, context, params.conflict, method, permission).await?;
     let (root, target_rel, target_path, decision) =
         locate(core, context, params.target, method, permission).await?;
     ensure_safe(&target_path)?;
@@ -353,6 +354,24 @@ pub(crate) async fn copy_entries(
     .await
 }
 
+/// Agents never overwrite an existing entry (review S6-05, API.md 6).
+///
+/// `replace` turns create, copy and move into a change of existing content. With only the right
+/// to create or move, an agent would otherwise reach what needs `modify` – and even `modify` is
+/// granted for `files.edit` with an expected hash, not for a blind overwrite.
+async fn deny_agent_replace(
+    core: &Core,
+    context: &RequestContext,
+    conflict: ConflictPolicy,
+    method: &'static str,
+    permission: Permission,
+) -> Result<()> {
+    if conflict == ConflictPolicy::Replace && !context.principal.is_user() {
+        return Err(crate::permissions::deny(core, context, method, None, Some(permission)).await);
+    }
+    Ok(())
+}
+
 async fn move_or_copy(
     core: &Core,
     context: &RequestContext,
@@ -363,6 +382,7 @@ async fn move_or_copy(
     target_permission: Permission,
 ) -> Result<OperationResultDto> {
     let reason = crate::approvals::validate_reason(params.reason.as_deref())?;
+    deny_agent_replace(core, context, params.conflict, method, target_permission).await?;
     if params.targets.is_empty() {
         return Err(invalid("At least one target is needed"));
     }

@@ -1496,3 +1496,78 @@ async fn agent_undo_needs_the_original_right_and_only_own_operations() {
     assert_eq!(error.code, ErrorCode::PermissionDenied);
     setup.close().await;
 }
+
+#[tokio::test]
+async fn agents_cannot_overwrite_with_conflict_replace() {
+    // Review S6-05: `replace` turns create/copy/move into an overwrite, which is a change of
+    // content (modify). An agent must not reach that with create or move rights alone; API.md 6
+    // allows agents only `fail` and `rename`.
+    let setup = Setup::new().await;
+    setup.create_profile("overwrite-agent").await;
+    setup.allow_all("overwrite-agent", setup.root_id).await;
+    let ctx = agent("overwrite-agent");
+    fs::write(setup.folder.join(r"dest\one.txt"), "keep me").unwrap();
+
+    let create = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesCreate(FilesCreateParams {
+                target: setup.target("notes.txt"),
+                reason: None,
+                kind: CreateKind::File,
+                content: Some("overwritten".to_owned()),
+                conflict: ConflictPolicy::Replace,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .expect_err("files.create with replace");
+    assert_eq!(create.code, ErrorCode::PermissionDenied);
+
+    let copy = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesCopy(FilesCopyParams {
+                targets: vec![setup.target(r"source\one.txt")],
+                reason: None,
+                target_dir: setup.target("dest"),
+                conflict: ConflictPolicy::Replace,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .expect_err("files.copy with replace");
+    assert_eq!(copy.code, ErrorCode::PermissionDenied);
+
+    let moved = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesMove(FilesMoveParams {
+                targets: vec![setup.target(r"source\one.txt")],
+                reason: None,
+                target_dir: setup.target("dest"),
+                conflict: ConflictPolicy::Replace,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .expect_err("files.move with replace");
+    assert_eq!(moved.code, ErrorCode::PermissionDenied);
+
+    assert_eq!(
+        fs::read_to_string(setup.folder.join("notes.txt")).unwrap(),
+        "0123456789abcdef"
+    );
+    assert_eq!(
+        fs::read_to_string(setup.folder.join(r"dest\one.txt")).unwrap(),
+        "keep me"
+    );
+    assert!(setup.folder.join(r"source\one.txt").exists());
+    setup.close().await;
+}
