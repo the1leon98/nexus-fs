@@ -140,7 +140,15 @@ impl PendingStore {
         .map_err(OperationError::Protocol)
     }
 
-    async fn load(&self, relative: &str) -> std::result::Result<Vec<u8>, OperationError> {
+    /// Reads a staged payload and checks it against the hash taken when it was staged.
+    ///
+    /// Another program could change the file in the data folder while the approval waits; the
+    /// human approved the bytes of the preview, so other bytes are refused with `CONFLICT`.
+    async fn load(
+        &self,
+        relative: &str,
+        expected_hash: &[u8],
+    ) -> std::result::Result<Vec<u8>, OperationError> {
         let base = self.base.clone();
         let relative = relative.to_owned();
         let bytes = blocking(move || {
@@ -166,6 +174,10 @@ impl PendingStore {
         })
         .await
         .map_err(OperationError::Protocol)?;
+        if nexus_filesystem::hash_bytes(&bytes).as_bytes().as_slice() != expected_hash {
+            tracing::warn!("a staged approval payload no longer matches its hash");
+            return Err(OperationError::Conflict);
+        }
         Ok(bytes)
     }
 
@@ -240,8 +252,15 @@ struct StoredStepMeta {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum StoredPayload {
     None,
-    Staged { relative: String },
-    Snapshot { relative: String, hash: Vec<u8> },
+    /// `hash` is the BLAKE3 hash of the bytes that the preview showed (review S6-05).
+    Staged {
+        relative: String,
+        hash: Vec<u8>,
+    },
+    Snapshot {
+        relative: String,
+        hash: Vec<u8>,
+    },
 }
 
 fn risk_to_db(risk: ApprovalRiskDto) -> ApprovalRisk {
@@ -610,7 +629,10 @@ pub(crate) async fn request_approval(
                 match core.pending_payloads.stage(op_id, seq, bytes.clone()).await {
                     Ok(relative) => {
                         staged.push(relative.clone());
-                        stored_payloads.push(StoredPayload::Staged { relative });
+                        stored_payloads.push(StoredPayload::Staged {
+                            relative,
+                            hash: nexus_filesystem::hash_bytes(bytes).as_bytes().to_vec(),
+                        });
                     }
                     Err(error) => {
                         for relative in &staged {
@@ -1113,7 +1135,7 @@ fn stored_payloads(request: &Value) -> Vec<StoredPayload> {
 
 async fn cleanup_payloads(core: &Core, payloads: &[StoredPayload]) {
     for payload in payloads {
-        if let StoredPayload::Staged { relative } = payload {
+        if let StoredPayload::Staged { relative, .. } = payload {
             core.pending_payloads.remove(relative).await;
         }
     }
@@ -1195,10 +1217,10 @@ async fn reconstruct(
     for desc in &payload_descs {
         payloads.push(match desc {
             StoredPayload::None => Payload::None,
-            StoredPayload::Staged { relative } => {
+            StoredPayload::Staged { relative, hash } => {
                 let bytes = core
                     .pending_payloads
-                    .load(relative)
+                    .load(relative, hash)
                     .await
                     .map_err(write::operation_error)?;
                 Payload::Bytes(bytes)
@@ -1272,7 +1294,7 @@ async fn expire_overdue_parts(
         .map_err(db_error)?;
     for (_, _, payloads) in &expired {
         for payload in payloads {
-            if let StoredPayload::Staged { relative } = payload {
+            if let StoredPayload::Staged { relative, .. } = payload {
                 pending.remove(relative).await;
             }
         }

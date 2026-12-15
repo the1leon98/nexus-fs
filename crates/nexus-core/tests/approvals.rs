@@ -1571,3 +1571,49 @@ async fn agents_cannot_overwrite_with_conflict_replace() {
     assert!(setup.folder.join(r"source\one.txt").exists());
     setup.close().await;
 }
+
+#[tokio::test]
+async fn a_changed_staged_payload_is_never_written() {
+    // Review S6-05: the human approves the content shown in the preview. If the staged bytes in
+    // the data folder change while the approval waits, NEXUS must not write those other bytes.
+    let setup = Setup::new().await;
+    setup.create_profile("staging-agent").await;
+    setup.assign_root("staging-agent", setup.root_id).await;
+    let ctx = agent("staging-agent");
+    let hash = setup.hash_of("notes.txt").await;
+    let response = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesEdit(FilesEditParams {
+                target: setup.target("notes.txt"),
+                reason: None,
+                expected_hash: hash,
+                edits: Vec::new(),
+                replace_all: Some("approved content".to_owned()),
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap();
+    let approval_id = pending_approval(&file_result(response));
+
+    let pending = setup.temp.path().join(r"data\safety\pending");
+    let staged: Vec<_> = fs::read_dir(&pending)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(staged.len(), 1, "one staged payload: {staged:?}");
+    fs::write(&staged[0], "tampered content").unwrap();
+
+    let outcome = setup.decide(&approval_id, ApprovalDecision::Approve).await;
+    if let Ok(decided) = &outcome {
+        assert_ne!(decided.operation.status, OperationStatusDto::Succeeded);
+    }
+    assert_eq!(
+        fs::read_to_string(setup.folder.join("notes.txt")).unwrap(),
+        "0123456789abcdef"
+    );
+    setup.close().await;
+}
