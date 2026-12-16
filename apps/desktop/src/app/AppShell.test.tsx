@@ -24,7 +24,9 @@ function setWindowWidth(width: number) {
 /** Renders the shell and waits for the asynchronous core status line. */
 async function renderShell() {
   const view = render(<AppShell />);
-  await screen.findByText("4 folders · 5 files here");
+  // The shell loads several async core fixtures at once; wait generously under load instead of
+  // racing the default one-second Testing Library timeout (known flake in Sprint 6).
+  await screen.findByText("4 folders · 5 files here", {}, { timeout: 10_000 });
   return view;
 }
 

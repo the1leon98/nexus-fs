@@ -13,16 +13,19 @@ afterEach(() => {
 });
 
 describe("ActivityPage", () => {
-  it("shows the operation history with the honest recovery note", async () => {
+  it("shows pending approval cards and the operation history", async () => {
     renderWithWorkspace(<ActivityPage />);
 
     expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
     expect(
       screen.getByRole("heading", { name: "Waiting for your approval" }),
     ).toBeTruthy();
-    expect(screen.queryAllByRole("article")).toHaveLength(0);
-    expect(screen.getByLabelText("0 pending approvals")).toBeTruthy();
-    expect(screen.getByText(/Nothing waiting for your approval/)).toBeTruthy();
+    expect(await screen.findByLabelText("3 pending approvals")).toBeTruthy();
+    expect(await screen.findAllByRole("article")).toHaveLength(3);
+    expect(
+      screen.getByText("Tightened the hero copy and fixed 3 spelling errors."),
+    ).toBeTruthy();
+    expect(screen.getAllByText(/claimed by the client/).length).toBeGreaterThan(0);
     expect(screen.getByRole("region", { name: "History" })).toBeTruthy();
 
     expect(

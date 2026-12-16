@@ -12,6 +12,7 @@
 //! without depending on `nexus-core` (ARCHITECTURE.md 3.1).
 
 use crate::ids::SessionId;
+use crate::methods::session::ClientDisplayDto;
 
 /// The identity on whose behalf a request runs.
 ///
@@ -63,6 +64,8 @@ pub struct ClientInfo {
     pub name: String,
     /// Client version, e.g. `0.1.0`.
     pub version: String,
+    /// Optional display information claimed by the client in `session.hello`.
+    pub display: Option<ClientDisplayDto>,
 }
 
 impl ClientInfo {
@@ -72,7 +75,15 @@ impl ClientInfo {
         Self {
             name: name.into(),
             version: version.into(),
+            display: None,
         }
+    }
+
+    /// Adds the client-claimed display information from `session.hello`.
+    #[must_use]
+    pub fn with_display(mut self, display: Option<ClientDisplayDto>) -> Self {
+        self.display = display;
+        self
     }
 }
 

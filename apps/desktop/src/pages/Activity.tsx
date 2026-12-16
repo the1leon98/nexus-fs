@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Undo2 } from "lucide-react";
 import type {
+  AgentProfileDto,
+  ApprovalDto,
   OperationDetailDto,
   OperationSummaryDto,
 } from "../generated/protocol";
 import type { HistoryFilter } from "../components/HistoryList";
+import { ApprovalCard } from "../components/ApprovalCard";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Toast } from "../components/Toast";
+import { useApprovals } from "../data/useApprovals";
 import { useOperations } from "../data/useOperations";
+import { agentName, describeAgentError } from "../lib/agentText";
 import { nexusCall } from "../lib/nexus";
 import {
   describeOperationError,
@@ -23,7 +28,9 @@ import { isEditableTarget, isPlainControl } from "../lib/shortcuts";
 
 interface ToastState {
   readonly message: string;
-  readonly tone: "success" | "info";
+  readonly tone: "success" | "info" | "error";
+  readonly actionLabel?: string;
+  readonly onAction?: () => void;
 }
 
 interface UndoConfirmState {
@@ -87,6 +94,9 @@ function dayLabel(createdAt: number, now = new Date()): string {
  */
 export function ActivityPage() {
   const operations = useOperations();
+  const approvals = useApprovals();
+  const [profiles, setProfiles] = useState<readonly AgentProfileDto[]>([]);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [toast, setToast] = useState<ToastState | null>(null);
   const [details, setDetails] = useState<
@@ -97,6 +107,59 @@ export function ActivityPage() {
 
   const history = operations.history;
   const visible = history.filter((entry) => filterMatches(entry, filter));
+
+  useEffect(() => {
+    let active = true;
+    void nexusCall({ method: "profiles.list", params: {} })
+      .then((result) => {
+        if (active) {
+          setProfiles(result.profiles);
+        }
+      })
+      .catch(() => {
+        // The card falls back to the profile slug from the principal when no name is available.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function decideApproval(
+    approval: ApprovalDto,
+    decision: "approve" | "reject",
+  ) {
+    setDecidingId(approval.approval_id);
+    const name = agentName(approval.requested_by, profiles);
+    try {
+      const result = await approvals.decide(approval.approval_id, decision);
+      if (decision === "approve") {
+        setToast({
+          message: `Approved — ${name}'s change applied`,
+          tone: "success",
+          actionLabel: "Undo",
+          onAction: () => void undoApproved(result.operation.op_id),
+        });
+      } else {
+        setToast({ message: `Rejected ${name}'s change.`, tone: "info" });
+      }
+    } catch (reason) {
+      setToast({ message: describeAgentError(reason), tone: "error" });
+    } finally {
+      setDecidingId(null);
+    }
+  }
+
+  async function undoApproved(opId: string) {
+    try {
+      await operations.undo(opId);
+      setToast({
+        message: "The approved change was undone.",
+        tone: "success",
+      });
+    } catch (reason) {
+      setToast({ message: describeOperationError(reason), tone: "error" });
+    }
+  }
 
   async function toggleDetails(opId: string) {
     if (expanded.includes(opId)) {
@@ -191,8 +254,7 @@ export function ActivityPage() {
             Activity
           </h1>
           <p className="m-0 mt-1 text-base text-text-subtle">
-            Every change by you and your agents. Each one can be undone where
-            NEXUS still can.
+            Every change by you and your agents. Each one can be undone.
           </p>
         </div>
         <button
@@ -213,16 +275,45 @@ export function ActivityPage() {
           Waiting for your approval
         </h2>
         <span
-          aria-label="0 pending approvals"
+          aria-label={`${approvals.pendingCount} pending approvals`}
           className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint"
         >
-          0
+          {approvals.pendingCount}
         </span>
       </div>
 
-      <div className="rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-8 text-center text-base text-text-placeholder">
-        Nothing waiting for your approval. Approvals arrive in Sprint 6.
-      </div>
+      {approvals.error !== null ? (
+        <p
+          role="alert"
+          className="m-0 mb-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle"
+        >
+          {approvals.error}
+        </p>
+      ) : null}
+
+      {approvals.loading && approvals.approvals.length === 0 ? (
+        <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+          Loading approvals…
+        </div>
+      ) : approvals.approvals.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-8 text-center text-base text-text-placeholder">
+          Nothing waiting for your approval. Changes that agents want to make
+          appear here before anything is written.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {approvals.approvals.map((approval) => (
+            <ApprovalCard
+              key={approval.approval_id}
+              approval={approval}
+              agentName={agentName(approval.requested_by, profiles)}
+              busy={decidingId === approval.approval_id}
+              onApprove={(entry) => void decideApproval(entry, "approve")}
+              onReject={(entry) => void decideApproval(entry, "reject")}
+            />
+          ))}
+        </div>
+      )}
 
       <section aria-label="History" className="mt-7 flex flex-col gap-3">
         <div className="flex items-center">
@@ -409,7 +500,15 @@ export function ActivityPage() {
         />
       ) : null}
 
-      {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
+      {toast ? (
+        <Toast
+          message={toast.message}
+          tone={toast.tone}
+          actionLabel={toast.actionLabel}
+          onAction={toast.onAction}
+          onClose={() => setToast(null)}
+        />
+      ) : null}
     </div>
   );
 }

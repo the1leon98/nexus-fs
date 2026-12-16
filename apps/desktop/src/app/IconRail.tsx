@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Folder, Home, Search, Settings, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useApprovals } from "../data/useApprovals";
 import type { RouteId } from "./routes";
 
 interface IconRailProps {
@@ -18,10 +19,11 @@ const mainItems: readonly { id: RouteId; label: string; icon: LucideIcon; toolti
 /**
  * Icon rail with the primary areas (UI_SPEC.md 3.1).
  *
- * The active entry gets the red bar with glow. The Activity icon stays the outline until approvals
- * exist in Sprint 6; the filled pending icon would invent a number today.
+ * The active entry gets the red bar with glow. The Activity icon turns into the filled red pending
+ * icon when approvals wait (UI_SPEC.md 3.1, S6-07).
  */
 export function IconRail({ active, onNavigate }: IconRailProps) {
+  const { pendingCount } = useApprovals();
   return (
     <nav
       aria-label="Primary"
@@ -44,19 +46,32 @@ export function IconRail({ active, onNavigate }: IconRailProps) {
 
       <RailButton
         label="Activity"
-        tooltip="Activity"
+        tooltip={
+          pendingCount > 0
+            ? `Activity (${pendingCount} awaiting approval)`
+            : "Activity"
+        }
         active={active === "activity"}
         onClick={() => onNavigate("activity")}
       >
         <span
           aria-hidden="true"
-          className="block h-5 w-5 bg-current"
+          data-pending={pendingCount > 0 ? "true" : "false"}
+          className={`block h-5 w-5 ${
+            pendingCount > 0 ? "bg-accent-default" : "bg-current"
+          }`}
           style={{
-            maskImage: "url('/icons/app/activity.svg')",
+            maskImage:
+              pendingCount > 0
+                ? "url('/icons/app/activity-pending.svg')"
+                : "url('/icons/app/activity.svg')",
             maskPosition: "center",
             maskRepeat: "no-repeat",
             maskSize: "contain",
-            WebkitMaskImage: "url('/icons/app/activity.svg')",
+            WebkitMaskImage:
+              pendingCount > 0
+                ? "url('/icons/app/activity-pending.svg')"
+                : "url('/icons/app/activity.svg')",
             WebkitMaskPosition: "center",
             WebkitMaskRepeat: "no-repeat",
             WebkitMaskSize: "contain",

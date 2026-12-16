@@ -41,14 +41,18 @@ test.describe("explorer keyboard", () => {
     ).toContainText("Select a file to see its details.");
   });
 
-  test("selects everything with Ctrl+A", async ({ page }) => {
+  test("selects everything including folder cards with Ctrl+A", async ({ page }) => {
     await page.getByRole("grid", { name: "Files" }).focus();
     await page.keyboard.press("Control+a");
 
-    await expect(page.getByRole("contentinfo")).toContainText("5 selected");
+    // 4 folder cards and 5 files (S6-07 step 6: folders count like in Windows Explorer).
+    await expect(page.getByRole("contentinfo")).toContainText("9 selected");
     await expect(
       page.getByRole("complementary", { name: "Details" }),
-    ).toContainText("5 files selected");
+    ).toContainText("9 items selected");
+    await expect(
+      page.locator('[data-folder-id][aria-selected="true"]'),
+    ).toHaveCount(4);
   });
 
   test("opens a folder from the tree with Enter and walks it with the arrow keys", async ({

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::OperationId;
 use crate::methods::files::{OperationActionDto, OperationResultDto};
+use crate::methods::session::ClientDisplayDto;
 
 /// Risk classification of an approval request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -124,6 +125,9 @@ pub struct ApprovalPreviewDto {
     /// Optional explanation from the agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<ApprovalReasonDto>,
+    /// Provider, model and locality claimed by the client in `session.hello` (display only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_display: Option<ClientDisplayDto>,
 }
 
 /// One approval request.

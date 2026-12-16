@@ -218,11 +218,20 @@ export function ExplorerPage({
     () => files.filter((file) => selectedIds.includes(file.id)),
     [files, selectedIds],
   );
-  /** What the status bar and the actions see: every file of the folder or exactly the clicked ones. */
-  const selectedCount = allSelected ? listing.files : selectedIds.length;
+  /**
+   * What the status bar and the actions see: every entry of the folder (folders included) or
+   * exactly the clicked ones (S6-07 step 6).
+   */
+  const selectedCount = allSelected
+    ? listing.files + listing.folders
+    : selectedIds.length + selectedFolderIds.length;
   const selectedSizeBytes = allSelected
     ? null
-    : selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+    : selectedFiles.length === 0
+      ? null
+      : selectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+  const selectionIncludesFolders =
+    selectedFolderIds.length > 0 || (allSelected && listing.folders > 0);
   const reloadListing = listing.reload;
 
   // A new folder or sort starts with a clean selection and status line.
@@ -312,11 +321,14 @@ export function ExplorerPage({
     setDetailFileId(ids[ids.length - 1] ?? null);
   }
 
-  /** Ctrl+A: mark the whole folder, including the entries that are not loaded yet. */
+  /**
+   * Ctrl+A: mark the whole folder, including folder cards and entries that are not loaded yet
+   * (Windows Explorer behaviour, S6-07 step 6).
+   */
   function selectWholeFolder() {
     setSelectedIds([]);
     setAllSelected(true);
-    setSelectedFolderIds([]);
+    setSelectedFolderIds(folders.map((folder) => folder.rel_path));
     setAnchorId(null);
     setDetailFileId(null);
   }
@@ -386,14 +398,19 @@ export function ExplorerPage({
    * Ctrl+A never loads the rest of the listing into the view. Above the operation limit the hint
    * appears and nothing is sent, so a bulk action cannot half-succeed at the 1000-entry boundary.
    */
-  async function selectionTargets(): Promise<readonly ExplorerFile[] | null> {
+  async function selectionTargets(): Promise<readonly EntryTarget[] | null> {
     if (!allSelected) {
-      return selectedFiles;
+      return [
+        ...selectedFiles.map((file) => ({ relPath: file.id, name: file.name })),
+        ...folders
+          .filter((folder) => selectedFolderIds.includes(folder.rel_path))
+          .map((folder) => ({ relPath: folder.rel_path, name: folder.name })),
+      ];
     }
     if (currentRoot === null) {
       return null;
     }
-    if (listing.files > MAX_OPERATION_ITEMS) {
+    if (listing.files + listing.folders > MAX_OPERATION_ITEMS) {
       setToast({
         message: `At most ${MAX_OPERATION_ITEMS} entries can be changed in one operation. Nothing was sent.`,
         tone: "error",
@@ -401,7 +418,7 @@ export function ExplorerPage({
       return null;
     }
     try {
-      const collected: ExplorerFile[] = [];
+      const collected: EntryTarget[] = [];
       let cursor: string | null = null;
       do {
         const params: FilesListParams = {
@@ -409,14 +426,18 @@ export function ExplorerPage({
           rel_path: relPath,
           sort,
           order,
-          filter: { kind: "file" },
           limit: FOLDER_PAGE_SIZE,
         };
         if (cursor !== null) {
           params.cursor = cursor;
         }
         const page = await nexusCall({ method: "files.list", params });
-        collected.push(...page.items.map((entry) => toExplorerFile(entry)));
+        collected.push(
+          ...page.items.map((entry) => ({
+            relPath: entry.rel_path,
+            name: entry.name,
+          })),
+        );
         cursor = page.next_cursor ?? null;
         if (collected.length > MAX_OPERATION_ITEMS) {
           break;
@@ -952,7 +973,11 @@ export function ExplorerPage({
       const key = event.key.toLowerCase();
 
       if (event.key === "F2") {
-        if (allSelected || selectedFiles.length !== 1) {
+        if (
+          allSelected ||
+          selectedFolderIds.length > 0 ||
+          selectedFiles.length !== 1
+        ) {
           setToast({ message: "Select one file to rename.", tone: "info" });
           return;
         }
@@ -967,27 +992,28 @@ export function ExplorerPage({
         event.preventDefault();
         void selectionTargets().then((targets) => {
           if (targets !== null) {
-            requestDelete(asTargets(targets));
+            requestDelete(targets);
           }
         });
         return;
       }
       if (ctrl && !event.shiftKey && key === "c") {
-        const folderNames = folders
-          .filter((folder) => selectedFolderIds.includes(folder.rel_path))
-          .map((folder) => ({ relPath: folder.rel_path, name: folder.name }));
-        if (folderNames.length > 0) {
-          event.preventDefault();
-          copyToClipboard(folderNames);
-          return;
-        }
         if (selectedCount === 0) {
           return;
         }
         event.preventDefault();
+        if (!allSelected) {
+          copyToClipboard([
+            ...selectedFiles.map((file) => ({ relPath: file.id, name: file.name })),
+            ...folders
+              .filter((folder) => selectedFolderIds.includes(folder.rel_path))
+              .map((folder) => ({ relPath: folder.rel_path, name: folder.name })),
+          ]);
+          return;
+        }
         void selectionTargets().then((targets) => {
           if (targets !== null) {
-            copyToClipboard(asTargets(targets));
+            copyToClipboard(targets);
           }
         });
         return;
@@ -1004,7 +1030,7 @@ export function ExplorerPage({
         event.preventDefault();
         void selectionTargets().then((targets) => {
           if (targets !== null) {
-            openMoveFor(asTargets(targets));
+            openMoveFor(targets);
           }
         });
         return;
@@ -1255,6 +1281,7 @@ export function ExplorerPage({
           rootId={currentRoot.root_id}
           metadata={metadata.metadata}
           selectedCount={selectedCount}
+          selectedNoun={selectionIncludesFolders ? "items" : "files"}
           selectedSizeBytes={selectedSizeBytes}
           tags={ui.tags}
           tagPickerOpen={tagPickerOpen}

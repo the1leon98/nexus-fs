@@ -8,6 +8,7 @@ import {
 } from "../lib/serviceConnection";
 import { formatSelectionBytes } from "../lib/fileList";
 import { useIndexStatus, type IndexStatus } from "../data/useIndexStatus";
+import { useApprovals } from "../data/useApprovals";
 import { useWorkspace } from "./workspace";
 
 function loadProtocolVersion(): Promise<string> {
@@ -96,9 +97,14 @@ function IndexIndicator({ status }: { readonly status: IndexStatus }) {
  * The index area follows `system.status` and the live `index.progress` events; the connection
  * area shows whether the NEXUS service is reachable and which protocol it speaks (S6-03).
  */
-export function StatusBar() {
+export function StatusBar({
+  onOpenActivity,
+}: {
+  readonly onOpenActivity?: () => void;
+}) {
   const { reachable, protocolVersion } = useCoreConnection();
   const index = useIndexStatus();
+  const { pendingCount } = useApprovals();
   const { currentRoot, listing, selection } = useWorkspace();
   const coreLabel = !reachable
     ? "NEXUS service not reachable"
@@ -129,6 +135,20 @@ export function StatusBar() {
       <span className="hidden items-center gap-1.5 whitespace-nowrap lg:flex">
         <IndexIndicator status={index} />
       </span>
+      {pendingCount > 0 ? (
+        <button
+          type="button"
+          onClick={onOpenActivity}
+          disabled={onOpenActivity === undefined}
+          className="flex items-center gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 text-sm text-text-muted hover:text-text-primary disabled:pointer-events-none"
+        >
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-status-danger"
+          />
+          {pendingCount} awaiting approval
+        </button>
+      ) : null}
       <span
         className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-text-faint xl:flex"
         title={

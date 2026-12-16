@@ -76,6 +76,17 @@
     "ApprovalPreviewDto": {
       "description": "Preview of what an operation will change.",
       "properties": {
+        "claimed_display": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientDisplayDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Provider, model and locality claimed by the client in `session.hello` (display only)."
+        },
         "diff": {
           "anyOf": [
             {
@@ -255,6 +266,30 @@
           "type": "string"
         }
       ]
+    },
+    "ClientDisplayDto": {
+      "additionalProperties": false,
+      "description": "Display information claimed by the client.\n\nThese values are shown on agent cards and never used for authorization or any other\ndecision (API.md 3).",
+      "properties": {
+        "locality": {
+          "description": "Locality claimed by the client, for example `cloud` or `local`.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Model claimed by the client, for example `Claude`.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider claimed by the client, for example `Anthropic`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "locality"
+      ],
+      "type": "object"
     },
     "OperationActionDto": {
       "description": "What one step of an operation does (API.md 5).",

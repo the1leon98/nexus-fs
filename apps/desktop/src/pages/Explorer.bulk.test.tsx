@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusBar } from "../app/StatusBar";
 import { OperationsProvider } from "../data/useOperations";
+import { ApprovalsProvider } from "../data/useApprovals";
 import { UiDataProvider } from "../app/uiData";
 import { WorkspaceProvider } from "../app/workspace";
 import { ExplorerPage } from "./Explorer";
@@ -30,12 +31,14 @@ function renderExplorerWithStatusBar() {
     <WorkspaceProvider>
       <UiDataProvider>
         <OperationsProvider>
-          <ExplorerPage
-            detailsOpen
-            onCloseDetails={vi.fn()}
-            onOpenDetails={vi.fn()}
-          />
-          <StatusBar />
+          <ApprovalsProvider>
+            <ExplorerPage
+              detailsOpen
+              onCloseDetails={vi.fn()}
+              onOpenDetails={vi.fn()}
+            />
+            <StatusBar />
+          </ApprovalsProvider>
         </OperationsProvider>
       </UiDataProvider>
     </WorkspaceProvider>,

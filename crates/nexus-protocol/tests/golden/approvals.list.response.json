@@ -38,6 +38,11 @@
             "text": "Fix typo",
             "untrusted": true,
             "length": 9
+          },
+          "claimed_display": {
+            "provider": "Anthropic",
+            "model": "Claude",
+            "locality": "cloud"
           }
         },
         "status": "pending",

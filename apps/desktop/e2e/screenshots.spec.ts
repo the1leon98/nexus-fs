@@ -168,12 +168,36 @@ test("capture the activity view", async ({ page }) => {
   const statusBar = page.getByRole("contentinfo");
   await expect(statusBar).toContainText("Protocol 1.0");
   await expect(statusBar).toContainText(/Indexed · \d{2}:\d{2}/, { timeout: 10_000 });
-  // The real history comes from `ops.history`; wait for it so the capture is complete.
+  // The real history comes from `ops.history` and approvals from `approvals.list`; wait for both
+  // so the capture is complete.
   await expect(
     page.getByText("Rename Invoice_HS-2026-014.pdf to Invoice_HS-2026-015.pdf"),
   ).toBeVisible();
+  await expect(
+    page.locator('[data-approval-id="approval-scribe"]'),
+  ).toBeVisible();
+  await expect(page.getByLabel("3 pending approvals")).toBeVisible();
 
   await capture(page, "s01-activity.png");
+});
+
+test("capture the settings AI agents view", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await expect(page.getByRole("heading", { name: "AI agents" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Folder permissions for Scribe" }),
+  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Access for Projects (D:)" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s10-settings-agents.png");
 });
 
 test("capture the file context menu", async ({ page }) => {

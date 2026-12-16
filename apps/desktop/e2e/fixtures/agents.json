@@ -1,0 +1,224 @@
+{
+  "profiles": [
+    {
+      "profile_id": "scribe",
+      "display_name": "Scribe",
+      "enabled": true,
+      "rate_limit_per_min": 120,
+      "max_read_bytes": 1048576,
+      "created_at": 1796544000000,
+      "updated_at": 1796544000000
+    },
+    {
+      "profile_id": "ledger",
+      "display_name": "Ledger",
+      "enabled": true,
+      "rate_limit_per_min": 120,
+      "max_read_bytes": 1048576,
+      "created_at": 1796544000000,
+      "updated_at": 1796544000000
+    },
+    {
+      "profile_id": "curator",
+      "display_name": "Curator",
+      "enabled": false,
+      "rate_limit_per_min": 60,
+      "max_read_bytes": 524288,
+      "created_at": 1796544000000,
+      "updated_at": 1796544000000
+    }
+  ],
+  "grants": [
+    {
+      "profile_id": "scribe",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.read",
+      "mode": "allow"
+    },
+    {
+      "profile_id": "scribe",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.search",
+      "mode": "allow"
+    },
+    {
+      "profile_id": "scribe",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.create",
+      "mode": "approval_required"
+    },
+    {
+      "profile_id": "scribe",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.modify",
+      "mode": "approval_required"
+    },
+    {
+      "profile_id": "scribe",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.move",
+      "mode": "approval_required"
+    },
+    {
+      "profile_id": "ledger",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.read",
+      "mode": "allow"
+    },
+    {
+      "profile_id": "ledger",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.search",
+      "mode": "allow"
+    },
+    {
+      "profile_id": "ledger",
+      "root_id": "root-demo-projects",
+      "permission": "filesystem.modify",
+      "mode": "approval_required"
+    }
+  ],
+  "approvals": [
+    {
+      "approval_id": "approval-scribe",
+      "op_id": "op-approval-scribe",
+      "requested_by": "agent:scribe",
+      "risk": "medium",
+      "minutes_ago": 4,
+      "preview": {
+        "paths": [
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Brand Refresh 2026\\Copy Deck Website.docx",
+            "action": "write",
+            "size_before": 655360,
+            "size_after": 657408
+          }
+        ],
+        "sizes": {
+          "before_bytes": 655360,
+          "after_bytes": 657408
+        },
+        "stats": {
+          "files": 1,
+          "folders": 0,
+          "entries": 1,
+          "added_lines": 2,
+          "removed_lines": 2
+        },
+        "diff": {
+          "path": "Copy Deck Website.docx",
+          "text": "--- a/Copy Deck Website.docx\n+++ b/Copy Deck Website.docx\n@@ -1,5 +1,5 @@\n ## Hero\n-Brands that speak quietly, but carry far.\n+Brands that speak quietly — and carry far.\n-We help companies find their voice.\n+We help companies find their voice, clearly.\n",
+          "truncated": false,
+          "limit_bytes": 65536
+        },
+        "reason": {
+          "text": "Tightened the hero copy and fixed 3 spelling errors.",
+          "untrusted": true,
+          "length": 52
+        },
+        "claimed_display": {
+          "provider": "Anthropic",
+          "model": "Claude",
+          "locality": "cloud"
+        }
+      }
+    },
+    {
+      "approval_id": "approval-ledger",
+      "op_id": "op-approval-ledger",
+      "requested_by": "agent:ledger",
+      "risk": "medium",
+      "minutes_ago": 12,
+      "preview": {
+        "paths": [
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Finance\\2026\\Invoice_HS-2026-015.pdf",
+            "source_path": "D:\\NEXUS Demo\\Downloads\\scan_0042.pdf",
+            "action": "move",
+            "size_before": 225280,
+            "size_after": 225280
+          },
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Finance\\2026\\Invoice_NB-2026-007.pdf",
+            "source_path": "D:\\NEXUS Demo\\Downloads\\scan_0043.pdf",
+            "action": "move",
+            "size_before": 198656,
+            "size_after": 198656
+          },
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Finance\\2026\\Receipt_2026-11-30.pdf",
+            "source_path": "D:\\NEXUS Demo\\Downloads\\scan_0044.pdf",
+            "action": "move",
+            "size_before": 143360,
+            "size_after": 143360
+          }
+        ],
+        "sizes": {
+          "before_bytes": 567296,
+          "after_bytes": 567296
+        },
+        "stats": {
+          "files": 3,
+          "folders": 0,
+          "entries": 3,
+          "added_lines": 0,
+          "removed_lines": 0
+        },
+        "reason": {
+          "text": "Files scanned invoices from Downloads into Finance > 2026.",
+          "untrusted": true,
+          "length": 58
+        },
+        "claimed_display": {
+          "provider": "Ollama",
+          "model": "Llama 3.1 8B",
+          "locality": "local"
+        }
+      }
+    },
+    {
+      "approval_id": "approval-curator",
+      "op_id": "op-approval-curator",
+      "requested_by": "agent:curator",
+      "risk": "low",
+      "minutes_ago": 38,
+      "preview": {
+        "paths": [
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Brand Refresh 2026\\Moodboard_Coast_01.jpg",
+            "action": "write",
+            "size_before": 7130317,
+            "size_after": 7130317
+          },
+          {
+            "path": "D:\\NEXUS Demo\\Projects\\Brand Refresh 2026\\Moodboard_Coast_02.jpg",
+            "action": "write",
+            "size_before": 6186598,
+            "size_after": 6186598
+          }
+        ],
+        "sizes": {
+          "before_bytes": 13316915,
+          "after_bytes": 13316915
+        },
+        "stats": {
+          "files": 2,
+          "folders": 0,
+          "entries": 2,
+          "added_lines": 0,
+          "removed_lines": 0
+        },
+        "reason": {
+          "text": "Detected coastal photography and suggests two tags.",
+          "untrusted": true,
+          "length": 51
+        },
+        "claimed_display": {
+          "provider": "Ollama",
+          "model": "Qwen2.5-VL 7B",
+          "locality": "local"
+        }
+      }
+    }
+  ]
+}

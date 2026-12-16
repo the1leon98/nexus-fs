@@ -420,7 +420,8 @@ async fn handle_connection(
         ClientInfo::new(
             hello_params.client.name.clone(),
             hello_params.client.version.clone(),
-        ),
+        )
+        .with_display(hello_params.client.display.clone()),
     );
 
     let (mut reader, writer) = tokio::io::split(pipe);

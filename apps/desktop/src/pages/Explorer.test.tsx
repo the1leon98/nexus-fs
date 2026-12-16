@@ -128,7 +128,7 @@ describe("ExplorerPage", () => {
     fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
     expect(
       screen.getByRole("complementary", { name: "Details" }).textContent,
-    ).toContain("5 files selected");
+    ).toContain("9 items selected");
 
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     expect(onCloseDetails).toHaveBeenCalledTimes(1);

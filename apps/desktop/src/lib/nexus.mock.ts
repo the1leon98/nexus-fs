@@ -1,13 +1,20 @@
 import type {
+  AgentProfileDto,
+  ApprovalDto,
+  ApprovalPreviewDto,
   Event,
   FileEntryDto,
+  GrantDto,
+  GrantModeDto,
   OperationDetailDto,
   OperationItemDetailDto,
   OperationKindDto,
   OperationResultDto,
   OperationStatusDto,
   OperationSummaryDto,
+  PermissionDto,
   PinnedEntryDto,
+  ProfilesListResult,
   ProjectDto,
   ProjectFileDto,
   ProjectRole,
@@ -28,6 +35,7 @@ import fileBinaryFixture from "../../e2e/fixtures/file-binary.json";
 import uiDataFixture from "../../e2e/fixtures/ui-data.json";
 import opsHistoryFixture from "../../e2e/fixtures/ops-history.json";
 import eventSchedule from "../../e2e/fixtures/events.json";
+import agentsFixtureJson from "../../e2e/fixtures/agents.json";
 
 /**
  * Fixture-backed stand-in for the Tauri command `nexus_call`.
@@ -110,6 +118,52 @@ let nextTagNumber = 1;
 let displayName = "";
 let projects: ProjectDto[] = [];
 let nextProjectNumber = 1;
+
+interface ApprovalFixture {
+  readonly approval_id: string;
+  readonly op_id: string;
+  readonly requested_by: string;
+  readonly risk: ApprovalDto["risk"];
+  readonly minutes_ago: number;
+  readonly preview: ApprovalPreviewDto;
+}
+
+const agentsFixture = agentsFixtureJson as unknown as {
+  readonly profiles: readonly AgentProfileDto[];
+  readonly grants: readonly GrantDto[];
+  readonly approvals: readonly ApprovalFixture[];
+};
+
+const approvalEventEnabled =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).has("mock-approval-event");
+
+function approvalFromFixture(entry: ApprovalFixture, suffix = ""): ApprovalDto {
+  const createdAt = Date.now() - entry.minutes_ago * 60_000;
+  return {
+    approval_id: `${entry.approval_id}${suffix}`,
+    op_id: `${entry.op_id}${suffix}`,
+    requested_by: entry.requested_by,
+    risk: entry.risk,
+    preview: entry.preview,
+    status: "pending",
+    expires_at: createdAt + 24 * 60 * 60 * 1000,
+    created_at: createdAt,
+  };
+}
+
+let profiles: AgentProfileDto[] = agentsFixture.profiles.map((profile) => ({
+  ...profile,
+}));
+let grants: GrantDto[] = agentsFixture.grants.map((grant) => ({ ...grant }));
+let approvals: Array<ApprovalDto & { readonly fixtureOpId: string }> =
+  approvalEventEnabled
+    ? []
+    : agentsFixture.approvals.map((entry) => ({
+        ...approvalFromFixture(entry),
+        fixtureOpId: entry.op_id,
+      }));
+let liveApprovalAdded = false;
 
 interface OperationFixture {
   readonly op_id: string;
@@ -256,6 +310,30 @@ export function mockListenEvents(listener: MockEventListener): () => void {
   eventListeners.add(listener);
   if (eventsEnabled) {
     scheduleMockEvents();
+  }
+  if (approvalEventEnabled && !liveApprovalAdded) {
+    liveApprovalAdded = true;
+    const template = agentsFixture.approvals[0];
+    if (template !== undefined) {
+      setTimeout(() => {
+        const approval = {
+          ...approvalFromFixture(template, "-live"),
+          fixtureOpId: `${template.op_id}-live`,
+        };
+        approvals = [...approvals, approval];
+        const event: Event = {
+          event: "approval.created",
+          approval_id: approval.approval_id,
+          op_id: approval.op_id,
+          requested_by: approval.requested_by,
+          risk: approval.risk,
+          expires_at: approval.expires_at,
+        };
+        for (const target of eventListeners) {
+          target(event);
+        }
+      }, 150);
+    }
   }
   return () => {
     eventListeners.delete(listener);
@@ -1237,6 +1315,138 @@ function historyResult(params: {
   return { operations: entries.slice(0, limit), next_cursor: null };
 }
 
+// ---- Agent profiles, grants and approvals (S6-07) ---------------------------------------
+
+const grantablePermissions: readonly PermissionDto[] = [
+  "filesystem.read",
+  "filesystem.search",
+  "filesystem.create",
+  "filesystem.modify",
+  "filesystem.move",
+];
+
+function approvalKind(approval: ApprovalDto): OperationKindDto {
+  const actions = approval.preview.paths.map((entry) => entry.action);
+  if (actions.includes("write")) {
+    return "edit";
+  }
+  if (actions.includes("move")) {
+    return "move";
+  }
+  if (actions.includes("copy")) {
+    return "copy";
+  }
+  if (actions.includes("rename")) {
+    return "rename";
+  }
+  if (actions.includes("mkdir")) {
+    return "create_dir";
+  }
+  return "create_file";
+}
+
+function approvalSummary(approval: ApprovalDto): string {
+  const name = approval.requested_by.replace(/^agent:/, "");
+  const paths = approval.preview.paths;
+  const first = paths[0];
+  const fileName = (path: string | undefined | null): string =>
+    path === undefined || path === null ? "" : path.split(/[\\/]/).pop() ?? path;
+  if (approvalKind(approval) === "edit" && first !== undefined) {
+    return `Edit ${fileName(first.path)}`;
+  }
+  return `Apply ${name}'s change to ${paths.length} ${paths.length === 1 ? "file" : "files"}`;
+}
+
+function recordApprovalOperation(approval: ApprovalDto): OperationResultDto {
+  const now = Date.now();
+  const kind = approvalKind(approval);
+  const summary = approvalSummary(approval);
+  const items: OperationItemDetailDto[] = approval.preview.paths.map((entry, seq) => ({
+    seq,
+    action: entry.action,
+    status: "done",
+    src_path: entry.source_path ?? null,
+    dst_path: entry.path,
+    error_code: null,
+  }));
+  const operationSummary: OperationSummaryDto = {
+    op_id: approval.op_id,
+    kind,
+    status: "succeeded",
+    summary,
+    principal: approval.requested_by,
+    root_id: demoRootId,
+    created_at: now,
+    started_at: now,
+    finished_at: now + 250,
+    error_code: null,
+    undo_of: null,
+    undone_by: null,
+  };
+  operations = [
+    {
+      summary: operationSummary,
+      detail: { ...operationSummary, items },
+      undo: () => {},
+    },
+    ...operations.filter((entry) => entry.summary.op_id !== approval.op_id),
+  ];
+  return {
+    op_id: approval.op_id,
+    status: "succeeded",
+    summary,
+    items: items.map((item) => ({
+      seq: item.seq,
+      action: item.action,
+      status: item.status,
+      error_code: item.error_code,
+    })),
+  };
+}
+
+function grantsForRoot(profileId: string, rootId: string): GrantDto[] {
+  return grants
+    .filter((grant) => grant.profile_id === profileId && grant.root_id === rootId)
+    .sort((left, right) => left.permission.localeCompare(right.permission));
+}
+
+function mockDecideApproval(params: {
+  readonly approval_id: string;
+  readonly decision: "approve" | "reject";
+  readonly note?: string | null;
+}): { readonly approval: ApprovalDto; readonly operation: OperationResultDto } {
+  const approval = approvals.find((entry) => entry.approval_id === params.approval_id);
+  if (approval === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The approval does not exist");
+  }
+  if (approval.status !== "pending") {
+    throw new MockRpcError("CONFLICT", "The approval was already decided", {
+      reason: "already_decided",
+    });
+  }
+  const now = Date.now();
+  const status = params.decision === "approve" ? "approved" : "rejected";
+  const decided: ApprovalDto & { fixtureOpId: string } = {
+    ...approval,
+    status,
+    decided_by: "user:desktop",
+    decided_at: now,
+  };
+  approvals = approvals.filter((entry) => entry.approval_id !== approval.approval_id);
+  const operation =
+    params.decision === "approve"
+      ? recordApprovalOperation(decided)
+      : {
+          op_id: decided.op_id,
+          status: "rejected" as const,
+          summary: approvalSummary(decided),
+          items: [],
+        };
+  const { fixtureOpId: _fixtureOpId, ...dto } = decided;
+  void _fixtureOpId;
+  return { approval: dto, operation };
+}
+
 /**
  * Answers one JSON-RPC envelope from the fixtures.
  *
@@ -1702,6 +1912,207 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
         return Promise.resolve(error(envelope.id, "The fixture has no such entry."));
       }
       return Promise.resolve(result(envelope.id, { opened_at: openedAt }));
+    }
+    case "profiles.list":
+      return Promise.resolve(
+        result(envelope.id, { profiles: [...profiles] } satisfies ProfilesListResult),
+      );
+    case "profiles.create": {
+      const profileId = envelope.params.profile_id;
+      const displayName = envelope.params.display_name.trim();
+      if (!/^[a-z0-9-]{2,40}$/.test(profileId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError(
+              "INVALID_ARGUMENT",
+              "The profile identifier must be a slug of 2 to 40 characters [a-z0-9-]",
+              { reason: "invalid_profile_id" },
+            ),
+          ),
+        );
+      }
+      if (displayName.length === 0 || displayName.length > 100) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "The display name has 1 to 100 characters", {
+              reason: "invalid_display_name",
+            }),
+          ),
+        );
+      }
+      if (profiles.some((profile) => profile.profile_id === profileId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "A profile with this identifier exists", {
+              reason: "duplicate_profile",
+            }),
+          ),
+        );
+      }
+      const now = Date.now();
+      const profile: AgentProfileDto = {
+        profile_id: profileId,
+        display_name: displayName,
+        enabled: envelope.params.enabled ?? true,
+        rate_limit_per_min: envelope.params.rate_limit_per_min ?? 120,
+        max_read_bytes: envelope.params.max_read_bytes ?? 1048576,
+        created_at: now,
+        updated_at: now,
+      };
+      profiles = [...profiles, profile];
+      return Promise.resolve(result(envelope.id, { profile }));
+    }
+    case "profiles.update": {
+      const existing = profiles.find(
+        (profile) => profile.profile_id === envelope.params.profile_id,
+      );
+      if (existing === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The agent profile does not exist", {
+              reason: "unknown_profile",
+            }),
+          ),
+        );
+      }
+      const updated: AgentProfileDto = {
+        ...existing,
+        display_name: envelope.params.display_name?.trim() ?? existing.display_name,
+        enabled: envelope.params.enabled ?? existing.enabled,
+        rate_limit_per_min:
+          envelope.params.rate_limit_per_min ?? existing.rate_limit_per_min,
+        max_read_bytes: envelope.params.max_read_bytes ?? existing.max_read_bytes,
+        updated_at: Date.now(),
+      };
+      profiles = profiles.map((profile) =>
+        profile.profile_id === updated.profile_id ? updated : profile,
+      );
+      return Promise.resolve(result(envelope.id, { profile: updated }));
+    }
+    case "profiles.delete": {
+      const exists = profiles.some(
+        (profile) => profile.profile_id === envelope.params.profile_id,
+      );
+      if (!exists) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The agent profile does not exist", {
+              reason: "unknown_profile",
+            }),
+          ),
+        );
+      }
+      profiles = profiles.filter(
+        (profile) => profile.profile_id !== envelope.params.profile_id,
+      );
+      grants = grants.filter(
+        (grant) => grant.profile_id !== envelope.params.profile_id,
+      );
+      approvals = approvals.filter(
+        (approval) =>
+          approval.requested_by !== `agent:${envelope.params.profile_id}`,
+      );
+      return Promise.resolve(
+        result(envelope.id, { profile_id: envelope.params.profile_id }),
+      );
+    }
+    case "grants.list": {
+      const filter = envelope.params.profile_id;
+      const list = grants.filter(
+        (grant) => filter === undefined || filter === null || grant.profile_id === filter,
+      );
+      return Promise.resolve(result(envelope.id, { grants: list }));
+    }
+    case "grants.set": {
+      const { profile_id: profileId, root_id: rootId } = envelope.params;
+      if (envelope.params.permission === "filesystem.delete") {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError(
+              "INVALID_ARGUMENT",
+              "The permission filesystem.delete cannot be granted to an agent",
+              { reason: "delete_not_grantable" },
+            ),
+          ),
+        );
+      }
+      if (!profiles.some((profile) => profile.profile_id === profileId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The agent profile does not exist", {
+              reason: "unknown_profile",
+            }),
+          ),
+        );
+      }
+      if (!roots.some((root) => root.root_id === rootId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The storage root does not exist"),
+          ),
+        );
+      }
+      const setMode = (permission: PermissionDto, mode: GrantModeDto | null): void => {
+        const rest = grants.filter(
+          (grant) =>
+            !(
+              grant.profile_id === profileId &&
+              grant.root_id === rootId &&
+              grant.permission === permission
+            ),
+        );
+        grants = mode === null ? rest : [...rest, { profile_id: profileId, root_id: rootId, permission, mode }];
+      };
+      if (envelope.params.assign_root === true) {
+        for (const permission of grantablePermissions) {
+          const mode: GrantModeDto =
+            permission === "filesystem.read" || permission === "filesystem.search"
+              ? "allow"
+              : "approval_required";
+          setMode(permission, mode);
+        }
+      } else if (envelope.params.permission !== undefined && envelope.params.permission !== null) {
+        setMode(envelope.params.permission, envelope.params.mode ?? null);
+      } else {
+        return Promise.resolve(error(envelope.id, "Either assign_root or a permission is required."));
+      }
+      return Promise.resolve(
+        result(envelope.id, { grants: grantsForRoot(profileId, rootId) }),
+      );
+    }
+    case "approvals.list":
+      return Promise.resolve(
+        result(envelope.id, {
+          approvals: approvals.map(({ fixtureOpId: _fixtureOpId, ...approval }) => {
+            void _fixtureOpId;
+            return approval;
+          }),
+        }),
+      );
+    case "approvals.decide": {
+      try {
+        const decided = mockDecideApproval(envelope.params);
+        for (const listener of eventListeners) {
+          listener({
+            event: "approval.decided",
+            approval_id: decided.approval.approval_id,
+            op_id: decided.approval.op_id,
+            status: decided.approval.status === "approved" ? "approved" : "rejected",
+            decided_by: "user:desktop",
+          });
+        }
+        return Promise.resolve(result(envelope.id, decided));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
     }
     default:
       return Promise.resolve(error(envelope.id, `No mock fixture for ${envelope.method}`));

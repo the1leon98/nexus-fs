@@ -449,6 +449,7 @@ fn build_preview(
     pre_states: &[StepState],
     payloads: &[StepPayload],
     reason: Option<&str>,
+    claimed_display: Option<nexus_protocol::ClientDisplayDto>,
 ) -> Result<ApprovalPreviewDto> {
     let mut paths = Vec::with_capacity(plan.steps.len());
     let mut files = 0_u64;
@@ -524,6 +525,7 @@ fn build_preview(
             untrusted: true,
             length: u32::try_from(text.chars().count()).unwrap_or(u32::MAX),
         }),
+        claimed_display,
     })
 }
 
@@ -654,7 +656,13 @@ pub(crate) async fn request_approval(
         step_payloads.push(payload);
     }
 
-    let preview = match build_preview(plan, &pre_states, &step_payloads, reason) {
+    let preview = match build_preview(
+        plan,
+        &pre_states,
+        &step_payloads,
+        reason,
+        context.client.display.clone(),
+    ) {
         Ok(preview) => preview,
         Err(error) => {
             for relative in &staged {

@@ -137,6 +137,10 @@ export interface ApprovalPathDto {
  */
 export interface ApprovalPreviewDto {
   /**
+   * Provider, model and locality claimed by the client in `session.hello` (display only).
+   */
+  claimed_display?: ClientDisplayDto | null;
+  /**
    * Unified diff for a text edit.
    */
   diff?: ApprovalDiffDto | null;

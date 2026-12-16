@@ -23,7 +23,7 @@ pub enum ClientKind {
 ///
 /// These values are shown on agent cards and never used for authorization or any other
 /// decision (API.md 3).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ClientDisplayDto {
     /// Provider claimed by the client, for example `Anthropic`.

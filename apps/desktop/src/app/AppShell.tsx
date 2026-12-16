@@ -15,6 +15,7 @@ import { useRecentTracking } from "./useRecentTracking";
 import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
 import { OperationsProvider } from "../data/useOperations";
+import { ApprovalsProvider } from "../data/useApprovals";
 import { readStartupError } from "../lib/startup";
 import { nexusCall } from "../lib/nexus";
 import {
@@ -327,7 +328,7 @@ function ShellLayout() {
             </div>
           </div>
           {reachable ? null : <ServiceBanner onRetry={retryService} />}
-          <StatusBar />
+          <StatusBar onOpenActivity={() => navigate("activity")} />
         </div>
       </div>
     </div>
@@ -357,7 +358,9 @@ export function AppShell() {
     <WorkspaceProvider>
       <UiDataProvider>
         <OperationsProvider>
-          <ShellLayout />
+          <ApprovalsProvider>
+            <ShellLayout />
+          </ApprovalsProvider>
         </OperationsProvider>
       </UiDataProvider>
     </WorkspaceProvider>

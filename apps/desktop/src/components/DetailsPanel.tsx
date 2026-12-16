@@ -25,6 +25,8 @@ interface DetailsPanelProps {
   readonly rootId: string | null;
   readonly metadata: FileMetadataDto | null;
   readonly selectedCount: number;
+  /** "files" or "items" when folders are part of the selection. */
+  readonly selectedNoun?: string;
   readonly selectedSizeBytes: number | null;
   readonly tags: readonly TagDto[];
   readonly tagPickerOpen: boolean;
@@ -43,6 +45,7 @@ export function DetailsPanel({
   rootId,
   metadata,
   selectedCount,
+  selectedNoun = "files",
   selectedSizeBytes,
   tags,
   tagPickerOpen,
@@ -76,7 +79,7 @@ export function DetailsPanel({
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-10 text-center text-base text-text-placeholder">
           {selectedCount > 1 ? (
             <span className="text-text-faint">
-              {`${selectedCount} files selected${
+              {`${selectedCount} ${selectedNoun} selected${
                 selectedSizeBytes === null
                   ? ""
                   : ` · ${formatSelectionBytes(selectedSizeBytes)} total`
@@ -96,7 +99,7 @@ export function DetailsPanel({
             </span>
             {selectedCount > 1 ? (
               <span className="text-base text-text-faint">
-                {`${selectedCount} files selected${
+                {`${selectedCount} ${selectedNoun} selected${
                   selectedSizeBytes === null
                     ? ""
                     : ` · ${formatSelectionBytes(selectedSizeBytes)} total`
