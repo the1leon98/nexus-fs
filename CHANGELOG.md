@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- MCP server `nexus-mcp` over stdio using `rmcp` 3.15.0 (S6-06). Started as
+  `nexus-mcp --profile <profile_id>`, it connects to `nexusd` through `nexus-ipc` with the active server
+  executable check and sends `session.hello` as `kind = mcp` with the profile; the principal `agent:<profile>`
+  comes only from the server resolver even if an MCP client claims to be the desktop app, and stdout carries
+  only the MCP protocol (diagnostics go to stderr). It exposes the 13 tools of API.md 6 (`list_roots`,
+  `list_directory`, `search_files`, `search_content`, `get_metadata`, `read_file`, `create_file`, `edit_file`,
+  `move_file`, `preview_operation`, `get_operation`, `undo_operation`, `get_project_context`) without
+  `delete_file`. Input schemas come from the protocol `schemars` types; `create_file` and `move_file` allow
+  only `fail`/`rename`, `edit_file` requires `expected_hash`, changing tools accept an optional `reason`, and
+  descriptions of content-returning tools mark file data as untrusted. Approval-required calls answer
+  immediately with `pending_approval`, `op_id` and the waiting message; `get_operation` polls status. Reads
+  retry once after a reconnect (through the shared `nexus_ipc::is_read_method`), writes never. The core
+  records every agent tool call as `tool_call` audit with tool name, parameters without contents and result
+  code, and implements `projects.get_context` (key file metadata, paginated file list filtered to readable
+  roots) with golden files and generated schemas/types; `is_read_method` moved to `nexus-ipc` and is shared
+  by desktop host, CLI and MCP.
 - Desktop host and CLI over the named pipe (S6-03). The desktop host forwards `nexus_call` to
   `nexus-ipc` and turns `events.subscribe` into the existing `nexus://event` channel; the CLI sends
   every command over the pipe as `user:cli`. Both connect through `connect_or_spawn` (tests use
