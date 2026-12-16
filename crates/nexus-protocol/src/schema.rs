@@ -35,9 +35,9 @@ use crate::methods::profiles::{
 };
 use crate::methods::projects::{
     ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
-    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
-    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
-    ProjectsUpdateResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult,
+    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
+    ProjectsUpdateParams, ProjectsUpdateResult,
 };
 use crate::methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
@@ -171,6 +171,14 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("ProjectDto", schema_for!(ProjectDto)),
         ("ProjectsListParams", schema_for!(ProjectsListParams)),
         ("ProjectsListResult", schema_for!(ProjectsListResult)),
+        (
+            "ProjectsGetContextParams",
+            schema_for!(ProjectsGetContextParams),
+        ),
+        (
+            "ProjectsGetContextResult",
+            schema_for!(ProjectsGetContextResult),
+        ),
         ("ProjectsCreateParams", schema_for!(ProjectsCreateParams)),
         ("ProjectsCreateResult", schema_for!(ProjectsCreateResult)),
         ("ProjectsUpdateParams", schema_for!(ProjectsUpdateParams)),

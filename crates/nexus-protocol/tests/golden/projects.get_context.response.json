@@ -1,0 +1,42 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "project_id": "01900000-0000-7000-8000-0000000000ff",
+    "name": "Research",
+    "description": "Notes about the project",
+    "ai_context": "Prefer short summaries",
+    "primary_root_id": "01900000-0000-7000-8000-000000000001",
+    "key_files": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "path": "D:\\Projects\\docs\\Übersicht.txt",
+        "entry": {
+          "name": "Übersicht.txt",
+          "rel_path": "docs\\Übersicht.txt",
+          "kind": "file",
+          "size": 12,
+          "created_at": 1764832800000,
+          "modified_at": 1764832900000,
+          "hidden": false,
+          "read_only": true
+        },
+        "link_count": 1,
+        "content_hash": null
+      }
+    ],
+    "files": [
+      {
+        "entry_uid": "01900000-0000-7000-8000-0000000000cc",
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "rel_path": "docs\\übersicht.txt",
+        "name": "übersicht.txt",
+        "kind": "file",
+        "role": "member",
+        "added_at": 1764832800000
+      }
+    ],
+    "next_cursor": "b3BhcXVl",
+    "total": 3
+  }
+}

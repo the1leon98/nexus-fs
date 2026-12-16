@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext, SessionId};
 use nexus_protocol::{
-    ErrorCode, FileKind, PathRef, ProjectRole, ProjectsAddFilesParams, ProjectsCreateParams,
-    ProjectsListParams, ProjectsRemoveFilesParams, ProjectsUpdateParams, Request, Response, RootId,
-    RootsAddParams, SystemStatusParams,
+    ErrorCode, FileKind, GrantsSetParams, PathRef, ProfilesCreateParams, ProjectRole,
+    ProjectsAddFilesParams, ProjectsCreateParams, ProjectsGetContextParams, ProjectsListParams,
+    ProjectsRemoveFilesParams, ProjectsUpdateParams, Request, Response, RootId, RootsAddParams,
+    SystemStatusParams,
 };
 use tempfile::TempDir;
 
@@ -384,6 +385,120 @@ async fn files_are_added_and_removed_without_moving_them() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidArgument);
 
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn project_context_is_paginated_and_agents_need_read_access() {
+    let setup = Setup::new().await;
+    let project_id = setup.create("Research").await;
+    for (file, role) in [
+        ("a.txt", ProjectRole::KeyFile),
+        ("b.txt", ProjectRole::Member),
+    ] {
+        setup
+            .core
+            .handle(
+                &user(),
+                Request::ProjectsAddFiles(ProjectsAddFilesParams {
+                    project_id: project_id.clone(),
+                    targets: vec![target(setup.root_id, file)],
+                    role,
+                }),
+            )
+            .await
+            .unwrap();
+    }
+
+    setup
+        .core
+        .handle(
+            &user(),
+            Request::ProfilesCreate(ProfilesCreateParams {
+                profile_id: "context-agent".to_owned(),
+                display_name: "Context agent".to_owned(),
+                enabled: None,
+                rate_limit_per_min: None,
+                max_read_bytes: None,
+            }),
+        )
+        .await
+        .unwrap();
+    setup
+        .core
+        .handle(
+            &user(),
+            Request::GrantsSet(GrantsSetParams {
+                profile_id: "context-agent".to_owned(),
+                root_id: setup.root_id,
+                assign_root: true,
+                permission: None,
+                mode: None,
+            }),
+        )
+        .await
+        .unwrap();
+    let ctx = context(Principal::Agent("context-agent".to_owned()));
+
+    let response = setup
+        .core
+        .handle(
+            &ctx,
+            Request::ProjectsGetContext(ProjectsGetContextParams {
+                project_id: project_id.clone(),
+                limit: Some(1),
+                cursor: None,
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::ProjectsGetContext(first) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    assert_eq!(first.name, "Research");
+    assert_eq!(first.description.as_deref(), Some("A description"));
+    assert_eq!(first.ai_context.as_deref(), Some("Hints"));
+    assert_eq!(first.total, 2);
+    assert_eq!(first.key_files.len(), 1);
+    assert_eq!(first.key_files[0].entry.name, "a.txt");
+    assert_eq!(first.key_files[0].content_hash, None);
+    assert_eq!(first.files.len(), 1);
+    assert_eq!(first.files[0].name, "a.txt");
+    let cursor = first.next_cursor.expect("next page cursor");
+
+    let response = setup
+        .core
+        .handle(
+            &ctx,
+            Request::ProjectsGetContext(ProjectsGetContextParams {
+                project_id: project_id.clone(),
+                limit: Some(1),
+                cursor: Some(cursor),
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::ProjectsGetContext(second) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    assert_eq!(second.files.len(), 1);
+    assert_eq!(second.files[0].name, "b.txt");
+    assert_eq!(second.next_cursor, None);
+    assert_eq!(second.key_files.len(), 1);
+
+    let error = setup
+        .core
+        .handle(
+            &agent(),
+            Request::ProjectsGetContext(ProjectsGetContextParams {
+                project_id,
+                limit: None,
+                cursor: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
     setup.close().await;
 }
 

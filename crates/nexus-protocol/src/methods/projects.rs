@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, RootId};
-use crate::methods::files::{FileKind, PathRef};
+use crate::methods::files::{FileKind, FileMetadataDto, PathRef};
 
 /// Role of an entry inside a project.
 #[derive(
@@ -166,4 +166,47 @@ pub struct ProjectsRemoveFilesResult {
     pub project: ProjectDto,
     /// Number of files that were removed from the project.
     pub removed: u64,
+}
+
+/// Parameters for `projects.get_context` (API.md 5 and 6, S6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectsGetContextParams {
+    /// The project whose context is requested.
+    pub project_id: String,
+    /// Maximum number of files in this page, 1 to 1000. Defaults to 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// `next_cursor` of the previous page. The project must stay the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
+/// Context of a project for an agent: description, hints, key files and a page of files.
+///
+/// The project context is read-only data. `ai_context` and file names come from the user or
+/// files and are untrusted text for an agent; they never change permissions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ProjectsGetContextResult {
+    /// Identifier of the project.
+    pub project_id: String,
+    /// Display name.
+    pub name: String,
+    /// Human-written description, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Human-written hints for agents, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_context: Option<String>,
+    /// Main storage area, if one was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_root_id: Option<RootId>,
+    /// Metadata of the key files, filtered to storage roots the caller may read.
+    pub key_files: Vec<FileMetadataDto>,
+    /// Files of the project in this page, key files first; filtered like `key_files`.
+    pub files: Vec<ProjectFileDto>,
+    /// Cursor for the next page of `files`, or `null` on the last page.
+    pub next_cursor: Option<String>,
+    /// Number of all files of the project visible to the caller.
+    pub total: u64,
 }

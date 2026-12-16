@@ -5,7 +5,7 @@
 //! shuts down in idle or the pipe closes, a read request is retried once after a reconnect while a
 //! write request is never repeated.
 
-use nexus_ipc::{PipeClient, Transport, connect_or_spawn};
+use nexus_ipc::{PipeClient, Transport, connect_or_spawn, is_read_method};
 use nexus_protocol::{
     ClientHelloDto, ClientKind, ErrorCode, NexusError, Request, Response, SessionHelloParams,
 };
@@ -15,34 +15,6 @@ pub const SERVICE_UNREACHABLE_MESSAGE: &str = "NEXUS service not reachable";
 
 /// Message `nexus-ipc` uses when the pipe connection was closed before a response arrived.
 const CONNECTION_CLOSED_MESSAGE: &str = "The connection to the NEXUS pipe server is closed";
-
-/// Methods that only read data and may therefore be retried once after a reconnect.
-///
-/// Fixed list: every other method, including unknown methods and `files.open_external`, counts as
-/// a write and is never retried automatically.
-pub fn is_read_method(method: &str) -> bool {
-    matches!(
-        method,
-        "system.status"
-            | "roots.list"
-            | "volumes.list"
-            | "files.list"
-            | "files.get_metadata"
-            | "files.read"
-            | "ops.history"
-            | "ops.get"
-            | "projects.list"
-            | "search.files"
-            | "search.content"
-            | "tags.list"
-            | "ui.pins.list"
-            | "ui.recent.list"
-            | "settings.get"
-            | "profiles.list"
-            | "grants.list"
-            | "approvals.list"
-    )
-}
 
 /// Whether an error means the connection to the server broke.
 pub fn is_disconnect(error: &NexusError) -> bool {
@@ -143,51 +115,8 @@ impl Default for CliClient {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_disconnect, is_read_method};
-    use nexus_protocol::{ErrorCode, NexusError, Request};
-
-    #[test]
-    fn read_methods_follow_the_fixed_list_and_unknown_methods_are_writes() {
-        for method in [
-            "system.status",
-            "roots.list",
-            "volumes.list",
-            "files.list",
-            "files.get_metadata",
-            "files.read",
-            "ops.history",
-            "ops.get",
-            "projects.list",
-            "search.files",
-            "search.content",
-            "tags.list",
-            "ui.pins.list",
-            "ui.recent.list",
-            "settings.get",
-            "profiles.list",
-            "grants.list",
-            "approvals.list",
-        ] {
-            assert!(is_read_method(method), "{method}");
-            assert!(Request::ALL_METHOD_NAMES.contains(&method), "{method}");
-        }
-        for method in [
-            "files.create",
-            "files.edit",
-            "files.rename",
-            "files.move",
-            "files.copy",
-            "files.delete",
-            "files.open_external",
-            "ops.undo",
-            "settings.set",
-            "approvals.decide",
-            "unknown.method",
-            "",
-        ] {
-            assert!(!is_read_method(method), "{method}");
-        }
-    }
+    use super::is_disconnect;
+    use nexus_protocol::{ErrorCode, NexusError};
 
     #[test]
     fn only_shutting_down_and_a_closed_pipe_count_as_a_disconnect() {

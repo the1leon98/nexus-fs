@@ -14,8 +14,8 @@ use crate::methods::profiles::{
     ProfilesCreateResult, ProfilesDeleteResult, ProfilesListResult, ProfilesUpdateResult,
 };
 use crate::methods::projects::{
-    ProjectsAddFilesResult, ProjectsCreateResult, ProjectsListResult, ProjectsRemoveFilesResult,
-    ProjectsUpdateResult,
+    ProjectsAddFilesResult, ProjectsCreateResult, ProjectsGetContextResult, ProjectsListResult,
+    ProjectsRemoveFilesResult, ProjectsUpdateResult,
 };
 use crate::methods::roots::{RootDto, RootsListResult, RootsRemoveResult};
 use crate::methods::search::{SearchContentResult, SearchFilesResult};
@@ -106,6 +106,9 @@ pub enum Response {
     /// `projects.list`: virtual collections.
     #[serde(rename = "projects.list")]
     ProjectsList(ProjectsListResult),
+    /// `projects.get_context`: description, hints and files of a project.
+    #[serde(rename = "projects.get_context")]
+    ProjectsGetContext(ProjectsGetContextResult),
     /// `projects.create`: the new project.
     #[serde(rename = "projects.create")]
     ProjectsCreate(ProjectsCreateResult),

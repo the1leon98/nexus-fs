@@ -17,22 +17,22 @@ use nexus_protocol::{
     PinPlacement, PinnedEntryDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
     ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
     ProfilesUpdateResult, ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams,
-    ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams,
-    ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
-    ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response, RootDto, RootId,
-    RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
-    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
-    RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
-    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SessionHelloParams,
-    SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult,
-    SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto,
-    TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams,
-    TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult,
-    TagsUpdateParams, TagsUpdateResult, TextEdit, UiAppearanceSetParams, UiAppearanceSetResult,
-    UiColor, UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult,
-    UiPinsRemoveParams, UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult,
-    UiRecentListParams, UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult, VolumeDto,
-    VolumesListParams, VolumesListResult,
+    ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams,
+    ProjectsGetContextResult, ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams,
+    ProjectsRemoveFilesResult, ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding,
+    RecentEntryDto, Request, Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
+    RootsCreateManagedParams, RootsListParams, RootsListResult, RootsRemoveParams,
+    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
+    RpcResponse, SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch,
+    SearchResult, SearchSort, SessionHelloParams, SessionHelloResult, SessionId, SettingDto,
+    SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult,
+    SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult,
+    TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams,
+    TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult,
+    TextEdit, UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams,
+    UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
+    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -420,10 +420,23 @@ fn unknown_parameters_are_rejected_for_every_method() {
         json!({ "method": "roots.update", "params": { "root_id": ROOT_ID, "display_name": "a", "x": 1 } }),
         json!({ "method": "roots.remove", "params": { "root_id": ROOT_ID, "x": 1 } }),
         json!({ "method": "volumes.list", "params": { "x": 1 } }),
+        json!({ "method": "projects.get_context", "params": { "project_id": project_id(), "x": 1 } }),
     ] {
         let result = serde_json::from_value::<Request>(request.clone());
         assert!(result.is_err(), "{request}");
     }
+}
+
+#[test]
+fn files_edit_requires_expected_hash() {
+    let without_hash = json!({
+        "method": "files.edit",
+        "params": {
+            "target": file_target(),
+            "edits": [{ "old_text": "alpha", "new_text": "omega" }]
+        }
+    });
+    assert!(serde_json::from_value::<Request>(without_hash).is_err());
 }
 
 const EMPTY_HASH: &str = "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
@@ -837,6 +850,37 @@ fn projects_list_matches_golden() {
         }),
         NexusError::new(ErrorCode::PermissionDenied, "Only the user may do this"),
         golden!("projects.list"),
+    );
+}
+
+#[test]
+fn projects_get_context_matches_golden() {
+    check_method(
+        Request::ProjectsGetContext(ProjectsGetContextParams {
+            project_id: project_id(),
+            limit: Some(50),
+            cursor: Some("b3BhcXVl".to_owned()),
+        }),
+        Response::ProjectsGetContext(ProjectsGetContextResult {
+            project_id: project_id(),
+            name: "Research".to_owned(),
+            description: Some("Notes about the project".to_owned()),
+            ai_context: Some("Prefer short summaries".to_owned()),
+            primary_root_id: Some(root_id(ROOT_ID)),
+            key_files: vec![FileMetadataDto {
+                root_id: root_id(ROOT_ID),
+                path: r"D:\Projects\docs\Übersicht.txt".to_owned(),
+                entry: file(),
+                link_count: 1,
+                content_hash: None,
+            }],
+            files: vec![project_file()],
+            next_cursor: Some("b3BhcXVl".to_owned()),
+            total: 3,
+        }),
+        NexusError::new(ErrorCode::NotFound, "The project does not exist")
+            .with_details(json!({ "reason": "unknown_project" })),
+        golden!("projects.get_context"),
     );
 }
 

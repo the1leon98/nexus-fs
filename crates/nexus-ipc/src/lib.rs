@@ -28,6 +28,37 @@ pub use pipe_server::{
 pub use security::{PipeSecurity, current_user_sid, pipe_name, pipe_name_for_data_dir};
 pub use transport::{Handler, ResponseFuture, Transport};
 
+/// Methods that only read data and may therefore be retried once after a reconnect.
+///
+/// Fixed list: every other method, including unknown methods and `files.open_external`, counts as
+/// a write and is never retried automatically (S6-03). Desktop host, CLI and `nexus-mcp` share
+/// this rule.
+#[must_use]
+pub fn is_read_method(method: &str) -> bool {
+    matches!(
+        method,
+        "system.status"
+            | "roots.list"
+            | "volumes.list"
+            | "files.list"
+            | "files.get_metadata"
+            | "files.read"
+            | "ops.history"
+            | "ops.get"
+            | "projects.list"
+            | "projects.get_context"
+            | "search.files"
+            | "search.content"
+            | "tags.list"
+            | "ui.pins.list"
+            | "ui.recent.list"
+            | "settings.get"
+            | "profiles.list"
+            | "grants.list"
+            | "approvals.list"
+    )
+}
+
 /// Errors of the named-pipe transport and its Windows helpers.
 #[derive(Debug, thiserror::Error)]
 pub enum PipeError {
@@ -194,4 +225,51 @@ mod tests {
 
     #[test]
     fn it_compiles() {}
+
+    #[test]
+    fn read_methods_follow_the_fixed_list_and_unknown_methods_are_writes() {
+        for method in [
+            "system.status",
+            "roots.list",
+            "volumes.list",
+            "files.list",
+            "files.get_metadata",
+            "files.read",
+            "ops.history",
+            "ops.get",
+            "projects.list",
+            "projects.get_context",
+            "search.files",
+            "search.content",
+            "tags.list",
+            "ui.pins.list",
+            "ui.recent.list",
+            "settings.get",
+            "profiles.list",
+            "grants.list",
+            "approvals.list",
+        ] {
+            assert!(crate::is_read_method(method), "{method}");
+            assert!(
+                nexus_protocol::Request::ALL_METHOD_NAMES.contains(&method),
+                "{method} is not a protocol method"
+            );
+        }
+        for method in [
+            "files.create",
+            "files.edit",
+            "files.rename",
+            "files.move",
+            "files.copy",
+            "files.delete",
+            "files.open_external",
+            "ops.undo",
+            "settings.set",
+            "approvals.decide",
+            "unknown.method",
+            "",
+        ] {
+            assert!(!crate::is_read_method(method), "{method}");
+        }
+    }
 }

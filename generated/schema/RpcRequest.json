@@ -1125,6 +1125,36 @@
       ],
       "type": "object"
     },
+    "ProjectsGetContextParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `projects.get_context` (API.md 5 and 6, S6).",
+      "properties": {
+        "cursor": {
+          "description": "`next_cursor` of the previous page. The project must stay the same.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Maximum number of files in this page, 1 to 1000. Defaults to 200.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project_id": {
+          "description": "The project whose context is requested.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
     "ProjectsListParams": {
       "additionalProperties": false,
       "description": "Parameters for `projects.list`. The method takes no parameters.",
@@ -2227,6 +2257,23 @@
         },
         "params": {
           "$ref": "#/$defs/ProjectsListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.get_context`: description, hints and files of a project.",
+      "properties": {
+        "method": {
+          "const": "projects.get_context",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ProjectsGetContextParams"
         }
       },
       "required": [

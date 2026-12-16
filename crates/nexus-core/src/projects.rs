@@ -8,17 +8,22 @@ use nexus_db::repo::projects::{
 };
 use nexus_filesystem::PathKey;
 use nexus_protocol::{
-    ErrorCode, NexusError, PathRef, ProjectDto, ProjectFileDto, ProjectRole,
-    ProjectsAddFilesParams, ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult,
-    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
-    ProjectsUpdateParams, ProjectsUpdateResult,
+    ErrorCode, FilesGetMetadataParams, NexusError, PathRef, ProjectDto, ProjectFileDto,
+    ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult, ProjectsCreateParams,
+    ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult, ProjectsListParams,
+    ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ProjectsUpdateResult,
 };
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::Core;
 use crate::audit::now_ms;
+use crate::base64;
 use crate::error::{Result, db_error};
+use crate::files;
 use crate::files::list::stored_file_kind;
+use crate::permissions::{self, Permission};
 use crate::ui;
 use crate::{context::RequestContext, roots};
 
@@ -28,6 +33,12 @@ const MAX_NAME_CHARS: usize = 60;
 const MAX_AI_CONTEXT_CHARS: usize = 20_000;
 /// Largest number of files one call may add or remove.
 const MAX_FILES: usize = 1000;
+/// Default page size of `projects.get_context`.
+const DEFAULT_CONTEXT_FILES: u32 = 200;
+/// Largest page size of `projects.get_context`.
+const MAX_CONTEXT_FILES: u32 = 1000;
+/// Version of the `projects.get_context` cursor format.
+const CONTEXT_CURSOR_VERSION: u8 = 1;
 
 /// `projects.list`
 pub(crate) async fn list(
@@ -48,6 +59,126 @@ pub(crate) async fn list(
         projects
     };
     Ok(ProjectsListResult { projects })
+}
+
+/// `projects.get_context` (API.md 5 and 6, S6-06).
+///
+/// Agents see the project only through roots for which they have `filesystem.read` with mode
+/// `allow`; files of other roots are omitted. Key files carry their metadata. The file list is
+/// paginated; the cursor belongs to the project.
+pub(crate) async fn get_context(
+    core: &Core,
+    context: &RequestContext,
+    params: ProjectsGetContextParams,
+    method: &'static str,
+) -> Result<ProjectsGetContextResult> {
+    let limit = params.limit.unwrap_or(DEFAULT_CONTEXT_FILES);
+    if !(1..=MAX_CONTEXT_FILES).contains(&limit) {
+        return Err(invalid("The limit must be between 1 and 1000"));
+    }
+    let (project, entries) = {
+        let mut conn = core.db.read().await.map_err(db_error)?;
+        let project = repo::get(&mut conn, &params.project_id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(unknown_project)?;
+        let entries = repo::files_with_entries(&mut conn, &params.project_id)
+            .await
+            .map_err(db_error)?;
+        (project, entries)
+    };
+    let allowed_roots = if context.principal.is_user() {
+        None
+    } else {
+        let roots = permissions::permitted_root_ids(core, context, &[Permission::Read]).await?;
+        if roots.is_empty() {
+            return Err(
+                permissions::deny(core, context, method, None, Some(Permission::Read)).await,
+            );
+        }
+        Some(roots)
+    };
+    let visible: Vec<_> = entries
+        .into_iter()
+        .filter(|entry| {
+            allowed_roots
+                .as_ref()
+                .is_none_or(|roots| roots.contains(&entry.root_id))
+        })
+        .collect();
+    let total = u64::try_from(visible.len()).unwrap_or(u64::MAX);
+    let offset = params
+        .cursor
+        .as_deref()
+        .map(|text| parse_context_cursor(text, &params.project_id))
+        .transpose()?
+        .unwrap_or(0);
+    if offset > visible.len() {
+        return Err(invalid("The cursor is invalid"));
+    }
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let end = offset.saturating_add(limit).min(visible.len());
+    let next_cursor = (end < visible.len()).then(|| write_context_cursor(&params.project_id, end));
+    let mut key_files = Vec::new();
+    for entry in visible
+        .iter()
+        .filter(|entry| entry.role == ProjectFileRole::KeyFile)
+    {
+        key_files.push(
+            files::get_metadata(
+                core,
+                context,
+                FilesGetMetadataParams {
+                    target: PathRef::Root {
+                        root_id: entry.root_id,
+                        rel_path: entry.rel_path.clone(),
+                    },
+                    include_hash: false,
+                },
+                method,
+                Permission::Read,
+            )
+            .await?,
+        );
+    }
+    let files = visible[offset..end].iter().cloned().map(file_dto).collect();
+    Ok(ProjectsGetContextResult {
+        project_id: project.project_id,
+        name: project.name,
+        description: project.description,
+        ai_context: project.ai_context,
+        primary_root_id: project.primary_root_id,
+        key_files,
+        files,
+        next_cursor,
+        total,
+    })
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ContextCursor {
+    v: u8,
+    project_id: String,
+    offset: usize,
+}
+
+fn write_context_cursor(project_id: &str, offset: usize) -> String {
+    let cursor = ContextCursor {
+        v: CONTEXT_CURSOR_VERSION,
+        project_id: project_id.to_owned(),
+        offset,
+    };
+    base64::encode(&serde_json::to_vec(&cursor).unwrap_or_default())
+}
+
+fn parse_context_cursor(text: &str, project_id: &str) -> Result<usize> {
+    let bytes = base64::decode(text).ok_or_else(|| invalid("The cursor is invalid"))?;
+    let cursor: ContextCursor =
+        serde_json::from_slice(&bytes).map_err(|_| invalid("The cursor is invalid"))?;
+    if cursor.v != CONTEXT_CURSOR_VERSION || cursor.project_id != project_id {
+        return Err(invalid("The cursor is invalid"));
+    }
+    Ok(cursor.offset)
 }
 
 /// `projects.create`

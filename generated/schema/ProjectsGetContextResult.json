@@ -1,0 +1,339 @@
+{
+  "$defs": {
+    "FileEntryDto": {
+      "description": "An entry of a folder.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stored folder colour, when the entry is in the index and has one."
+        },
+        "created_at": {
+          "description": "Creation time in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "hidden": {
+          "description": "Whether the entry is marked as hidden.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "What the entry is."
+        },
+        "modified_at": {
+          "description": "Time of the last change in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "read_only": {
+          "description": "Whether the entry is marked as read-only.",
+          "type": "boolean"
+        },
+        "rel_path": {
+          "description": "Path below the storage root.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes, or `null` for everything but files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tags": {
+          "description": "Tags of the entry, when it is in the index.",
+          "items": {
+            "$ref": "#/$defs/TagDto"
+          },
+          "type": "array"
+        },
+        "uid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stable identity from the index; `null` when the folder was read from disk."
+        }
+      },
+      "required": [
+        "name",
+        "rel_path",
+        "kind",
+        "created_at",
+        "modified_at",
+        "hidden",
+        "read_only"
+      ],
+      "type": "object"
+    },
+    "FileId": {
+      "description": "Identifier of a file or folder entry.",
+      "type": "string"
+    },
+    "FileKind": {
+      "description": "What an entry is.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "A folder.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "A symbolic link, junction or other link. Links are listed but not followed.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileMetadataDto": {
+      "description": "Result of `files.get_metadata`.",
+      "properties": {
+        "content_hash": {
+          "description": "Hash of the content as `blake3:<hex>`, or `null` if it was not requested or for folders.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry": {
+          "$ref": "#/$defs/FileEntryDto",
+          "description": "The same properties as in a listing."
+        },
+        "link_count": {
+          "description": "Number of names (hard links) of the file.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "Absolute path.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage root that contains the object."
+        }
+      },
+      "required": [
+        "root_id",
+        "path",
+        "entry",
+        "link_count"
+      ],
+      "type": "object"
+    },
+    "ProjectFileDto": {
+      "description": "One file of a project.",
+      "properties": {
+        "added_at": {
+          "description": "Time the file was added, in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "entry_uid": {
+          "$ref": "#/$defs/FileId",
+          "description": "Stable identifier of the entry."
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind",
+          "description": "File or folder."
+        },
+        "name": {
+          "description": "Name exactly as stored on disk.",
+          "type": "string"
+        },
+        "rel_path": {
+          "description": "Path below the storage area.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProjectRole",
+          "description": "Role inside the project."
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "The storage area that contains the file."
+        }
+      },
+      "required": [
+        "entry_uid",
+        "root_id",
+        "rel_path",
+        "name",
+        "kind",
+        "role",
+        "added_at"
+      ],
+      "type": "object"
+    },
+    "ProjectRole": {
+      "description": "Role of an entry inside a project.",
+      "oneOf": [
+        {
+          "const": "member",
+          "description": "An ordinary member.",
+          "type": "string"
+        },
+        {
+          "const": "key_file",
+          "description": "A key file that the interface shows first.",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    },
+    "TagDto": {
+      "description": "A tag with its display name and optional colour.",
+      "properties": {
+        "color": {
+          "description": "Colour as `#rrggbb`, or `null` for the default colour of the interface.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display text, 1 to 40 characters.",
+          "type": "string"
+        },
+        "tag_id": {
+          "description": "Identifier of the tag, used by every other `tags.*` method.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "UiColor": {
+      "description": "Colour of a folder card. `grey` is the default of the interface and removes a stored colour.",
+      "oneOf": [
+        {
+          "const": "grey",
+          "description": "No colour.",
+          "type": "string"
+        },
+        {
+          "const": "red",
+          "description": "Red.",
+          "type": "string"
+        },
+        {
+          "const": "blue",
+          "description": "Blue.",
+          "type": "string"
+        },
+        {
+          "const": "green",
+          "description": "Green.",
+          "type": "string"
+        },
+        {
+          "const": "yellow",
+          "description": "Yellow.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Context of a project for an agent: description, hints, key files and a page of files.\n\nThe project context is read-only data. `ai_context` and file names come from the user or\nfiles and are untrusted text for an agent; they never change permissions.",
+  "properties": {
+    "ai_context": {
+      "description": "Human-written hints for agents, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "description": {
+      "description": "Human-written description, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "files": {
+      "description": "Files of the project in this page, key files first; filtered like `key_files`.",
+      "items": {
+        "$ref": "#/$defs/ProjectFileDto"
+      },
+      "type": "array"
+    },
+    "key_files": {
+      "description": "Metadata of the key files, filtered to storage roots the caller may read.",
+      "items": {
+        "$ref": "#/$defs/FileMetadataDto"
+      },
+      "type": "array"
+    },
+    "name": {
+      "description": "Display name.",
+      "type": "string"
+    },
+    "next_cursor": {
+      "description": "Cursor for the next page of `files`, or `null` on the last page.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "primary_root_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RootId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Main storage area, if one was chosen."
+    },
+    "project_id": {
+      "description": "Identifier of the project.",
+      "type": "string"
+    },
+    "total": {
+      "description": "Number of all files of the project visible to the caller.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "key_files",
+    "files",
+    "total"
+  ],
+  "title": "ProjectsGetContextResult",
+  "type": "object"
+}

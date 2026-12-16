@@ -16,8 +16,8 @@ use crate::methods::profiles::{
     ProfilesCreateParams, ProfilesDeleteParams, ProfilesListParams, ProfilesUpdateParams,
 };
 use crate::methods::projects::{
-    ProjectRole, ProjectsAddFilesParams, ProjectsCreateParams, ProjectsListParams,
-    ProjectsRemoveFilesParams, ProjectsUpdateParams,
+    ProjectRole, ProjectsAddFilesParams, ProjectsCreateParams, ProjectsGetContextParams,
+    ProjectsListParams, ProjectsRemoveFilesParams, ProjectsUpdateParams,
 };
 use crate::methods::roots::{
     RootsAddParams, RootsCreateManagedParams, RootsListParams, RootsRemoveParams, RootsUpdateParams,
@@ -214,6 +214,12 @@ define_requests! {
     };
     /// `projects.list`: virtual collections.
     ProjectsList => "projects.list", ProjectsListParams, ProjectsListParams {};
+    /// `projects.get_context`: description, hints and files of a project.
+    ProjectsGetContext => "projects.get_context", ProjectsGetContextParams, ProjectsGetContextParams {
+        project_id: "01900000-0000-7000-8000-0000000000ff".to_owned(),
+        limit: None,
+        cursor: None,
+    };
     /// `projects.create`: add a project.
     ProjectsCreate => "projects.create", ProjectsCreateParams, ProjectsCreateParams {
         name: "Research".to_owned(),

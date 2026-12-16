@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `projects.get_context` (API.md 5 and 6, S6).",
+  "properties": {
+    "cursor": {
+      "description": "`next_cursor` of the previous page. The project must stay the same.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limit": {
+      "description": "Maximum number of files in this page, 1 to 1000. Defaults to 200.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "project_id": {
+      "description": "The project whose context is requested.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "ProjectsGetContextParams",
+  "type": "object"
+}

@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nexus_ipc::{PipeClient, Transport, connect_or_spawn, connect_or_spawn_at};
+use nexus_ipc::{PipeClient, Transport, connect_or_spawn, connect_or_spawn_at, is_read_method};
 use nexus_protocol::{
     ClientHelloDto, ClientKind, ErrorCode, Event, JsonRpcVersion, NexusError, Request, Response,
     RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SessionHelloParams,
@@ -49,34 +49,6 @@ const MAX_WINDOW_DIMENSION: u32 = 10_000;
 const MAX_WINDOW_COORDINATE: i32 = 100_000;
 /// How much of a window must be on a monitor before it counts as visible there.
 const MIN_VISIBLE: i32 = 80;
-
-/// Methods that only read data and may therefore be retried once after a reconnect.
-///
-/// This is a fixed list: every other method (including unknown methods and `files.open_external`)
-/// counts as a write and is never retried automatically.
-pub fn is_read_method(method: &str) -> bool {
-    matches!(
-        method,
-        "system.status"
-            | "roots.list"
-            | "volumes.list"
-            | "files.list"
-            | "files.get_metadata"
-            | "files.read"
-            | "ops.history"
-            | "ops.get"
-            | "projects.list"
-            | "search.files"
-            | "search.content"
-            | "tags.list"
-            | "ui.pins.list"
-            | "ui.recent.list"
-            | "settings.get"
-            | "profiles.list"
-            | "grants.list"
-            | "approvals.list"
-    )
-}
 
 fn unreachable_error() -> NexusError {
     NexusError::new(ErrorCode::IoError, SERVICE_UNREACHABLE_MESSAGE)
@@ -624,52 +596,6 @@ mod tests {
             "method": "system.status",
             "params": {}
         })
-    }
-
-    #[test]
-    fn read_methods_follow_the_fixed_list_and_unknown_methods_are_writes() {
-        for method in [
-            "system.status",
-            "roots.list",
-            "volumes.list",
-            "files.list",
-            "files.get_metadata",
-            "files.read",
-            "ops.history",
-            "ops.get",
-            "projects.list",
-            "search.files",
-            "search.content",
-            "tags.list",
-            "ui.pins.list",
-            "ui.recent.list",
-            "settings.get",
-            "profiles.list",
-            "grants.list",
-            "approvals.list",
-        ] {
-            assert!(is_read_method(method), "{method}");
-            assert!(
-                Request::ALL_METHOD_NAMES.contains(&method),
-                "{method} is not a protocol method"
-            );
-        }
-        for method in [
-            "files.create",
-            "files.edit",
-            "files.rename",
-            "files.move",
-            "files.copy",
-            "files.delete",
-            "files.open_external",
-            "ops.undo",
-            "settings.set",
-            "approvals.decide",
-            "unknown.method",
-            "",
-        ] {
-            assert!(!is_read_method(method), "{method}");
-        }
     }
 
     #[tokio::test]

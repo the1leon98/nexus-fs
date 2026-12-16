@@ -1075,5 +1075,92 @@ async fn a_disabled_profile_or_an_approval_read_grant_reads_nothing() {
         .await
         .expect_err("approval_required is no direct read access");
     assert_eq!(asking.code, ErrorCode::PermissionDenied);
+
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn agent_tool_calls_are_audited_without_file_contents() {
+    // S6-06: every tool call of an agent becomes a `tool_call` audit event in the core, with the
+    // tool name, parameters without content and the result code. The MCP process never writes
+    // the audit itself.
+    let setup = Setup::new().await;
+    setup.create_profile("mcp-agent", None).await;
+    setup.assign_root("mcp-agent", setup.root_id).await;
+    let ctx = RequestContext::new(
+        Principal::Agent("mcp-agent".to_owned()),
+        SessionId::new(),
+        ClientInfo::new("nexus-mcp", "0.1.0"),
+    );
+
+    setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesRead(read_params(setup.target("notes.txt"))),
+        )
+        .await
+        .unwrap();
+    let hash = {
+        let response = setup
+            .user(Request::FilesGetMetadata(FilesGetMetadataParams {
+                target: setup.target("notes.txt"),
+                include_hash: true,
+            }))
+            .await
+            .unwrap();
+        let Response::FilesGetMetadata(metadata) = response else {
+            panic!("wrong response: {response:?}");
+        };
+        metadata.content_hash.unwrap()
+    };
+    let secret_text = "brand-new-secret-content";
+    setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesEdit(FilesEditParams {
+                reason: Some("test reason text".to_owned()),
+                target: setup.target("notes.txt"),
+                expected_hash: hash,
+                edits: vec![TextEdit {
+                    old_text: "0123".to_owned(),
+                    new_text: secret_text.to_owned(),
+                }],
+                replace_all: None,
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap();
+
+    let events = setup.audit_events().await;
+    let tool_calls: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            event.event.principal == "agent:mcp-agent"
+                && event.event.event_type == AuditEventType::ToolCall
+        })
+        .collect();
+    assert_eq!(tool_calls.len(), 2, "one tool_call event per agent call");
+    let read = tool_calls
+        .iter()
+        .find(|event| event.event.details.as_ref().unwrap()["tool"] == "read_file")
+        .expect("read_file tool_call");
+    assert_eq!(read.event.details.as_ref().unwrap()["result_code"], "OK");
+    let edit = tool_calls
+        .iter()
+        .find(|event| event.event.details.as_ref().unwrap()["tool"] == "edit_file")
+        .expect("edit_file tool_call");
+    assert_eq!(edit.event.details.as_ref().unwrap()["result_code"], "OK");
+    let serialized: String = tool_calls
+        .iter()
+        .filter_map(|event| event.event.details.as_ref())
+        .map(|details| serde_json::to_string(details).unwrap())
+        .collect();
+    assert!(!serialized.contains("0123456789abcdef"));
+    assert!(!serialized.contains(secret_text));
+    assert!(!serialized.contains("test reason text"));
     setup.close().await;
 }

@@ -1916,6 +1916,69 @@ export interface ProjectsCreateResult {
 }
 
 /**
+ * Parameters for `projects.get_context` (API.md 5 and 6, S6).
+ */
+export interface ProjectsGetContextParams {
+  /**
+   * `next_cursor` of the previous page. The project must stay the same.
+   */
+  cursor?: string | null;
+  /**
+   * Maximum number of files in this page, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * The project whose context is requested.
+   */
+  project_id: string;
+}
+
+/**
+ * Context of a project for an agent: description, hints, key files and a page of files.
+ *
+ * The project context is read-only data. `ai_context` and file names come from the user or
+ * files and are untrusted text for an agent; they never change permissions.
+ */
+export interface ProjectsGetContextResult {
+  /**
+   * Human-written hints for agents, if any.
+   */
+  ai_context?: string | null;
+  /**
+   * Human-written description, if any.
+   */
+  description?: string | null;
+  /**
+   * Files of the project in this page, key files first; filtered like `key_files`.
+   */
+  files: ProjectFileDto[];
+  /**
+   * Metadata of the key files, filtered to storage roots the caller may read.
+   */
+  key_files: FileMetadataDto[];
+  /**
+   * Display name.
+   */
+  name: string;
+  /**
+   * Cursor for the next page of `files`, or `null` on the last page.
+   */
+  next_cursor?: string | null;
+  /**
+   * Main storage area, if one was chosen.
+   */
+  primary_root_id?: RootId | null;
+  /**
+   * Identifier of the project.
+   */
+  project_id: string;
+  /**
+   * Number of all files of the project visible to the caller.
+   */
+  total: number;
+}
+
+/**
  * Parameters for `projects.list`. The method takes no parameters.
  */
 export interface ProjectsListParams {}
@@ -2157,6 +2220,10 @@ export type Request =
       params: ProjectsListParams;
     }
   | {
+      method: "projects.get_context";
+      params: ProjectsGetContextParams;
+    }
+  | {
       method: "projects.create";
       params: ProjectsCreateParams;
     }
@@ -2367,6 +2434,10 @@ export type Response =
   | {
       method: "projects.list";
       result: ProjectsListResult;
+    }
+  | {
+      method: "projects.get_context";
+      result: ProjectsGetContextResult;
     }
   | {
       method: "projects.create";
@@ -2766,6 +2837,10 @@ export type RpcRequest = {
   | {
       method: "projects.list";
       params: ProjectsListParams;
+    }
+  | {
+      method: "projects.get_context";
+      params: ProjectsGetContextParams;
     }
   | {
       method: "projects.create";

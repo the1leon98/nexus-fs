@@ -52,9 +52,9 @@ pub use methods::profiles::{
 };
 pub use methods::projects::{
     ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
-    ProjectsCreateParams, ProjectsCreateResult, ProjectsListParams, ProjectsListResult,
-    ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
-    ProjectsUpdateResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult,
+    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
+    ProjectsUpdateParams, ProjectsUpdateResult,
 };
 pub use methods::roots::{
     RootDto, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,

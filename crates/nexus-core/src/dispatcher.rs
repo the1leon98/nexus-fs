@@ -34,6 +34,9 @@ pub(crate) enum MethodPolicy {
         search: Permission,
         read: Option<Permission>,
     },
+    /// Reads a project context; agents need an enabled profile with read access to at least one
+    /// root and only see files of roots they may read.
+    ProjectContext,
     /// Humans see all operations; agents need an enabled profile with at least one grant and see
     /// only their own operations.
     OwnOperations,
@@ -89,6 +92,7 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
             target: Permission::Create,
         },
         "files.delete" => MethodPolicy::Root(Permission::Delete),
+        "projects.get_context" => MethodPolicy::ProjectContext,
         "search.files" => MethodPolicy::Search {
             search: Permission::Search,
             read: None,
@@ -102,8 +106,29 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
     })
 }
 
-/// Routes one request to its implementation.
+/// Routes one request to its implementation and audits agent tool calls (S6-06).
 pub(crate) async fn dispatch(
+    core: &Core,
+    context: &RequestContext,
+    request: Request,
+) -> Result<Response> {
+    if !matches!(context.principal, Principal::Agent(_)) {
+        return dispatch_inner(core, context, request).await;
+    }
+    let info = crate::audit::tool_call_info(&request);
+    let result = dispatch_inner(core, context, request).await;
+    let result_code = match &result {
+        Ok(_) => "OK".to_owned(),
+        Err(error) => serde_json::to_value(error.code)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "INTERNAL".to_owned()),
+    };
+    crate::audit::record_tool_call(core, context, &info, &result_code).await;
+    result
+}
+
+async fn dispatch_inner(
     core: &Core,
     context: &RequestContext,
     request: Request,
@@ -221,6 +246,9 @@ pub(crate) async fn dispatch(
                 .await
                 .map(Response::ProjectsList)
         }
+        Request::ProjectsGetContext(params) => projects::get_context(core, context, params, method)
+            .await
+            .map(Response::ProjectsGetContext),
         Request::ProjectsCreate(params) => {
             projects_policy(access)?;
             projects::create(core, context, params)
@@ -388,6 +416,23 @@ async fn authorize_method(
             }
             Ok(access)
         }
+        MethodPolicy::ProjectContext => {
+            ensure_agent_profile(core, context, method, request, Some(Permission::Read)).await?;
+            if permissions::permitted_root_ids(core, context, &[Permission::Read])
+                .await?
+                .is_empty()
+            {
+                return Err(permissions::deny(
+                    core,
+                    context,
+                    method,
+                    root_hint(request),
+                    Some(Permission::Read),
+                )
+                .await);
+            }
+            Ok(access)
+        }
         MethodPolicy::OwnOperations => {
             ensure_agent_profile(core, context, method, request, None).await?;
             if !permissions::agent_has_any_grant(core, context).await? {
@@ -500,6 +545,7 @@ const fn changes(request: &Request) -> bool {
             | Request::OpsHistory(_)
             | Request::OpsGet(_)
             | Request::ProjectsList(_)
+            | Request::ProjectsGetContext(_)
             | Request::SearchFiles(_)
             | Request::SearchContent(_)
             | Request::TagsList(_)

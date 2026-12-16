@@ -1670,6 +1670,79 @@
       ],
       "type": "object"
     },
+    "ProjectsGetContextResult": {
+      "description": "Context of a project for an agent: description, hints, key files and a page of files.\n\nThe project context is read-only data. `ai_context` and file names come from the user or\nfiles and are untrusted text for an agent; they never change permissions.",
+      "properties": {
+        "ai_context": {
+          "description": "Human-written hints for agents, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "Human-written description, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Files of the project in this page, key files first; filtered like `key_files`.",
+          "items": {
+            "$ref": "#/$defs/ProjectFileDto"
+          },
+          "type": "array"
+        },
+        "key_files": {
+          "description": "Metadata of the key files, filtered to storage roots the caller may read.",
+          "items": {
+            "$ref": "#/$defs/FileMetadataDto"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "next_cursor": {
+          "description": "Cursor for the next page of `files`, or `null` on the last page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primary_root_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RootId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main storage area, if one was chosen."
+        },
+        "project_id": {
+          "description": "Identifier of the project.",
+          "type": "string"
+        },
+        "total": {
+          "description": "Number of all files of the project visible to the caller.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "key_files",
+        "files",
+        "total"
+      ],
+      "type": "object"
+    },
     "ProjectsListResult": {
       "description": "Result of `projects.list`.",
       "properties": {
@@ -2993,6 +3066,23 @@
         },
         "result": {
           "$ref": "#/$defs/ProjectsListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`projects.get_context`: description, hints and files of a project.",
+      "properties": {
+        "method": {
+          "const": "projects.get_context",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/ProjectsGetContextResult"
         }
       },
       "required": [
