@@ -662,7 +662,7 @@ pub(crate) async fn request_approval(
         &pre_states,
         &step_payloads,
         reason,
-        context.client.display.clone(),
+        context.client.display.as_ref().map(bounded_display),
     ) {
         Ok(preview) => preview,
         Err(error) => {
@@ -1247,6 +1247,28 @@ async fn reconstruct(
     }
     let action = FileAction::new(root_path, payloads, core.snapshots.clone(), false);
     Ok((plan, action, pre_kinds, payload_descs))
+}
+
+/// Longest stored value of a client-claimed display field, in characters.
+const MAX_CLAIMED_DISPLAY_CHARS: usize = 64;
+
+/// Bounds the client-claimed display values before they are stored in an approval preview.
+///
+/// The values come unchecked from `session.hello` and are only shown; control characters are
+/// removed so that a value stays on one line, and each field is cut to a fixed length so that an
+/// agent cannot fill the database through its approvals.
+fn bounded_display(display: &nexus_protocol::ClientDisplayDto) -> nexus_protocol::ClientDisplayDto {
+    fn bound(text: &str) -> String {
+        text.chars()
+            .filter(|c| !c.is_control())
+            .take(MAX_CLAIMED_DISPLAY_CHARS)
+            .collect()
+    }
+    nexus_protocol::ClientDisplayDto {
+        provider: bound(&display.provider),
+        model: bound(&display.model),
+        locality: bound(&display.locality),
+    }
 }
 
 /// Permissions that an approved agent operation still needs (S6-08).

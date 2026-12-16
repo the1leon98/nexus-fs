@@ -1761,3 +1761,43 @@ async fn revoking_a_grant_rejects_open_approvals_that_need_it() {
     assert_approval_revoked(&setup, &approval_id).await;
     setup.close().await;
 }
+
+#[tokio::test]
+async fn claimed_display_in_the_preview_is_bounded_and_single_line() {
+    let setup = Setup::new().await;
+    setup.create_profile("writer").await;
+    setup.assign_root("writer", setup.root_id).await;
+    let long = "x".repeat(10_000);
+    let ctx = RequestContext::new(
+        Principal::Agent("writer".to_owned()),
+        SessionId::new(),
+        ClientInfo::new("approvals-test", "0.0.0").with_display(Some(
+            nexus_protocol::ClientDisplayDto {
+                provider: long.clone(),
+                model: "Model\nFake line\u{7}".to_owned(),
+                locality: long,
+            },
+        )),
+    );
+    let hash = setup.hash_of(r"docs\a.txt").await;
+    let response = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesEdit(edit_params(setup.target(r"docs\a.txt"), hash, None)),
+        )
+        .await
+        .unwrap();
+    let approval_id = pending_approval(&file_result(response));
+    let approval = setup
+        .approvals()
+        .await
+        .into_iter()
+        .find(|item| item.approval_id == approval_id)
+        .expect("approval listed");
+    let claim = approval.preview.claimed_display.expect("claimed display");
+    assert!(claim.provider.chars().count() <= 64, "provider not bounded");
+    assert!(claim.locality.chars().count() <= 64, "locality not bounded");
+    assert_eq!(claim.model, "ModelFake line");
+    setup.close().await;
+}
