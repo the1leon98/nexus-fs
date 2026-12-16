@@ -7,6 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Audit view and agent rate limits (S6-08). `audit.list` (desktop only) returns audit events newest first
+  with filters for principal, event type and time range plus an opaque cursor, with golden files and
+  generated schemas/types; the Activity page has an Audit tab with the same filters and shows all
+  contents as plain text. The core enforces `agent_profiles.rate_limit_per_min` with a sliding
+  in-memory one-minute window per agent profile: request 121 in a minute (with the default 120)
+  answers `RATE_LIMITED` with `details.retry_after_ms`, humans are unlimited, and only the first
+  over-limit request of a minute writes a `tool_call` audit event. Disabling or deleting a profile
+  or revoking a required grant rejects its open approvals (`rejected`, operation `rejected`,
+  audit `approval_decided` with `reason: "revoked"`, staged content removed); `approvals.decide`
+  re-checks profile and right and answers `PERMISSION_DENIED` when they are gone.
+- Desktop agent settings and approval cards (S6-07). Settings → AI agents manages profiles
+  (`profiles.*`) and folder permissions per root via `grants.*` as three levels: No access, Read or
+  Read + propose changes; `filesystem.delete` is never offered. Activity shows the pending approvals
+  from `approvals.list` with agent, risk, expiry, plain-text reason, file chips, red/green diff and
+  statistics; Approve and Reject call `approvals.decide`, live updates follow `approval.created` and
+  `approval.decided`, and an approved change shows a toast with Undo. Rail and status bar indicate
+  waiting approvals. `preview.claimed_display` carries provider/model/locality claimed by the client
+  in `session.hello` and is labelled "claimed by the client"; it is never used for authorization.
+  Ctrl+A in the Explorer now marks folder cards as well as files, and the status bar, details panel
+  and 1000-entry operation limit count both. Screenshots for Activity and Settings were regenerated
+  and produce byte-identical files across runs.
 - MCP server `nexus-mcp` over stdio using `rmcp` 3.15.0 (S6-06). Started as
   `nexus-mcp --profile <profile_id>`, it connects to `nexusd` through `nexus-ipc` with the active server
   executable check and sends `session.hello` as `kind = mcp` with the profile; the principal `agent:<profile>`
@@ -110,6 +131,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (BUG-005).
 
 ### Changed
+- Ctrl+A in the Explorer selects folder cards together with files (Windows Explorer behaviour);
+  selection counters and the 1000-entry limit include both (S6-07).
 - Agent undo (`ops.undo`) is available for an agent's own operations and needs the same right as
   the original operation, including its approval mode; foreign operations remain hidden. Agent
   write requests accept an optional `reason` of at most 500 characters (S6-05).

@@ -60,7 +60,9 @@ Standardrechte beim Anlegen eines Agentenprofils (änderbar nur durch Mensch in 
 
 Weitere Regeln:
 - Ohne Grant kein Zugriff, auch nicht lesend (Deny by default).
-- Rate-Limit pro Profil (Standard 120 Aufrufe/Minute), Lesegröße pro Aufruf (Standard 1 MiB).
+- Rate-Limit pro Profil (Standard 120 Aufrufe/Minute, gleitendes 60-Sekunden-Fenster im Speicher, S6-08),
+  Lesegröße pro Aufruf (Standard 1 MiB). Menschen sind ausgenommen; darüber `RATE_LIMITED` mit
+  `retry_after_ms`, die erste Überschreitung je Minute wird einmal im Audit vermerkt.
 - Freigaben laufen nach 24 h ab. Freigeben kann nur `user:desktop` (nicht CLI, damit ein Agent mit
   Shell-Zugriff nicht über `nexus approvals …` sich selbst freigeben kann – es gibt diesen CLI-Befehl nicht).
 - Die Freigabeansicht zeigt: Agent, Operation, betroffene Pfade, bei Textänderungen einen Diff,
@@ -74,7 +76,9 @@ Weitere Regeln:
   Approve prüft unter der Pfadsperre Existenz, Art und Hash erneut gegen die `pre_*`-Werte; eine Abweichung
   ergibt `CONFLICT` ohne Dateiänderung. Die Begründung des Agenten (`reason`) ist fremder Text, höchstens
   500 Zeichen, wird nie geloggt und im Audit nur als Länge geführt. Ein Undo durch einen Agenten braucht
-  dasselbe Recht wie das Original, auch die Freigabe.
+  dasselbe Recht wie das Original, auch die Freigabe. Wird ein Profil deaktiviert oder gelöscht oder ein
+  benötigtes Recht entzogen, lehnt der Core offene Freigaben ab (`rejected`, Audit `approval_decided` mit Grund
+  `revoked`, gestagte Inhalte entfernt); Approve prüft Profil und Recht zusätzlich erneut.
 - Rechte über zwei Roots: `files.copy` prüft `read` im Quell-Root und `create` im Ziel-Root, `files.move`
   `move` in beiden; jede Quelle einer Mehrfachaktion wird einzeln geprüft und die strengste Entscheidung
   gilt (`Deny` vor `ApprovalRequired` vor `Allow`).

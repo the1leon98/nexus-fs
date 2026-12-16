@@ -284,6 +284,26 @@ Freigabe-Workflow (S6-05, nur `user:desktop`):
   bei einem Ziel mit mehreren Hardlinks oder mehr als 100 betroffenen Elementen.
 - Freigaben laufen nach 24 h ab; Prüfung beim Start, minütlich und beim Entscheiden. Inhalte offener Operationen
   liegen außerhalb der Datenbank unter `<Datenordner>\safety\pending` und werden nach der Entscheidung entfernt.
+  Approve prüft vor der Entscheidung erneut, dass das Profil aktiv ist und alle benötigten Rechte noch bestehen
+  (sonst `PERMISSION_DENIED`, Datei unverändert). Wird ein Profil deaktiviert oder gelöscht oder ein benötigtes
+  Recht entzogen, werden seine offenen Freigaben als `rejected` abgelehnt (Operation `rejected`, Items `skipped`,
+  Audit `approval_decided` mit `reason: "revoked"`, Event `approval.decided`, gestagte Inhalte entfernt).
+- `preview.claimed_display` (optional) gibt Anbieter, Modell und Lokalität aus `client.display` des
+  `session.hello` wieder; die Angaben sind nur Anzeige und werden nie für Entscheidungen verwendet.
+
+Audit und Rate-Limits (S6-08, `audit.list` nur `user:desktop`):
+- `audit.list { principal?, event_type?, created_after?, created_before?, limit?, cursor? }` liefert `events[]`
+  (neueste zuerst) und `next_cursor`. Ein Eintrag enthält `event_id`, `ts`, `principal`, `event_type`, optional
+  `op_id`, `target` und `details` (ohne Dateiinhalte oder Secrets). `event_type` ist einer der Werte aus
+  DATABASE.md 6.14 (`tool_call`, `op_executed`, `op_failed`, `permission_denied`, `approval_decided`,
+  `settings_changed`, `tags_changed`, `ui_changed`, `grant_changed`, `provider_used`, `cloud_transfer`,
+  `root_changed`, `recovery`). `limit` ist 1–1000 (Standard 200); der Cursor ist undurchsichtig und gehört zu
+  den Filtern. `user:cli` und Agenten erhalten `PERMISSION_DENIED`.
+- Rate-Limit je Agentenprofil: Der Core zählt die angenommenen Aufrufe eines Agenten in einem gleitenden
+  60-Sekunden-Fenster im Speicher. `user:*` sind ausgenommen. Über `agent_profiles.rate_limit_per_min` antwortet
+  der Core mit `RATE_LIMITED` (`retryable: true`) und `details.retry_after_ms`; abgelaufene Einträge geben den
+  Platz nach Ablauf des Fensters wieder frei. Die erste Überschreitung je Minute wird als ein `tool_call`-
+  Audit-Ereignis mit `result_code: "RATE_LIMITED"` festgehalten, weitere Ablehnungen desselben Sturms nicht.
 
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
@@ -309,6 +329,7 @@ Freigabe-Workflow (S6-05, nur `user:desktop`):
 | `ops.undo` | Inverse Operation erzeugen (neue op_id, `undo_of` gesetzt) | wie Ursprungsrecht; Agenten nur eigene | S5 |
 | `approvals.list` | Offene Freigaben | nur `user:desktop` | S6 |
 | `approvals.decide` | `{ approval_id, decision: approve/reject, note? }` | nur `user:desktop` | S6 |
+| `audit.list` | Audit-Ereignisse filtern (Principal, Ereignistyp, Zeitraum, Cursor) | nur `user:desktop` | S6 |
 | `tags.list` / `tags.create` / `tags.update` / `tags.delete` / `tags.assign` / `tags.unassign` | Tags (Name, Farbe, Zuordnung) | nur `user:*` | S4 |
 | `ui.appearance.set` / `ui.pins.*` / `ui.recent.*` | Ordnerfarben, Angeheftet, Zuletzt geöffnet (D-138) | nur `user:*` | S4 |
 | `projects.list` / `projects.create` / `projects.update` / `projects.add_files` / `projects.remove_files` | Projekte | `user:*` | S5 |

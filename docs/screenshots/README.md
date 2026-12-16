@@ -21,4 +21,5 @@ byte-identical.
 | `s07-explorer-preview.png` | Details panel with a text preview of the selected JSON file | Sprint 4 |
 | `s08-context-menu-file.png` | File context menu with the active Rename, Copy, Move to… and Delete entries | Sprint 5 |
 | `s09-conflict-dialog.png` | Conflict dialog with Skip, Keep both and Replace and the hint about the safety copy | Sprint 5 |
-| `s01-activity.png` | Activity with the real operation history from `ops.history` (approvals arrive in Sprint 6) | Sprint 1 |
+| `s01-activity.png` | Activity with pending approval cards (`approvals.list`), the operation history from `ops.history`, the Activity/Audit tabs and the waiting indicator in rail and status bar | Sprint 6 |
+| `s10-settings-agents.png` | Settings → AI agents with agent profiles and folder permissions (No access / Read / Read + propose changes) | Sprint 6 |
