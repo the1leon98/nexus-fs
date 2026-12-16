@@ -65,10 +65,6 @@ A path argument must lie inside a configured storage area. The root id form (`ne
 | 5 | Connection failed (the NEXUS service could not be reached) |
 | 6 | Aborted without executing the write (cancelled or no terminal for confirmation) |
 
-API.md 5.1 mentions 3 for a failed connection in its short table. The CLI keeps the more detailed
-codes from S5-09 (3 not found, 4 no permission) and uses 5 for a failed connection and 6 for an
-aborted write.
-
 ## Examples
 
 ```

@@ -337,7 +337,8 @@ Event-Typen: `index.progress`, `index.changed {root_id, rel_path}`, `op.status_c
 | `nexus operations undo <OP_ID>` | `ops.undo` (Ergänzung) |
 
 Alle Befehle: `--json` gibt die rohe `result`-Struktur aus (für Skripte), sonst Tabelle.
-Exit-Codes: 0 Erfolg, 1 NEXUS-Fehler (Code auf stderr), 2 Bedienfehler (Clap), 3 Verbindung fehlgeschlagen.
+Exit-Codes: 0 Erfolg, 1 NEXUS-Fehler (Code auf stderr), 2 Bedienfehler (Clap), 3 nicht gefunden,
+4 keine Berechtigung, 5 Verbindung fehlgeschlagen, 6 Schreibbefehl abgebrochen (siehe `docs/cli.md`).
 
 ## 6. MCP-Werkzeuge (für KI-Agenten)
 
