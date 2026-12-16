@@ -221,4 +221,64 @@
       }
     }
   ]
+  ,
+  "audit": [
+    {
+      "minutes_ago": 3,
+      "principal": "agent:scribe",
+      "event_type": "approval_decided",
+      "target": "approval-scribe",
+      "details": { "decision": "approve", "status": "approved" },
+      "op_id": "op-approval-scribe",
+      "event_id": 108
+    },
+    {
+      "minutes_ago": 6,
+      "principal": "user:desktop",
+      "event_type": "grant_changed",
+      "target": "profile:scribe",
+      "details": { "action": "grant_set", "permission": "filesystem.modify", "mode": "approval_required" },
+      "event_id": 107
+    },
+    {
+      "minutes_ago": 9,
+      "principal": "agent:ledger",
+      "event_type": "tool_call",
+      "target": "read_file",
+      "details": { "tool": "read_file", "method": "files.read", "result_code": "OK" },
+      "event_id": 106
+    },
+    {
+      "minutes_ago": 14,
+      "principal": "agent:curator",
+      "event_type": "permission_denied",
+      "target": "files.read",
+      "details": { "method": "files.read", "permission": "filesystem.read" },
+      "event_id": 105
+    },
+    {
+      "minutes_ago": 21,
+      "principal": "agent:ledger",
+      "event_type": "tool_call",
+      "target": "search_files",
+      "details": { "tool": "search_files", "method": "search.files", "result_code": "PERMISSION_DENIED" },
+      "event_id": 104
+    },
+    {
+      "minutes_ago": 35,
+      "principal": "user:desktop",
+      "event_type": "settings_changed",
+      "target": "user.display_name",
+      "details": { "action": "settings_set" },
+      "event_id": 103
+    },
+    {
+      "minutes_ago": 90,
+      "principal": "agent:scribe",
+      "event_type": "tool_call",
+      "target": "create_file",
+      "details": { "tool": "create_file", "method": "files.create", "result_code": "OK" },
+      "event_id": 102
+    }
+  ]
 }

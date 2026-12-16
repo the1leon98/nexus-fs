@@ -90,4 +90,32 @@ test.describe("agents and approvals", () => {
     await expect(page.getByLabel("2 pending approvals")).toBeVisible();
     await expect(card).toHaveCount(0);
   });
+
+  test("shows the audit list in a tab and filters it", async ({ page }) => {
+    await page.goto("/");
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Activity" })
+      .click();
+
+    await page.getByRole("tab", { name: "Audit" }).click();
+    const audit = page.getByRole("region", { name: "Audit" });
+    await expect(audit).toBeVisible();
+    await expect(audit.locator("[data-audit-id]")).toHaveCount(7);
+
+    await audit.getByLabel("Event type").selectOption("permission_denied");
+    await expect(audit.locator("[data-audit-id]")).toHaveCount(1);
+    await expect(audit.locator("[data-audit-id]")).toContainText("Curator");
+    await expect(audit.locator("[data-audit-id]")).toContainText("Permission denied");
+    await expect(audit.locator("[data-audit-id]")).toContainText("files.read");
+
+    await audit.getByLabel("Event type").selectOption("all");
+    await audit.getByLabel("Filter by caller").selectOption("agent:scribe");
+    await expect(audit.locator("[data-audit-id]")).toHaveCount(2);
+    await expect(audit.locator("[data-audit-id]").first()).toContainText("Scribe");
+
+    await audit.getByLabel("Filter by caller").selectOption("all");
+    await audit.getByLabel("Time range").selectOption("hour");
+    await expect(audit.locator("[data-audit-id]")).toHaveCount(6);
+  });
 });

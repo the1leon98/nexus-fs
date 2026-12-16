@@ -3,12 +3,23 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_db::SqliteConnection;
-use nexus_db::repo::audit::{self, AuditEventType, NewAuditEvent};
-use nexus_protocol::{Request, RootId};
+use nexus_db::repo::audit::{
+    self, AuditEvent, AuditEventType as DbAuditEventType, AuditFilter, NewAuditEvent,
+};
+use nexus_protocol::{
+    AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult, ErrorCode, NexusError,
+    Request, RootId,
+};
 use serde_json::{Value, json};
 
 use crate::Core;
+use crate::base64;
 use crate::context::RequestContext;
+use crate::error::{Result, db_error};
+
+const DEFAULT_AUDIT_LIMIT: u32 = 200;
+const MAX_AUDIT_LIMIT: u32 = 1000;
+const AUDIT_CURSOR_VERSION: u8 = 1;
 
 /// Current time in Unix milliseconds.
 pub(crate) fn now_ms() -> i64 {
@@ -31,7 +42,7 @@ pub(crate) async fn root_changed(
     let event = NewAuditEvent {
         ts: now_ms(),
         principal: context.principal.to_string(),
-        event_type: AuditEventType::RootChanged,
+        event_type: DbAuditEventType::RootChanged,
         op_id: None,
         target: Some(path),
         details: Some(details),
@@ -52,7 +63,7 @@ pub(crate) async fn settings_changed(
     record(
         conn,
         context,
-        AuditEventType::SettingsChanged,
+        DbAuditEventType::SettingsChanged,
         key,
         serde_json::json!({ "value": value }),
     )
@@ -68,7 +79,14 @@ pub(crate) async fn tags_changed(
     target: String,
     details: Value,
 ) -> nexus_db::Result<()> {
-    record(conn, context, AuditEventType::TagsChanged, target, details).await
+    record(
+        conn,
+        context,
+        DbAuditEventType::TagsChanged,
+        target,
+        details,
+    )
+    .await
 }
 
 /// Records a change to folder colours, pins or recently opened entries.
@@ -80,7 +98,7 @@ pub(crate) async fn ui_changed(
     target: String,
     details: Value,
 ) -> nexus_db::Result<()> {
-    record(conn, context, AuditEventType::UiChanged, target, details).await
+    record(conn, context, DbAuditEventType::UiChanged, target, details).await
 }
 
 /// Records a change to profiles or permission grants.
@@ -92,7 +110,14 @@ pub(crate) async fn grant_changed(
     target: String,
     details: Value,
 ) -> nexus_db::Result<()> {
-    record(conn, context, AuditEventType::GrantChanged, target, details).await
+    record(
+        conn,
+        context,
+        DbAuditEventType::GrantChanged,
+        target,
+        details,
+    )
+    .await
 }
 
 /// Records a denied request with principal, method, root and required permission.
@@ -119,7 +144,7 @@ pub(crate) async fn permission_denied(
     let event = NewAuditEvent {
         ts: now_ms(),
         principal: context.principal.to_string(),
-        event_type: AuditEventType::PermissionDenied,
+        event_type: DbAuditEventType::PermissionDenied,
         op_id: None,
         target: root_id.map(|id| id.to_string()),
         details: Some(json!({
@@ -309,7 +334,7 @@ pub(crate) async fn record_tool_call(
     let event = NewAuditEvent {
         ts: now_ms(),
         principal: context.principal.to_string(),
-        event_type: AuditEventType::ToolCall,
+        event_type: DbAuditEventType::ToolCall,
         op_id: None,
         target: Some(info.tool.to_owned()),
         details: Some(json!({
@@ -331,10 +356,127 @@ pub(crate) async fn record_tool_call(
     }
 }
 
+fn event_type_dto(event_type: DbAuditEventType) -> AuditEventTypeDto {
+    match event_type {
+        DbAuditEventType::ToolCall => AuditEventTypeDto::ToolCall,
+        DbAuditEventType::OpExecuted => AuditEventTypeDto::OpExecuted,
+        DbAuditEventType::OpFailed => AuditEventTypeDto::OpFailed,
+        DbAuditEventType::PermissionDenied => AuditEventTypeDto::PermissionDenied,
+        DbAuditEventType::ApprovalDecided => AuditEventTypeDto::ApprovalDecided,
+        DbAuditEventType::SettingsChanged => AuditEventTypeDto::SettingsChanged,
+        DbAuditEventType::TagsChanged => AuditEventTypeDto::TagsChanged,
+        DbAuditEventType::UiChanged => AuditEventTypeDto::UiChanged,
+        DbAuditEventType::GrantChanged => AuditEventTypeDto::GrantChanged,
+        DbAuditEventType::ProviderUsed => AuditEventTypeDto::ProviderUsed,
+        DbAuditEventType::CloudTransfer => AuditEventTypeDto::CloudTransfer,
+        DbAuditEventType::RootChanged => AuditEventTypeDto::RootChanged,
+        DbAuditEventType::Recovery => AuditEventTypeDto::Recovery,
+    }
+}
+
+fn event_type_from_dto(event_type: AuditEventTypeDto) -> DbAuditEventType {
+    match event_type {
+        AuditEventTypeDto::ToolCall => DbAuditEventType::ToolCall,
+        AuditEventTypeDto::OpExecuted => DbAuditEventType::OpExecuted,
+        AuditEventTypeDto::OpFailed => DbAuditEventType::OpFailed,
+        AuditEventTypeDto::PermissionDenied => DbAuditEventType::PermissionDenied,
+        AuditEventTypeDto::ApprovalDecided => DbAuditEventType::ApprovalDecided,
+        AuditEventTypeDto::SettingsChanged => DbAuditEventType::SettingsChanged,
+        AuditEventTypeDto::TagsChanged => DbAuditEventType::TagsChanged,
+        AuditEventTypeDto::UiChanged => DbAuditEventType::UiChanged,
+        AuditEventTypeDto::GrantChanged => DbAuditEventType::GrantChanged,
+        AuditEventTypeDto::ProviderUsed => DbAuditEventType::ProviderUsed,
+        AuditEventTypeDto::CloudTransfer => DbAuditEventType::CloudTransfer,
+        AuditEventTypeDto::RootChanged => DbAuditEventType::RootChanged,
+        AuditEventTypeDto::Recovery => DbAuditEventType::Recovery,
+    }
+}
+
+fn event_dto(event: AuditEvent) -> AuditEventDto {
+    AuditEventDto {
+        event_id: event.event_id,
+        ts: event.event.ts,
+        principal: event.event.principal,
+        event_type: event_type_dto(event.event.event_type),
+        op_id: event.event.op_id,
+        target: event.event.target,
+        details: event.event.details,
+    }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct AuditCursor {
+    v: u8,
+    event_id: i64,
+}
+
+fn write_audit_cursor(event_id: i64) -> String {
+    let cursor = AuditCursor {
+        v: AUDIT_CURSOR_VERSION,
+        event_id,
+    };
+    let json = serde_json::to_vec(&cursor).unwrap_or_default();
+    base64::encode(&json)
+}
+
+fn parse_audit_cursor(text: &str) -> Result<i64> {
+    let bytes = base64::decode(text).ok_or_else(|| audit_invalid("The cursor is invalid"))?;
+    let cursor: AuditCursor =
+        serde_json::from_slice(&bytes).map_err(|_| audit_invalid("The cursor is invalid"))?;
+    if cursor.v != AUDIT_CURSOR_VERSION {
+        return Err(audit_invalid("The cursor belongs to an older format"));
+    }
+    Ok(cursor.event_id)
+}
+
+fn audit_invalid(message: &str) -> NexusError {
+    NexusError::new(ErrorCode::InvalidArgument, message)
+}
+
+/// `audit.list` (only `user:desktop`, enforced by the dispatcher).
+pub(crate) async fn list_events(
+    core: &Core,
+    _context: &RequestContext,
+    params: AuditListParams,
+) -> Result<AuditListResult> {
+    let limit = params.limit.unwrap_or(DEFAULT_AUDIT_LIMIT);
+    if !(1..=MAX_AUDIT_LIMIT).contains(&limit) {
+        return Err(audit_invalid("The limit must be between 1 and 1000"));
+    }
+    let before = params
+        .cursor
+        .as_deref()
+        .map(parse_audit_cursor)
+        .transpose()?;
+    let filter = AuditFilter {
+        principal: params.principal,
+        event_type: params.event_type.map(event_type_from_dto),
+        created_after: params.created_after,
+        created_before: params.created_before,
+    };
+    let mut rows = {
+        let mut conn = core.db.read().await.map_err(db_error)?;
+        audit::list_filtered(&mut conn, &filter, before, limit.saturating_add(1))
+            .await
+            .map_err(db_error)?
+    };
+    let has_more = rows.len() > usize::try_from(limit).unwrap_or(usize::MAX);
+    rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next_cursor = if has_more {
+        rows.last().map(|event| write_audit_cursor(event.event_id))
+    } else {
+        None
+    };
+    Ok(AuditListResult {
+        events: rows.into_iter().map(event_dto).collect(),
+        next_cursor,
+    })
+}
+
 async fn record(
     conn: &mut SqliteConnection,
     context: &RequestContext,
-    event_type: AuditEventType,
+    event_type: DbAuditEventType,
     target: String,
     details: Value,
 ) -> nexus_db::Result<()> {

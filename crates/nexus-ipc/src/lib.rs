@@ -56,6 +56,7 @@ pub fn is_read_method(method: &str) -> bool {
             | "profiles.list"
             | "grants.list"
             | "approvals.list"
+            | "audit.list"
     )
 }
 
@@ -248,6 +249,7 @@ mod tests {
             "profiles.list",
             "grants.list",
             "approvals.list",
+            "audit.list",
         ] {
             assert!(crate::is_read_method(method), "{method}");
             assert!(

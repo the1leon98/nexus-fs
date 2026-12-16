@@ -22,8 +22,9 @@ use nexus_protocol::{
     ConflictPolicy, CreateKind, ErrorCode, Event, FilesCopyParams, FilesCreateParams,
     FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesMoveParams, FilesRenameParams,
     GrantModeDto, GrantsSetParams, NexusError, OperationResultDto, OperationStatusDto,
-    OpsGetParams, OpsUndoParams, PathRef, PermissionDto, ProfilesCreateParams, Request, Response,
-    RootId, RootsAddParams, SystemStatusParams, TextEdit,
+    OpsGetParams, OpsUndoParams, PathRef, PermissionDto, ProfilesCreateParams,
+    ProfilesDeleteParams, ProfilesUpdateParams, Request, Response, RootId, RootsAddParams,
+    SystemStatusParams, TextEdit,
 };
 use tempfile::TempDir;
 
@@ -1615,5 +1616,148 @@ async fn a_changed_staged_payload_is_never_written() {
         fs::read_to_string(setup.folder.join("notes.txt")).unwrap(),
         "0123456789abcdef"
     );
+    setup.close().await;
+}
+
+async fn pending_edit(setup: &Setup, profile: &str) -> (String, nexus_protocol::OperationId) {
+    let hash = setup.hash_of(r"docs\a.txt").await;
+    let response = setup
+        .core
+        .handle(
+            &agent(profile),
+            Request::FilesEdit(edit_params(
+                setup.target(r"docs\a.txt"),
+                hash,
+                Some("Waiting for a decision"),
+            )),
+        )
+        .await
+        .unwrap();
+    let result = file_result(response);
+    (pending_approval(&result), result.op_id)
+}
+
+fn staged_payload_count(setup: &Setup) -> usize {
+    let pending = setup.temp.path().join(r"data\safety\pending");
+    match fs::read_dir(pending) {
+        Ok(entries) => entries.count(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => panic!("could not read staged payloads: {error}"),
+    }
+}
+
+async fn assert_approval_revoked(setup: &Setup, approval_id: &str) {
+    assert!(
+        setup.approvals().await.is_empty(),
+        "the revoked approval is no longer pending"
+    );
+    let stored = {
+        let mut conn = setup.db.read().await.unwrap();
+        approvals::get(&mut conn, approval_id)
+            .await
+            .unwrap()
+            .expect("approval row")
+    };
+    assert_eq!(stored.status, ApprovalStatus::Rejected);
+    assert_eq!(stored.decided_by, None);
+    assert!(stored.decided_at.is_some());
+    assert_eq!(staged_payload_count(setup), 0, "staged content is removed");
+    let events = audit_events(&setup.db).await;
+    let revoked = events
+        .iter()
+        .find(|event| {
+            event.event.event_type == AuditEventType::ApprovalDecided
+                && event.event.target.as_deref() == Some(approval_id)
+        })
+        .expect("audit approval_decided");
+    let details = revoked.event.details.as_ref().unwrap();
+    assert_eq!(details["status"], "rejected");
+    assert_eq!(details["reason"], "revoked");
+    assert_eq!(
+        fs::read_to_string(setup.folder.join(r"docs\a.txt")).unwrap(),
+        "alpha\nbeta\n"
+    );
+    let error = setup
+        .decide(approval_id, ApprovalDecision::Approve)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
+    assert_eq!(
+        fs::read_to_string(setup.folder.join(r"docs\a.txt")).unwrap(),
+        "alpha\nbeta\n"
+    );
+}
+
+#[tokio::test]
+async fn disabling_a_profile_rejects_its_open_approvals() {
+    let setup = Setup::new().await;
+    setup.create_profile("writer").await;
+    setup.assign_root("writer", setup.root_id).await;
+    let (approval_id, op_id) = pending_edit(&setup, "writer").await;
+    assert_eq!(staged_payload_count(&setup), 1);
+
+    setup
+        .user(Request::ProfilesUpdate(ProfilesUpdateParams {
+            profile_id: "writer".to_owned(),
+            display_name: None,
+            enabled: Some(false),
+            rate_limit_per_min: None,
+            max_read_bytes: None,
+        }))
+        .await
+        .unwrap();
+
+    assert_approval_revoked(&setup, &approval_id).await;
+    let Response::OpsGet(detail) = setup
+        .user(Request::OpsGet(OpsGetParams { op_id }))
+        .await
+        .unwrap()
+    else {
+        panic!("wrong response");
+    };
+    assert_eq!(
+        detail.operation.operation.status,
+        OperationStatusDto::Rejected
+    );
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn deleting_a_profile_rejects_its_open_approvals() {
+    let setup = Setup::new().await;
+    setup.create_profile("writer").await;
+    setup.assign_root("writer", setup.root_id).await;
+    let (approval_id, _) = pending_edit(&setup, "writer").await;
+    assert_eq!(staged_payload_count(&setup), 1);
+
+    setup
+        .user(Request::ProfilesDelete(ProfilesDeleteParams {
+            profile_id: "writer".to_owned(),
+        }))
+        .await
+        .unwrap();
+
+    assert_approval_revoked(&setup, &approval_id).await;
+    setup.close().await;
+}
+
+#[tokio::test]
+async fn revoking_a_grant_rejects_open_approvals_that_need_it() {
+    let setup = Setup::new().await;
+    setup.create_profile("writer").await;
+    setup.assign_root("writer", setup.root_id).await;
+    let (approval_id, _) = pending_edit(&setup, "writer").await;
+    assert_eq!(staged_payload_count(&setup), 1);
+
+    setup
+        .set_grant(
+            "writer",
+            setup.root_id,
+            PermissionDto::FilesystemModify,
+            None,
+        )
+        .await;
+
+    assert_approval_revoked(&setup, &approval_id).await;
     setup.close().await;
 }

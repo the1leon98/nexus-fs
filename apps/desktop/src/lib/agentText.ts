@@ -1,5 +1,6 @@
 import type {
   ApprovalDto,
+  AuditEventTypeDto,
   GrantDto,
   PermissionDto,
 } from "../generated/protocol";
@@ -196,6 +197,53 @@ export function approvalStats(approval: ApprovalDto): string {
     return `${stats.files} ${stats.files === 1 ? "file" : "files"}`;
   }
   return `${stats.entries} ${stats.entries === 1 ? "item" : "items"}`;
+}
+
+/** Labels for the audit event types of the core (DATABASE.md 6.14). */
+export const AUDIT_EVENT_TYPES: readonly {
+  readonly id: AuditEventTypeDto;
+  readonly label: string;
+}[] = [
+  { id: "tool_call", label: "Tool call" },
+  { id: "op_executed", label: "Operation executed" },
+  { id: "op_failed", label: "Operation failed" },
+  { id: "permission_denied", label: "Permission denied" },
+  { id: "approval_decided", label: "Approval decided" },
+  { id: "settings_changed", label: "Settings changed" },
+  { id: "tags_changed", label: "Tags changed" },
+  { id: "ui_changed", label: "UI data changed" },
+  { id: "grant_changed", label: "Grant changed" },
+  { id: "provider_used", label: "Provider used" },
+  { id: "cloud_transfer", label: "Cloud transfer" },
+  { id: "root_changed", label: "Storage area changed" },
+  { id: "recovery", label: "Recovery" },
+];
+
+/** Short label of an audit event type. */
+export function auditEventLabel(eventType: string): string {
+  return (
+    AUDIT_EVENT_TYPES.find((entry) => entry.id === eventType)?.label ??
+    eventType
+  );
+}
+
+/** One readable line from the audit details, shown as plain text only. */
+export function auditDetailText(details: unknown): string {
+  if (details === null || details === undefined) {
+    return "";
+  }
+  if (typeof details !== "object" || Array.isArray(details)) {
+    return String(details);
+  }
+  const record = details as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const key of ["tool", "method", "result_code", "action", "permission", "reason", "status"]) {
+    const value = record[key];
+    if (typeof value === "string" || typeof value === "number") {
+      parts.push(`${key}: ${String(value)}`);
+    }
+  }
+  return parts.join(" · ");
 }
 
 

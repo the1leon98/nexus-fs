@@ -45,6 +45,7 @@ use crate::ops::{
     ExpectedState, LOCK_TIMEOUT, OperationError, OperationPlan, PlannedStep, PreviewDiff,
     StepAction, StepPayload, StepState,
 };
+use crate::permissions::{self, Permission};
 use crate::{Core, roots};
 
 /// Lifetime of an approval request: 24 hours.
@@ -873,6 +874,10 @@ pub(crate) async fn decide(
     let now = core.clock.now_ms();
 
     let (approval, operation, items) = load_decision_state(core, &params.approval_id).await?;
+    if params.decision == ApprovalDecision::Approve && !approval_permitted(core, &operation).await?
+    {
+        return Err(permissions::denied());
+    }
     match approval.status {
         ApprovalStatus::Pending => {}
         ApprovalStatus::Expired => return Err(expired_error()),
@@ -1242,6 +1247,102 @@ async fn reconstruct(
     }
     let action = FileAction::new(root_path, payloads, core.snapshots.clone(), false);
     Ok((plan, action, pre_kinds, payload_descs))
+}
+
+/// Permissions that an approved agent operation still needs (S6-08).
+async fn required_approval_permissions(
+    core: &Core,
+    operation: &Operation,
+) -> Result<Vec<Permission>> {
+    Ok(match operation.kind {
+        OperationKind::CreateFile | OperationKind::CreateDir => vec![Permission::Create],
+        OperationKind::Edit | OperationKind::Write => vec![Permission::Modify],
+        OperationKind::Rename | OperationKind::Move => vec![Permission::Move],
+        OperationKind::Copy => vec![Permission::Read, Permission::Create],
+        OperationKind::Delete => vec![Permission::Delete],
+        OperationKind::Undo => {
+            vec![crate::ops::undo::required_permission(core, operation).await?]
+        }
+    })
+}
+
+/// Whether the requesting agent profile and its grants still allow the operation.
+async fn approval_permitted(core: &Core, operation: &Operation) -> Result<bool> {
+    let Some(root_id) = operation.root_id else {
+        return Ok(false);
+    };
+    let required = required_approval_permissions(core, operation).await?;
+    permissions::principal_may_execute(core, &operation.principal, root_id, &required).await
+}
+
+/// Rejects open approvals whose profile was disabled or deleted or whose right was revoked (S6-08).
+pub(crate) async fn reject_revoked_approvals(core: &Core, profile_id: &str) -> Result<()> {
+    let principal = format!("agent:{profile_id}");
+    let pending = {
+        let mut conn = core.db.read().await.map_err(db_error)?;
+        approval_repo::pending(&mut conn).await.map_err(db_error)?
+    };
+    for approval in pending
+        .into_iter()
+        .filter(|approval| approval.requested_by == principal)
+    {
+        let operation = {
+            let mut conn = core.db.read().await.map_err(db_error)?;
+            operations::get(&mut conn, approval.op_id)
+                .await
+                .map_err(db_error)?
+        };
+        let Some(operation) = operation else {
+            continue;
+        };
+        if approval_permitted(core, &operation).await? {
+            continue;
+        }
+        let now = core.clock.now_ms();
+        let payloads = stored_payloads(&operation.request);
+        let rejected = core
+            .db
+            .write(async |conn| {
+                if !approval_repo::revoke(conn, &approval.approval_id, now).await? {
+                    return Ok(false);
+                }
+                operations::transition(conn, approval.op_id, OperationStatus::Rejected, now)
+                    .await?;
+                skip_pending_items(conn, approval.op_id).await?;
+                audit::insert(
+                    conn,
+                    &NewAuditEvent {
+                        ts: now,
+                        principal: "system:permission".to_owned(),
+                        event_type: AuditEventType::ApprovalDecided,
+                        op_id: Some(approval.op_id),
+                        target: Some(approval.approval_id.clone()),
+                        details: Some(json!({
+                            "approval_id": approval.approval_id,
+                            "decision": "revoke",
+                            "status": "rejected",
+                            "reason": "revoked",
+                            "reason_length": reason_length(&approval.preview),
+                        })),
+                    },
+                )
+                .await?;
+                Ok(true)
+            })
+            .await
+            .map_err(db_error)?;
+        if !rejected {
+            continue;
+        }
+        cleanup_payloads(core, &payloads).await;
+        core.events.send(Event::ApprovalDecided {
+            approval_id: approval.approval_id,
+            op_id: approval.op_id,
+            status: ApprovalStatusDto::Rejected,
+            decided_by: None,
+        });
+    }
+    Ok(())
 }
 
 async fn expire_overdue_parts(

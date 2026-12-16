@@ -8,6 +8,7 @@ import type {
 } from "../generated/protocol";
 import type { HistoryFilter } from "../components/HistoryList";
 import { ApprovalCard } from "../components/ApprovalCard";
+import { AuditView } from "../components/AuditView";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Toast } from "../components/Toast";
@@ -97,6 +98,7 @@ export function ActivityPage() {
   const approvals = useApprovals();
   const [profiles, setProfiles] = useState<readonly AgentProfileDto[]>([]);
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"activity" | "audit">("activity");
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [toast, setToast] = useState<ToastState | null>(null);
   const [details, setDetails] = useState<
@@ -257,6 +259,38 @@ export function ActivityPage() {
             Every change by you and your agents. Each one can be undone.
           </p>
         </div>
+        <div
+          role="tablist"
+          aria-label="Activity views"
+          className="flex flex-none items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "activity"}
+            onClick={() => setTab("activity")}
+            className={`h-7 rounded-md px-3 text-base ${
+              tab === "activity"
+                ? "bg-surface-hover-strong text-text-primary"
+                : "text-text-faint hover:text-text-secondary"
+            }`}
+          >
+            Activity
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "audit"}
+            onClick={() => setTab("audit")}
+            className={`h-7 rounded-md px-3 text-base ${
+              tab === "audit"
+                ? "bg-surface-hover-strong text-text-primary"
+                : "text-text-faint hover:text-text-secondary"
+            }`}
+          >
+            Audit
+          </button>
+        </div>
         <button
           type="button"
           onClick={undoLast}
@@ -270,6 +304,10 @@ export function ActivityPage() {
         </button>
       </div>
 
+      {tab === "audit" ? <AuditView profiles={profiles} /> : null}
+
+      {tab === "activity" ? (
+        <>
       <div className="mb-3 mt-6 flex items-center gap-2">
         <h2 className="m-0 text-lg font-semibold text-text-primary">
           Waiting for your approval
@@ -487,6 +525,8 @@ export function ActivityPage() {
           ))
         )}
       </section>
+        </>
+      ) : null}
 
       {undoConfirm !== null ? (
         <ConfirmDialog

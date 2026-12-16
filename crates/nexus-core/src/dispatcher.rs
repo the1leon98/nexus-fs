@@ -5,11 +5,13 @@
 //! for everyone, and in particular for agents.
 
 use nexus_protocol::{ErrorCode, NexusError, PathRef, Principal, Request, Response, RootId};
+use serde_json::json;
 
 use crate::context::RequestContext;
 use crate::error::Result;
 use crate::permissions::{self, Permission};
-use crate::{Core, approvals, files, ops, projects, roots, search, settings, tags, ui};
+use crate::rate_limit::RateDecision;
+use crate::{Core, approvals, audit, files, ops, projects, roots, search, settings, tags, ui};
 
 /// The access rule of one protocol method. The mapping lives only here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +78,7 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "settings.get"
         | "settings.set" => MethodPolicy::UserOnly,
         "profiles.list" | "profiles.create" | "profiles.update" | "profiles.delete"
-        | "grants.list" | "grants.set" | "approvals.list" | "approvals.decide" => {
+        | "grants.list" | "grants.set" | "approvals.list" | "approvals.decide" | "audit.list" => {
             MethodPolicy::DesktopOnly
         }
         "files.list" | "files.get_metadata" | "files.read" => MethodPolicy::Root(Permission::Read),
@@ -112,6 +114,9 @@ pub(crate) async fn dispatch(
     context: &RequestContext,
     request: Request,
 ) -> Result<Response> {
+    if matches!(context.principal, Principal::Agent(_)) {
+        enforce_rate_limit(core, context, &request).await?;
+    }
     if !matches!(context.principal, Principal::Agent(_)) {
         return dispatch_inner(core, context, request).await;
     }
@@ -126,6 +131,43 @@ pub(crate) async fn dispatch(
     };
     crate::audit::record_tool_call(core, context, &info, &result_code).await;
     result
+}
+
+/// Applies `agent_profiles.rate_limit_per_min` before any other work (S6-08).
+async fn enforce_rate_limit(
+    core: &Core,
+    context: &RequestContext,
+    request: &Request,
+) -> Result<()> {
+    let Some(profile) = permissions::agent_profile(core, context).await? else {
+        return Ok(());
+    };
+    if !profile.enabled {
+        return Ok(());
+    }
+    let limit = u32::try_from(profile.rate_limit_per_min).unwrap_or(u32::MAX);
+    match core
+        .rate_limiter
+        .check(&profile.profile_id, limit, core.clock.now_ms())
+    {
+        RateDecision::Allowed => Ok(()),
+        RateDecision::Limited {
+            retry_after_ms,
+            first_in_audit_window,
+        } => {
+            if first_in_audit_window {
+                let info = audit::tool_call_info(request);
+                audit::record_tool_call(core, context, &info, "RATE_LIMITED").await;
+            }
+            Err(
+                NexusError::new(ErrorCode::RateLimited, "Too many requests from this agent")
+                    .with_details(json!({
+                        "retry_after_ms": retry_after_ms,
+                        "limit": limit,
+                    })),
+            )
+        }
+    }
 }
 
 async fn dispatch_inner(
@@ -364,6 +406,9 @@ async fn dispatch_inner(
         Request::ApprovalsDecide(params) => approvals::decide(core, context, params)
             .await
             .map(|result| Response::ApprovalsDecide(Box::new(result))),
+        Request::AuditList(params) => audit::list_events(core, context, params)
+            .await
+            .map(Response::AuditList),
     }
 }
 
@@ -555,6 +600,7 @@ const fn changes(request: &Request) -> bool {
             | Request::ProfilesList(_)
             | Request::GrantsList(_)
             | Request::ApprovalsList(_)
+            | Request::AuditList(_)
     )
 }
 
@@ -579,6 +625,7 @@ mod tests {
             "grants.set",
             "approvals.list",
             "approvals.decide",
+            "audit.list",
         ] {
             assert_eq!(policy(method), Some(MethodPolicy::DesktopOnly), "{method}");
         }

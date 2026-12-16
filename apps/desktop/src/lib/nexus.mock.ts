@@ -2,6 +2,8 @@ import type {
   AgentProfileDto,
   ApprovalDto,
   ApprovalPreviewDto,
+  AuditEventDto,
+  AuditEventTypeDto,
   Event,
   FileEntryDto,
   GrantDto,
@@ -128,10 +130,21 @@ interface ApprovalFixture {
   readonly preview: ApprovalPreviewDto;
 }
 
+interface AuditFixture {
+  readonly event_id: number;
+  readonly minutes_ago: number;
+  readonly principal: string;
+  readonly event_type: AuditEventTypeDto;
+  readonly target?: string;
+  readonly op_id?: string;
+  readonly details?: Record<string, unknown>;
+}
+
 const agentsFixture = agentsFixtureJson as unknown as {
   readonly profiles: readonly AgentProfileDto[];
   readonly grants: readonly GrantDto[];
   readonly approvals: readonly ApprovalFixture[];
+  readonly audit: readonly AuditFixture[];
 };
 
 const approvalEventEnabled =
@@ -164,6 +177,18 @@ let approvals: Array<ApprovalDto & { readonly fixtureOpId: string }> =
         fixtureOpId: entry.op_id,
       }));
 let liveApprovalAdded = false;
+
+const auditEvents: AuditEventDto[] = agentsFixture.audit
+  .map((entry) => ({
+    event_id: entry.event_id,
+    ts: Date.now() - entry.minutes_ago * 60_000,
+    principal: entry.principal,
+    event_type: entry.event_type,
+    ...(entry.op_id === undefined ? {} : { op_id: entry.op_id }),
+    ...(entry.target === undefined ? {} : { target: entry.target }),
+    ...(entry.details === undefined ? {} : { details: entry.details }),
+  }))
+  .sort((left, right) => right.event_id - left.event_id);
 
 interface OperationFixture {
   readonly op_id: string;
@@ -2113,6 +2138,48 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       } catch (reason) {
         return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
       }
+    }
+    case "audit.list": {
+      const limit = envelope.params.limit ?? 200;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "The limit must be between 1 and 1000"),
+          ),
+        );
+      }
+      const cursor = envelope.params.cursor;
+      const before = cursor === undefined || cursor === null ? null : Number(cursor);
+      if (cursor !== undefined && cursor !== null && !Number.isFinite(before)) {
+        return Promise.resolve(
+          mockErrorEnvelope(envelope.id, new MockRpcError("INVALID_ARGUMENT", "The cursor is invalid")),
+        );
+      }
+      const filtered = auditEvents
+        .filter(
+          (event) =>
+            (envelope.params.principal === undefined ||
+              envelope.params.principal === null ||
+              event.principal === envelope.params.principal) &&
+            (envelope.params.event_type === undefined ||
+              envelope.params.event_type === null ||
+              event.event_type === envelope.params.event_type) &&
+            (envelope.params.created_after === undefined ||
+              envelope.params.created_after === null ||
+              event.ts >= envelope.params.created_after) &&
+            (envelope.params.created_before === undefined ||
+              envelope.params.created_before === null ||
+              event.ts <= envelope.params.created_before) &&
+            (before === null || event.event_id < before),
+        )
+        .sort((left, right) => right.event_id - left.event_id);
+      const page = filtered.slice(0, limit);
+      const nextCursor =
+        filtered.length > limit && page.length > 0
+          ? String(page[page.length - 1]!.event_id)
+          : null;
+      return Promise.resolve(result(envelope.id, { events: page, next_cursor: nextCursor }));
     }
     default:
       return Promise.resolve(error(envelope.id, `No mock fixture for ${envelope.method}`));

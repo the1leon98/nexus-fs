@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "events": [
+      {
+        "event_id": 42,
+        "ts": 1764832850000,
+        "principal": "agent:coding-agent",
+        "event_type": "tool_call",
+        "op_id": "01900000-0000-7000-8000-0000000000dd",
+        "target": "read_file",
+        "details": {
+          "tool": "read_file",
+          "method": "files.read",
+          "params": {
+            "target": "docs"
+          },
+          "result_code": "OK"
+        }
+      }
+    ],
+    "next_cursor": "b3BhcXVl"
+  }
+}

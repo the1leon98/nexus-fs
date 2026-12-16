@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "AuditEventDto": {
+      "description": "One audit event as the desktop audit view sees it.",
+      "properties": {
+        "details": {
+          "description": "Structured details; never contains file contents or secrets."
+        },
+        "event_id": {
+          "description": "Sequential identifier.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "event_type": {
+          "$ref": "#/$defs/AuditEventTypeDto",
+          "description": "What happened."
+        },
+        "op_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Related operation, if any."
+        },
+        "principal": {
+          "description": "Caller, for example `agent:coding-agent` or `user:desktop`.",
+          "type": "string"
+        },
+        "target": {
+          "description": "Path or object identifier, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "description": "Event time in Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "ts",
+        "principal",
+        "event_type"
+      ],
+      "type": "object"
+    },
+    "AuditEventTypeDto": {
+      "description": "Audit event types of the core (DATABASE.md 6.14).",
+      "oneOf": [
+        {
+          "const": "tool_call",
+          "description": "A tool was called.",
+          "type": "string"
+        },
+        {
+          "const": "op_executed",
+          "description": "An operation was executed.",
+          "type": "string"
+        },
+        {
+          "const": "op_failed",
+          "description": "An operation failed.",
+          "type": "string"
+        },
+        {
+          "const": "permission_denied",
+          "description": "Access was denied.",
+          "type": "string"
+        },
+        {
+          "const": "approval_decided",
+          "description": "An approval was decided.",
+          "type": "string"
+        },
+        {
+          "const": "settings_changed",
+          "description": "Settings were changed.",
+          "type": "string"
+        },
+        {
+          "const": "tags_changed",
+          "description": "Tags or tag assignments were changed.",
+          "type": "string"
+        },
+        {
+          "const": "ui_changed",
+          "description": "Folder colours, pins or recently opened entries were changed.",
+          "type": "string"
+        },
+        {
+          "const": "grant_changed",
+          "description": "A permission grant or profile was changed.",
+          "type": "string"
+        },
+        {
+          "const": "provider_used",
+          "description": "A provider was used.",
+          "type": "string"
+        },
+        {
+          "const": "cloud_transfer",
+          "description": "Data was sent to a cloud provider.",
+          "type": "string"
+        },
+        {
+          "const": "root_changed",
+          "description": "A storage root was added, changed or removed.",
+          "type": "string"
+        },
+        {
+          "const": "recovery",
+          "description": "The database was recovered after a crash.",
+          "type": "string"
+        }
+      ]
+    },
+    "OperationId": {
+      "description": "Identifier of a recorded operation.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `audit.list`.",
+  "properties": {
+    "events": {
+      "description": "Audit events, newest first.",
+      "items": {
+        "$ref": "#/$defs/AuditEventDto"
+      },
+      "type": "array"
+    },
+    "next_cursor": {
+      "description": "Cursor for the next page, or `null` on the last page.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "title": "AuditListResult",
+  "type": "object"
+}

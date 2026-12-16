@@ -1,6 +1,7 @@
 //! Parameter and result types, grouped by protocol method.
 
 pub mod approvals;
+pub mod audit;
 pub mod files;
 pub mod grants;
 pub mod ops;

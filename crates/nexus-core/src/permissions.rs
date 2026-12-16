@@ -261,6 +261,46 @@ pub(crate) async fn agent_profile(
         .map_err(db_error)
 }
 
+/// Whether an agent principal still holds every permission needed for an approval (S6-08).
+///
+/// Any grant mode (`allow` or `approval_required`) keeps the right; a missing or disabled profile,
+/// a missing grant row or `filesystem.delete` returns `false`.
+///
+/// # Errors
+/// Returns database errors when the profile or grants cannot be read.
+pub(crate) async fn principal_may_execute(
+    core: &Core,
+    principal: &str,
+    root_id: RootId,
+    permissions: &[Permission],
+) -> Result<bool> {
+    let Some(profile_id) = principal.strip_prefix("agent:") else {
+        return Ok(true);
+    };
+    let mut conn = core.db.read().await.map_err(db_error)?;
+    let Some(profile) = agent_repo::get(&mut conn, profile_id)
+        .await
+        .map_err(db_error)?
+    else {
+        return Ok(false);
+    };
+    if !profile.enabled {
+        return Ok(false);
+    }
+    for permission in permissions {
+        if *permission == Permission::Delete {
+            return Ok(false);
+        }
+        let Some(_grant) = grant_repo::get(&mut conn, principal, root_id, permission.to_grant())
+            .await
+            .map_err(db_error)?
+        else {
+            return Ok(false);
+        };
+    }
+    Ok(true)
+}
+
 /// `profiles.list` (only `user:desktop`, enforced by the dispatcher).
 pub(crate) async fn profiles_list(
     core: &Core,
@@ -393,6 +433,7 @@ pub(crate) async fn profiles_update(
         .await
         .map_err(db_error)?;
     let profile = updated.ok_or_else(unknown_profile)?;
+    crate::approvals::reject_revoked_approvals(core, &profile.profile_id).await?;
     Ok(ProfilesUpdateResult {
         profile: profile_dto(profile)?,
     })
@@ -431,6 +472,7 @@ pub(crate) async fn profiles_delete(
     if !deleted {
         return Err(unknown_profile());
     }
+    crate::approvals::reject_revoked_approvals(core, &params.profile_id).await?;
     Ok(ProfilesDeleteResult {
         profile_id: params.profile_id,
     })
@@ -557,6 +599,7 @@ pub(crate) async fn grants_set(
         })
         .await
         .map_err(db_error)??;
+    crate::approvals::reject_revoked_approvals(core, &params.profile_id).await?;
     let grants = rows
         .into_iter()
         .map(grant_dto)

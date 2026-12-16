@@ -27,6 +27,7 @@ mod index;
 pub mod ops;
 mod permissions;
 mod projects;
+mod rate_limit;
 mod recovery;
 mod roots;
 mod search;
@@ -88,6 +89,7 @@ pub struct Core {
     approval_task: Option<tokio::task::AbortHandle>,
     clock: Arc<dyn Clock>,
     pending_payloads: approvals::PendingStore,
+    rate_limiter: rate_limit::RateLimiter,
     recovery: Option<RecoveryStatusInfo>,
     readonly: bool,
     #[cfg(feature = "fault-injection")]
@@ -159,6 +161,7 @@ impl Core {
             approval_task: None,
             clock,
             pending_payloads,
+            rate_limiter: rate_limit::RateLimiter::default(),
             recovery: recovery_info,
             readonly: false,
             #[cfg(feature = "fault-injection")]
@@ -216,6 +219,7 @@ impl Core {
             approval_task: None,
             clock: Arc::new(SystemClock),
             pending_payloads,
+            rate_limiter: rate_limit::RateLimiter::default(),
             recovery: None,
             readonly: true,
             #[cfg(feature = "fault-injection")]

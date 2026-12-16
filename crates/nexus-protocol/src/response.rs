@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
+use crate::methods::audit::AuditListResult;
 use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
@@ -196,6 +197,9 @@ pub enum Response {
     /// `approvals.decide`: the approval and operation after the decision.
     #[serde(rename = "approvals.decide")]
     ApprovalsDecide(Box<ApprovalsDecideResult>),
+    /// `audit.list`: audit events, newest first.
+    #[serde(rename = "audit.list")]
+    AuditList(AuditListResult),
 }
 
 impl Response {

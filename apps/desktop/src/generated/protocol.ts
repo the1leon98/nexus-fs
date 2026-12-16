@@ -268,6 +268,117 @@ export interface ApprovalsListResult {
 }
 
 /**
+ * One audit event as the desktop audit view sees it.
+ */
+export interface AuditEventDto {
+  /**
+   * Structured details; never contains file contents or secrets.
+   */
+  details?: {
+    [k: string]: unknown;
+  };
+  /**
+   * Sequential identifier.
+   */
+  event_id: number;
+  /**
+   * What happened.
+   */
+  event_type:
+    | "tool_call"
+    | "op_executed"
+    | "op_failed"
+    | "permission_denied"
+    | "approval_decided"
+    | "settings_changed"
+    | "tags_changed"
+    | "ui_changed"
+    | "grant_changed"
+    | "provider_used"
+    | "cloud_transfer"
+    | "root_changed"
+    | "recovery";
+  /**
+   * Related operation, if any.
+   */
+  op_id?: OperationId | null;
+  /**
+   * Caller, for example `agent:coding-agent` or `user:desktop`.
+   */
+  principal: string;
+  /**
+   * Path or object identifier, if any.
+   */
+  target?: string | null;
+  /**
+   * Event time in Unix milliseconds.
+   */
+  ts: number;
+}
+
+/**
+ * Audit event types of the core (DATABASE.md 6.14).
+ */
+export type AuditEventTypeDto =
+  | "tool_call"
+  | "op_executed"
+  | "op_failed"
+  | "permission_denied"
+  | "approval_decided"
+  | "settings_changed"
+  | "tags_changed"
+  | "ui_changed"
+  | "grant_changed"
+  | "provider_used"
+  | "cloud_transfer"
+  | "root_changed"
+  | "recovery";
+
+/**
+ * Parameters for `audit.list`.
+ */
+export interface AuditListParams {
+  /**
+   * Only events at or after this time (Unix milliseconds).
+   */
+  created_after?: number | null;
+  /**
+   * Only events at or before this time (Unix milliseconds).
+   */
+  created_before?: number | null;
+  /**
+   * `next_cursor` of the previous page. The other parameters must stay the same.
+   */
+  cursor?: string | null;
+  /**
+   * Only events of this type.
+   */
+  event_type?: AuditEventTypeDto | null;
+  /**
+   * Maximum number of events, 1 to 1000. Defaults to 200.
+   */
+  limit?: number | null;
+  /**
+   * Only events of this caller.
+   */
+  principal?: string | null;
+}
+
+/**
+ * Result of `audit.list`.
+ */
+export interface AuditListResult {
+  /**
+   * Audit events, newest first.
+   */
+  events: AuditEventDto[];
+  /**
+   * Cursor for the next page, or `null` on the last page.
+   */
+  next_cursor?: string | null;
+}
+
+/**
  * Display information claimed by the client.
  *
  * These values are shown on agent cards and never used for authorization or any other
@@ -2342,6 +2453,10 @@ export type Request =
   | {
       method: "approvals.decide";
       params: ApprovalsDecideParams;
+    }
+  | {
+      method: "audit.list";
+      params: AuditListParams;
     };
 
 /**
@@ -2558,6 +2673,10 @@ export type Response =
   | {
       method: "approvals.decide";
       result: ApprovalsDecideResult;
+    }
+  | {
+      method: "audit.list";
+      result: AuditListResult;
     };
 
 /**
@@ -2961,6 +3080,10 @@ export type RpcRequest = {
   | {
       method: "approvals.decide";
       params: ApprovalsDecideParams;
+    }
+  | {
+      method: "audit.list";
+      params: AuditListParams;
     }
 );
 

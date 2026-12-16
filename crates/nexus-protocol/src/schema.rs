@@ -12,6 +12,7 @@ use crate::methods::approvals::{
     ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
     ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
 };
+use crate::methods::audit::{AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult};
 use crate::methods::files::{
     ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
     FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -276,6 +277,10 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("ApprovalsListResult", schema_for!(ApprovalsListResult)),
         ("ApprovalsDecideParams", schema_for!(ApprovalsDecideParams)),
         ("ApprovalsDecideResult", schema_for!(ApprovalsDecideResult)),
+        ("AuditEventTypeDto", schema_for!(AuditEventTypeDto)),
+        ("AuditEventDto", schema_for!(AuditEventDto)),
+        ("AuditListParams", schema_for!(AuditListParams)),
+        ("AuditListResult", schema_for!(AuditListResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

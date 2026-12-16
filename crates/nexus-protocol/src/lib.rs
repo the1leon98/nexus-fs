@@ -29,6 +29,7 @@ pub use methods::approvals::{
     ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
     ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
 };
+pub use methods::audit::{AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult};
 pub use methods::files::{
     ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
     FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,

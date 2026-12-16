@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, OperationId, RootId};
 use crate::methods::approvals::{ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams};
+use crate::methods::audit::{AuditEventTypeDto, AuditListParams};
 use crate::methods::files::{
     ConflictPolicy, CreateKind, FileFilter, FileSort, FilesCopyParams, FilesCreateParams,
     FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesMoveParams,
@@ -368,6 +369,15 @@ define_requests! {
         approval_id: "01900000-0000-7000-8000-0000000000ee".to_owned(),
         decision: ApprovalDecision::Approve,
         note: Some("Looks good".to_owned()),
+    };
+    /// `audit.list`: audit events for the desktop audit view.
+    AuditList => "audit.list", AuditListParams, AuditListParams {
+        principal: Some("agent:sample-agent".to_owned()),
+        event_type: Some(AuditEventTypeDto::ToolCall),
+        created_after: Some(1_764_832_800_000),
+        created_before: Some(1_764_832_900_000),
+        limit: Some(2),
+        cursor: Some("b3BhcXVl".to_owned()),
     };
 }
 

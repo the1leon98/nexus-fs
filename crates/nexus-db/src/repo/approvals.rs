@@ -187,6 +187,25 @@ pub async fn expire(conn: &mut SqliteConnection, approval_id: &str, at: i64) -> 
     Ok(result.rows_affected() > 0)
 }
 
+/// Rejects a pending approval because the profile or a required right was revoked.
+///
+/// `decided_by` stays `NULL` because no human made this decision (S6-08). Returns `false` if the
+/// approval is not pending anymore.
+///
+/// # Errors
+/// Fails if the statement cannot be executed.
+pub async fn revoke(conn: &mut SqliteConnection, approval_id: &str, at: i64) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE approvals SET status = 'rejected', decided_by = NULL, decided_at = ?2 \
+         WHERE approval_id = ?1 AND status = 'pending'",
+    )
+    .bind(approval_id)
+    .bind(at)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Stores a decision on a pending approval. Returns `false` if the approval is not pending.
 ///
 /// # Errors

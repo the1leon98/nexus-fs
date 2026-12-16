@@ -254,7 +254,10 @@ pub(crate) async fn undo(
     Ok(write::result_dto(result))
 }
 
-async fn required_permission(core: &Core, operation: &operations::Operation) -> Result<Permission> {
+pub(crate) async fn required_permission(
+    core: &Core,
+    operation: &operations::Operation,
+) -> Result<Permission> {
     let mut current = operation.clone();
     for _ in 0..16 {
         match current.kind {
