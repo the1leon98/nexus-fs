@@ -1,30 +1,41 @@
 //! Tauri host for the NEXUS FS desktop application.
 //!
-//! The host owns one [`Core`] and exposes exactly one command, `nexus_call`. The command accepts
-//! the JSON-RPC envelope from API.md 2, deserializes the inner [`Request`], and forwards it through
-//! [`InProcessTransport`] with the fixed `user:desktop` principal. The transport and the core are
-//! connected by the local [`CoreHandler`] adapter so that `nexus-ipc` stays independent of
-//! `nexus-core` (ARCHITECTURE.md 3.1).
+//! The host connects to the NEXUS service (`nexusd`) through the named pipe (S6-03). The only
+//! frontend-facing protocol command is `nexus_call`, which accepts the JSON-RPC envelope from
+//! API.md 2, deserializes the inner [`Request`], and forwards it through the shared
+//! [`HostClient`]. The server derives the principal from `session.hello` with `client.kind =
+//! desktop`; no request field can change it (API.md 3).
+//!
+//! When the connection breaks (the daemon shuts down in idle or closes the pipe) a read request is
+//! retried exactly once after reconnecting. Write requests are never retried automatically.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nexus_core::{Core, CoreConfig};
-use nexus_ipc::{Handler, InProcessTransport, ResponseFuture, Transport};
+use nexus_ipc::{PipeClient, Transport, connect_or_spawn, connect_or_spawn_at};
 use nexus_protocol::{
-    ClientInfo, ErrorCode, JsonRpcVersion, NexusError, Principal, Request, RequestContext,
-    Response, RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SessionId,
+    ClientHelloDto, ClientKind, ErrorCode, Event, JsonRpcVersion, NexusError, Request, Response,
+    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SessionHelloParams,
 };
 use serde_json::{Value, json};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+use tokio::sync::{Mutex, broadcast};
+use tokio::task::JoinHandle;
 
-/// Client name reported in the request context (display only).
+/// Client name reported in `session.hello` (display only).
 const CLIENT_NAME: &str = "nexus-desktop";
 
-/// Tauri event through which the host forwards the events of `Core::subscribe`.
+/// Tauri event through which the host forwards events from `events.subscribe`.
 const EVENT_CHANNEL: &str = "nexus://event";
+
+/// Error message the frontend shows when the service cannot be reached.
+pub const SERVICE_UNREACHABLE_MESSAGE: &str = "NEXUS service not reachable";
+
+/// Message `nexus-ipc` uses when the pipe connection was closed before a response arrived.
+const CONNECTION_CLOSED_MESSAGE: &str = "The connection to the NEXUS pipe server is closed";
 
 /// Setting in which the host stores size, position and "maximized" (S6-00).
 const WINDOW_STATE_KEY: &str = "ui.window_state";
@@ -39,6 +50,207 @@ const MAX_WINDOW_COORDINATE: i32 = 100_000;
 /// How much of a window must be on a monitor before it counts as visible there.
 const MIN_VISIBLE: i32 = 80;
 
+/// Methods that only read data and may therefore be retried once after a reconnect.
+///
+/// This is a fixed list: every other method (including unknown methods and `files.open_external`)
+/// counts as a write and is never retried automatically.
+pub fn is_read_method(method: &str) -> bool {
+    matches!(
+        method,
+        "system.status"
+            | "roots.list"
+            | "volumes.list"
+            | "files.list"
+            | "files.get_metadata"
+            | "files.read"
+            | "ops.history"
+            | "ops.get"
+            | "projects.list"
+            | "search.files"
+            | "search.content"
+            | "tags.list"
+            | "ui.pins.list"
+            | "ui.recent.list"
+            | "settings.get"
+            | "profiles.list"
+            | "grants.list"
+            | "approvals.list"
+    )
+}
+
+fn unreachable_error() -> NexusError {
+    NexusError::new(ErrorCode::IoError, SERVICE_UNREACHABLE_MESSAGE)
+}
+
+fn is_disconnect(error: &NexusError) -> bool {
+    error.code == ErrorCode::ShuttingDown
+        || (error.code == ErrorCode::IoError && error.message == CONNECTION_CLOSED_MESSAGE)
+}
+
+fn desktop_hello() -> SessionHelloParams {
+    SessionHelloParams {
+        protocol_version: nexus_protocol::protocol_version_string(),
+        client: ClientHelloDto {
+            kind: ClientKind::Desktop,
+            name: CLIENT_NAME.to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            display: None,
+        },
+        agent_profile: None,
+    }
+}
+
+struct Connection {
+    client: Arc<PipeClient>,
+    event_task: JoinHandle<()>,
+}
+
+/// Resilient client for the NEXUS service used by the desktop host.
+///
+/// The principal is always derived by `nexusd` from the `session.hello` with `kind = desktop`.
+/// The connection is started on demand through `connect_or_spawn` (or `connect_or_spawn_at` in
+/// tests) and re-established after an idle shutdown or a closed pipe.
+pub struct HostClient {
+    hello: SessionHelloParams,
+    server: Option<PathBuf>,
+    connection: Mutex<Option<Connection>>,
+    events: broadcast::Sender<Event>,
+}
+
+impl HostClient {
+    /// Connects to the NEXUS service, starting `nexusd` next to this executable when needed.
+    ///
+    /// # Errors
+    /// Returns `IO_ERROR` with [`SERVICE_UNREACHABLE_MESSAGE`] when the service cannot be reached.
+    pub async fn connect() -> Result<Self, NexusError> {
+        Self::connect_with(None).await
+    }
+
+    /// Connects to the service using an explicit server executable.
+    ///
+    /// Tests pass the built `nexusd.exe`; the server executable check of [`PipeClient`] remains
+    /// active.
+    ///
+    /// # Errors
+    /// Same as [`HostClient::connect`].
+    pub async fn connect_at(server_executable: &Path) -> Result<Self, NexusError> {
+        Self::connect_with(Some(server_executable.to_path_buf())).await
+    }
+
+    async fn connect_with(server: Option<PathBuf>) -> Result<Self, NexusError> {
+        let (events, _) = broadcast::channel(256);
+        let client = Self {
+            hello: desktop_hello(),
+            server,
+            connection: Mutex::new(None),
+            events,
+        };
+        let _ = client.ensure_connection().await?;
+        Ok(client)
+    }
+
+    /// Returns a subscription to server events. It survives a reconnect.
+    #[must_use]
+    pub fn events(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    async fn open_connection(&self) -> Result<Connection, NexusError> {
+        let pipe = match &self.server {
+            Some(server) => connect_or_spawn_at(server).await,
+            None => connect_or_spawn().await,
+        }
+        .map_err(|_| unreachable_error())?;
+        let client = Arc::new(pipe);
+
+        match client.call(Request::SessionHello(self.hello.clone())).await {
+            Ok(Response::SessionHello(_)) => {}
+            Ok(_) => {
+                return Err(NexusError::new(
+                    ErrorCode::Internal,
+                    "The NEXUS service answered the handshake unexpectedly",
+                ));
+            }
+            Err(error) if is_disconnect(&error) => return Err(unreachable_error()),
+            Err(error) => return Err(error),
+        }
+
+        let mut events = client.events();
+        if let Err(error) = client.subscribe_events().await {
+            if is_disconnect(&error) {
+                return Err(unreachable_error());
+            }
+            return Err(error);
+        }
+        let sender = self.events.clone();
+        let event_task = tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(event) => {
+                        if sender.send(event).is_err() {
+                            // The host has stopped listening; keep the connection alive for calls.
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+
+        Ok(Connection { client, event_task })
+    }
+
+    async fn ensure_connection(&self) -> Result<Arc<PipeClient>, NexusError> {
+        let mut guard = self.connection.lock().await;
+        if let Some(connection) = guard.as_ref() {
+            return Ok(Arc::clone(&connection.client));
+        }
+        let connection = self.open_connection().await?;
+        let client = Arc::clone(&connection.client);
+        *guard = Some(connection);
+        Ok(client)
+    }
+
+    async fn invalidate(&self, used: &Arc<PipeClient>) {
+        let mut guard = self.connection.lock().await;
+        let matches = guard
+            .as_ref()
+            .is_some_and(|connection| Arc::ptr_eq(&connection.client, used));
+        if matches && let Some(connection) = guard.take() {
+            connection.event_task.abort();
+        }
+    }
+
+    /// Sends one protocol request to the service.
+    ///
+    /// A read request (see [`is_read_method`]) is retried exactly once after a reconnect when the
+    /// server answers `SHUTTING_DOWN` or the pipe closes. A write request is never retried.
+    ///
+    /// # Errors
+    /// Returns the protocol error of the server, or `IO_ERROR` with
+    /// [`SERVICE_UNREACHABLE_MESSAGE`] when the connection broke and the request may not be
+    /// retried or the reconnect failed.
+    pub async fn call(&self, request: Request) -> Result<Response, NexusError> {
+        let may_retry = is_read_method(request.method_name());
+        let mut retried = false;
+        loop {
+            let client = self.ensure_connection().await?;
+            match client.call(request.clone()).await {
+                Ok(response) => return Ok(response),
+                Err(error) if is_disconnect(&error) => {
+                    self.invalidate(&client).await;
+                    if may_retry && !retried {
+                        retried = true;
+                        continue;
+                    }
+                    return Err(unreachable_error());
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}
+
 /// Size, position and state of the main window as stored in `ui.window_state`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct WindowGeometry {
@@ -51,39 +263,27 @@ struct WindowGeometry {
 
 /// Host state shared by all commands.
 ///
-/// When the core cannot start (for example because the data folder is not writable), the host stays
-/// alive and stores the reason instead of aborting. The frontend then shows the message and every
-/// `nexus_call` answers with `INTERNAL` (S2-08).
+/// When the service cannot be reached at startup, the host stays alive and stores the reason
+/// instead of aborting. The frontend then shows the message and every `nexus_call` fails with
+/// `INTERNAL` (S2-08, S6-03).
 pub struct AppState {
-    handler: Option<Arc<dyn Handler>>,
-    session_id: SessionId,
+    client: Option<Arc<HostClient>>,
     startup_error: Option<String>,
 }
 
 impl AppState {
-    fn ready(handler: Arc<dyn Handler>, session_id: SessionId) -> Self {
+    fn ready(client: Arc<HostClient>) -> Self {
         Self {
-            handler: Some(handler),
-            session_id,
+            client: Some(client),
             startup_error: None,
         }
     }
 
     fn failed(message: impl Into<String>) -> Self {
         Self {
-            handler: None,
-            session_id: SessionId::new(),
+            client: None,
             startup_error: Some(message.into()),
         }
-    }
-}
-
-/// Connects the core to the transport handler trait.
-struct CoreHandler(Arc<Core>);
-
-impl Handler for CoreHandler {
-    fn handle<'a>(&'a self, context: &'a RequestContext, request: Request) -> ResponseFuture<'a> {
-        Box::pin(self.0.handle(context, request))
     }
 }
 
@@ -147,11 +347,12 @@ fn serialize_result(id: RpcId, response: Response) -> Value {
     })
 }
 
-/// Handles one `nexus_call` value.
+/// Handles one `nexus_call` value through the pipe client.
 ///
 /// Kept separate from the Tauri wrapper so the protocol path can be tested without a running
 /// application.
-async fn handle_request(handler: Arc<dyn Handler>, session_id: SessionId, request: Value) -> Value {
+#[doc(hidden)]
+pub async fn handle_request(client: Arc<HostClient>, request: Value) -> Value {
     let id = request_id(&request);
 
     let rpc_request = match serde_json::from_value::<RpcRequest>(request) {
@@ -164,22 +365,16 @@ async fn handle_request(handler: Arc<dyn Handler>, session_id: SessionId, reques
         }
     };
 
-    let context = RequestContext::new(
-        Principal::UserDesktop,
-        session_id,
-        ClientInfo::new(CLIENT_NAME, env!("CARGO_PKG_VERSION")),
-    );
-    let transport = InProcessTransport::new(handler, context);
-    match transport.call(rpc_request.request).await {
+    match client.call(rpc_request.request).await {
         Ok(response) => serialize_result(rpc_request.id, response),
         Err(error) => error_response(Some(rpc_request.id), error),
     }
 }
 
-/// Routes one request to the core, or answers with the stored startup error.
+/// Routes one request to the service, or answers with the stored startup error.
 async fn handle_app_request(state: &AppState, request: Value) -> Value {
-    match &state.handler {
-        Some(handler) => handle_request(Arc::clone(handler), state.session_id, request).await,
+    match &state.client {
+        Some(client) => handle_request(Arc::clone(client), request).await,
         None => {
             let message = state
                 .startup_error
@@ -193,7 +388,7 @@ async fn handle_app_request(state: &AppState, request: Value) -> Value {
     }
 }
 
-/// The frontend-facing command: forward one protocol request to the core.
+/// The frontend-facing command: forward one protocol request to the NEXUS service.
 #[tauri::command]
 async fn nexus_call(state: State<'_, AppState>, request: Value) -> Result<Value, &'static str> {
     Ok(handle_app_request(state.inner(), request).await)
@@ -259,19 +454,15 @@ fn visible_on_a_monitor(geometry: &WindowGeometry, monitors: &[MonitorRect]) -> 
     })
 }
 
-/// Reads the window state through the same protocol call the frontend uses (S6-03 swaps only the
-/// transport).
-async fn load_window_state(
-    handler: Arc<dyn Handler>,
-    session_id: SessionId,
-) -> Option<WindowGeometry> {
+/// Reads the window state through the same protocol call the frontend uses (S6-00, S6-03).
+async fn load_window_state(client: Arc<HostClient>) -> Option<WindowGeometry> {
     let request = json!({
         "jsonrpc": "2.0",
         "id": "window-state-get",
         "method": "settings.get",
         "params": { "keys": [WINDOW_STATE_KEY] },
     });
-    let response = handle_request(handler, session_id, request).await;
+    let response = handle_request(client, request).await;
     let text = response
         .get("result")
         .and_then(|result| result.get("settings"))
@@ -283,18 +474,14 @@ async fn load_window_state(
 }
 
 /// Stores the window state through the same protocol call the frontend uses.
-async fn save_window_state(
-    handler: Arc<dyn Handler>,
-    session_id: SessionId,
-    geometry: &WindowGeometry,
-) {
+async fn save_window_state(client: Arc<HostClient>, geometry: &WindowGeometry) {
     let request = json!({
         "jsonrpc": "2.0",
         "id": "window-state-set",
         "method": "settings.set",
         "params": { "key": WINDOW_STATE_KEY, "value": window_state_text(geometry) },
     });
-    let response = handle_request(handler, session_id, request).await;
+    let response = handle_request(client, request).await;
     if response.get("error").is_some() {
         eprintln!("nexus: the window state could not be stored");
     }
@@ -360,7 +547,7 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
     folder_path(app.dialog().file().blocking_pick_folder())
 }
 
-/// Reports why the core could not start, or `None` when it is running.
+/// Reports why the service could not be reached at startup, or `None` when it is running.
 #[tauri::command]
 fn startup_error(state: State<'_, AppState>) -> Option<String> {
     state.startup_error.clone()
@@ -371,57 +558,47 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let state = match CoreConfig::from_env(env!("CARGO_PKG_VERSION")) {
-                Ok(config) => match tauri::async_runtime::block_on(Core::start(config)) {
-                    Ok(core) => {
-                        let core = Arc::new(core);
-                        let mut events = core.subscribe();
-                        let window = app.handle().clone();
-                        tauri::async_runtime::spawn(async move {
-                            loop {
-                                match events.recv().await {
-                                    Ok(event) => {
-                                        let _ = window.emit(EVENT_CHANNEL, event);
-                                    }
-                                    // A slow frontend may miss events, but must keep receiving.
-                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            let state = match tauri::async_runtime::block_on(HostClient::connect()) {
+                Ok(client) => {
+                    let client = Arc::new(client);
+                    let mut events = client.events();
+                    let window = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        loop {
+                            match events.recv().await {
+                                Ok(event) => {
+                                    let _ = window.emit(EVENT_CHANNEL, event);
                                 }
+                                // A slow frontend may miss events, but must keep receiving.
+                                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                                Err(broadcast::error::RecvError::Closed) => break,
+                            }
+                        }
+                    });
+                    // Size, position and "maximized" come back through `settings.get`, the
+                    // same call path the frontend uses (S6-00, S6-03).
+                    if let Some(main) = app.get_webview_window("main") {
+                        let geometry = tauri::async_runtime::block_on(load_window_state(
+                            Arc::clone(&client),
+                        ));
+                        apply_window_state(&main, geometry);
+                        let save_client = Arc::clone(&client);
+                        let close_window = main.clone();
+                        main.on_window_event(move |event| {
+                            if matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                                && let Some(geometry) = geometry_of(&close_window)
+                            {
+                                tauri::async_runtime::block_on(save_window_state(
+                                    Arc::clone(&save_client),
+                                    &geometry,
+                                ));
                             }
                         });
-                        let handler: Arc<dyn Handler> = Arc::new(CoreHandler(core));
-                        let session_id = SessionId::new();
-                        // Size, position and "maximized" come back through `settings.get`, the
-                        // same call path the frontend uses (S6-00). The stored value is text, so
-                        // Sprint 6-03 only replaces the transport.
-                        if let Some(main) = app.get_webview_window("main") {
-                            let geometry = tauri::async_runtime::block_on(load_window_state(
-                                Arc::clone(&handler),
-                                session_id,
-                            ));
-                            apply_window_state(&main, geometry);
-                            let save_handler = Arc::clone(&handler);
-                            let close_window = main.clone();
-                            main.on_window_event(move |event| {
-                                if matches!(event, tauri::WindowEvent::CloseRequested { .. })
-                                    && let Some(geometry) = geometry_of(&close_window)
-                                {
-                                    tauri::async_runtime::block_on(save_window_state(
-                                        Arc::clone(&save_handler),
-                                        session_id,
-                                        &geometry,
-                                    ));
-                                }
-                            });
-                        }
-                        AppState::ready(handler, session_id)
                     }
-                    Err(error) => AppState::failed(format!(
-                        "NEXUS FS could not open its data folder. Choose a writable folder or set NEXUS_DATA_DIR. ({error})"
-                    )),
-                },
-                Err(error) => AppState::failed(format!(
-                    "NEXUS FS could not determine its data folder. Set NEXUS_DATA_DIR to a writable folder. ({error})"
+                    AppState::ready(client)
+                }
+                Err(_) => AppState::failed(format!(
+                    "{SERVICE_UNREACHABLE_MESSAGE}. Choose a writable data folder or set NEXUS_DATA_DIR."
                 )),
             };
             app.manage(state);
@@ -440,20 +617,6 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    /// Sends one request to a core with an empty database in a temporary folder.
-    async fn call(request: Value) -> Value {
-        let temp = tempfile::tempdir().expect("temp folder");
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path()))
-            .await
-            .expect("test core starts");
-        let core = Arc::new(core);
-        let handler = Arc::new(CoreHandler(Arc::clone(&core)));
-        let response = handle_request(handler, SessionId::new(), request).await;
-        core.shutdown().await;
-        temp.close().expect("temp folder is deleted");
-        response
-    }
-
     fn status_request(id: u64) -> Value {
         json!({
             "jsonrpc": "2.0",
@@ -463,86 +626,50 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn nexus_call_returns_status_for_a_valid_request() {
-        let response = call(status_request(1)).await;
-
-        assert_eq!(response["jsonrpc"], "2.0");
-        assert_eq!(response["id"], 1);
-        assert_eq!(response["result"]["server_version"], "0.1.0-test");
-        assert_eq!(response["result"]["protocol_version"], "1.0");
-        assert_eq!(response["result"]["roots_online"], 0);
-        assert_eq!(response["result"]["roots_total"], 0);
-        assert!(response.get("error").is_none());
-    }
-
-    #[tokio::test]
-    async fn nexus_call_returns_results_and_errors_of_the_core() {
-        let request = json!({ "jsonrpc": "2.0", "id": 2, "method": "roots.list", "params": {} });
-        let response = call(request).await;
-        assert_eq!(
-            response,
-            json!({ "jsonrpc": "2.0", "id": 2, "result": { "roots": [] } })
-        );
-
-        let request = json!({
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "roots.add",
-            "params": { "path": "C:\\Windows" }
-        });
-        let response = call(request).await;
-        assert_eq!(response["id"], 3);
-        let data = &response["error"]["data"];
-        assert_eq!(data["nexus_code"], "INVALID_ARGUMENT");
-        assert_eq!(data["details"]["reason"], "system_folder");
-    }
-
-    #[tokio::test]
-    async fn nexus_call_rejects_an_unknown_method_with_invalid_argument() {
-        let request = json!({
-            "jsonrpc": "2.0",
-            "id": 7,
-            "method": "unknown.method",
-            "params": {}
-        });
-
-        let response = call(request).await;
-
-        assert_eq!(response["id"], 7);
-        assert_eq!(response["error"]["code"], nexus_protocol::NEXUS_ERROR_CODE);
-        assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
-        assert_eq!(response["error"]["data"]["retryable"], false);
-    }
-
-    #[tokio::test]
-    async fn nexus_call_rejects_unknown_parameters_with_invalid_argument() {
-        let request = json!({
-            "jsonrpc": "2.0",
-            "id": "status-1",
-            "method": "system.status",
-            "params": { "unexpected": true }
-        });
-
-        let response = call(request).await;
-
-        assert_eq!(response["id"], "status-1");
-        assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
-    }
-
-    #[tokio::test]
-    async fn nexus_call_reports_invalid_argument_for_a_broken_envelope() {
-        let request = json!({
-            "jsonrpc": "1.0",
-            "id": 11,
-            "method": "system.status",
-            "params": {}
-        });
-
-        let response = call(request).await;
-
-        assert_eq!(response["id"], 11);
-        assert_eq!(response["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
+    #[test]
+    fn read_methods_follow_the_fixed_list_and_unknown_methods_are_writes() {
+        for method in [
+            "system.status",
+            "roots.list",
+            "volumes.list",
+            "files.list",
+            "files.get_metadata",
+            "files.read",
+            "ops.history",
+            "ops.get",
+            "projects.list",
+            "search.files",
+            "search.content",
+            "tags.list",
+            "ui.pins.list",
+            "ui.recent.list",
+            "settings.get",
+            "profiles.list",
+            "grants.list",
+            "approvals.list",
+        ] {
+            assert!(is_read_method(method), "{method}");
+            assert!(
+                Request::ALL_METHOD_NAMES.contains(&method),
+                "{method} is not a protocol method"
+            );
+        }
+        for method in [
+            "files.create",
+            "files.edit",
+            "files.rename",
+            "files.move",
+            "files.copy",
+            "files.delete",
+            "files.open_external",
+            "ops.undo",
+            "settings.set",
+            "approvals.decide",
+            "unknown.method",
+            "",
+        ] {
+            assert!(!is_read_method(method), "{method}");
+        }
     }
 
     #[tokio::test]
@@ -655,46 +782,5 @@ mod tests {
             &monitors
         ));
         assert!(!visible_on_a_monitor(&geometry(), &[]));
-    }
-
-    #[tokio::test]
-    async fn the_window_state_is_stored_and_read_through_the_protocol() {
-        let temp = tempfile::tempdir().expect("temp folder");
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path()))
-            .await
-            .expect("test core starts");
-        let core = Arc::new(core);
-        let handler: Arc<dyn Handler> = Arc::new(CoreHandler(Arc::clone(&core)));
-        let session_id = SessionId::new();
-
-        assert_eq!(
-            load_window_state(Arc::clone(&handler), session_id).await,
-            None
-        );
-        save_window_state(Arc::clone(&handler), session_id, &geometry()).await;
-        assert_eq!(
-            load_window_state(Arc::clone(&handler), session_id).await,
-            Some(geometry())
-        );
-
-        // The value lives in the documented text setting.
-        let response = handle_request(
-            Arc::clone(&handler),
-            session_id,
-            json!({
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "settings.get",
-                "params": { "keys": ["ui.window_state"] }
-            }),
-        )
-        .await;
-        assert_eq!(
-            response["result"]["settings"][0]["value"],
-            window_state_text(&geometry())
-        );
-
-        core.shutdown().await;
-        temp.close().expect("temp folder is deleted");
     }
 }

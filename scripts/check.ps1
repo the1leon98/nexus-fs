@@ -178,6 +178,32 @@ try {
     }
 
     <#
+        Desktop host, CLI and MCP must reach the core only through the pipe (ARCHITECTURE.md 3.1,
+        S6-03). The guard also covers test and build dependencies.
+    #>
+    function Test-ClientsDoNotDependOnCore {
+        $json = (& cargo metadata --format-version 1 --no-deps) -join "`n"
+        if ($LASTEXITCODE -ne 0) {
+            throw 'cargo metadata failed while checking the client dependencies.'
+        }
+        $metadata = $json | ConvertFrom-Json
+        $clients = @('nexus-desktop', 'nexus-cli', 'nexus-mcp')
+        $forbidden = @('nexus-core', 'nexus-db', 'nexus-filesystem')
+        foreach ($name in $clients) {
+            $clientPackages = @($metadata.packages | Where-Object { $_.name -eq $name })
+            if ($clientPackages.Count -ne 1) {
+                throw ('Client package {0} was not found in cargo metadata.' -f $name)
+            }
+            $dependencies = @($clientPackages[0].dependencies)
+            foreach ($dependency in $dependencies) {
+                if ($forbidden -contains $dependency.name) {
+                    throw ('{0} must not depend on {1}; use nexus-ipc and the pipe (ARCHITECTURE.md 3.1).' -f $name, $dependency.name)
+                }
+            }
+        }
+    }
+
+    <#
         Proves that the fault-injection feature can never reach a release build (S5-07):
         1. Neither the desktop app nor nexusd enables the feature.
         2. A release check with the feature fails because of the compile_error guard.
@@ -216,6 +242,10 @@ try {
                 }
                 Invoke-Native -FilePath (Join-Path $PSScriptRoot 'check-no-delete.ps1')
             }
+        }
+        [pscustomobject]@{
+            Name   = 'client crates without core'
+            Action = { Test-ClientsDoNotDependOnCore }
         }
         [pscustomobject]@{
             Name   = 'generated design tokens and icons'

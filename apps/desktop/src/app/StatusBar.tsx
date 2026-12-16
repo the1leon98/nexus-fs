@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Check } from "lucide-react";
 import { nexusCall } from "../lib/nexus";
+import {
+  reportServiceReachable,
+  reportServiceUnreachable,
+  useServiceConnection,
+} from "../lib/serviceConnection";
 import { formatSelectionBytes } from "../lib/fileList";
 import { useIndexStatus, type IndexStatus } from "../data/useIndexStatus";
 import { useWorkspace } from "./workspace";
-
-interface CoreConnection {
-  readonly protocolVersion: string | null;
-  readonly failed: boolean;
-}
 
 function loadProtocolVersion(): Promise<string> {
   return nexusCall({ method: "system.status", params: {} }).then(
@@ -17,14 +17,11 @@ function loadProtocolVersion(): Promise<string> {
 }
 
 /**
- * Reads the protocol version from the core so the shell proves the transport works without
- * turning the status bar into a dashboard.
+ * Reads the protocol version from the service so the shell proves the transport works without
+ * turning the status bar into a dashboard. The connection state is shared with the banner.
  */
-function useCoreConnection(): CoreConnection {
-  const [connection, setConnection] = useState<CoreConnection>({
-    protocolVersion: null,
-    failed: false,
-  });
+function useCoreConnection() {
+  const connection = useServiceConnection();
 
   useEffect(() => {
     let active = true;
@@ -32,12 +29,12 @@ function useCoreConnection(): CoreConnection {
     loadProtocolVersion()
       .then((protocolVersion) => {
         if (active) {
-          setConnection({ protocolVersion, failed: false });
+          reportServiceReachable(protocolVersion);
         }
       })
       .catch(() => {
         if (active) {
-          setConnection({ protocolVersion: null, failed: true });
+          reportServiceUnreachable();
         }
       });
 
@@ -96,15 +93,18 @@ function IndexIndicator({ status }: { readonly status: IndexStatus }) {
 /**
  * Status bar with real counters (UI_SPEC.md 3.4).
  *
- * The index area follows `system.status` and the live `index.progress` events; agent and
- * approval areas stay hidden until their features exist, so the bar never shows invented numbers.
+ * The index area follows `system.status` and the live `index.progress` events; the connection
+ * area shows whether the NEXUS service is reachable and which protocol it speaks (S6-03).
  */
 export function StatusBar() {
-  const { protocolVersion, failed } = useCoreConnection();
+  const { reachable, protocolVersion } = useCoreConnection();
   const index = useIndexStatus();
   const { currentRoot, listing, selection } = useWorkspace();
-  const coreLabel =
-    protocolVersion !== null ? `Protocol ${protocolVersion}` : failed ? "Core offline" : "Protocol …";
+  const coreLabel = !reachable
+    ? "NEXUS service not reachable"
+    : protocolVersion !== null
+      ? `Connected · Protocol ${protocolVersion}`
+      : "Protocol …";
 
   const counterLabel =
     currentRoot === null
@@ -130,9 +130,19 @@ export function StatusBar() {
         <IndexIndicator status={index} />
       </span>
       <span
-        className="hidden whitespace-nowrap text-xs text-text-faint xl:inline"
-        title={failed ? "The NEXUS core is not reachable." : "Protocol version reported by the NEXUS core."}
+        className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-text-faint xl:flex"
+        title={
+          reachable
+            ? "Connection to the NEXUS service and protocol version reported by it."
+            : "The NEXUS service is not reachable."
+        }
       >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full ${
+            reachable ? "bg-status-success" : "bg-status-danger"
+          }`}
+        />
         {coreLabel}
       </span>
     </footer>

@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Desktop host and CLI over the named pipe (S6-03). The desktop host forwards `nexus_call` to
+  `nexus-ipc` and turns `events.subscribe` into the existing `nexus://event` channel; the CLI sends
+  every command over the pipe as `user:cli`. Both connect through `connect_or_spawn` (tests use
+  `connect_or_spawn_at` with the built `nexusd.exe`) and send `session.hello`; the principal still
+  comes only from the server-side resolver. When the server answers `SHUTTING_DOWN` or closes the
+  pipe, a read request from a fixed method list is retried once after reconnecting, while write
+  requests (and unknown methods) are never repeated. The UI shows "NEXUS service not reachable" with
+  a "Retry" button and the status bar shows the connection state. `nexus-cli` gains
+  `file move <source>… <target> [--dry-run] [--yes]` and `operations undo <op_id> [--yes]`: without
+  `--yes` the CLI prints the `dry_run` plan and asks `[y/N]`, without a terminal and without `--yes`
+  it aborts before any write request (exit code 6), and `--yes` never skips core checks. New exit
+  codes: 5 connection failed, 6 aborted write. `nexus-core` is removed from the dependencies of the
+  desktop host and CLI; `check.ps1` rejects `nexus-core`, `nexus-db` and `nexus-filesystem` in
+  `apps/desktop/src-tauri`, `crates/nexus-cli` and `bins/nexus-mcp` (including test dependencies).
 - `nexusd` daemon lifecycle (S6-02): one instance per user and data folder. The daemon binds the
   named pipe first (an occupied pipe exits with code 2 and a log line), starts the core (migrations,
   recovery, roots, background indexer and watchers) and answers requests that arrive during start-up

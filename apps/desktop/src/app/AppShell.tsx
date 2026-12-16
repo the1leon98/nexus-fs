@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconRail } from "./IconRail";
 import { Sidebar } from "./Sidebar";
+import { ServiceBanner } from "./ServiceBanner";
 import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
@@ -15,6 +16,12 @@ import { WorkspaceProvider, useWorkspace } from "./workspace";
 import { UiDataProvider } from "./uiData";
 import { OperationsProvider } from "../data/useOperations";
 import { readStartupError } from "../lib/startup";
+import { nexusCall } from "../lib/nexus";
+import {
+  reportServiceReachable,
+  reportServiceUnreachable,
+  useServiceConnection,
+} from "../lib/serviceConnection";
 import type { SearchHit } from "../lib/search";
 import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
@@ -152,6 +159,17 @@ function ShellLayout() {
     nonce: 0,
   });
   const [projectId, setProjectId] = useState<string | null>(null);
+  const { reachable } = useServiceConnection();
+
+  const retryService = useCallback(() => {
+    void nexusCall({ method: "system.status", params: {} })
+      .then((result) => {
+        reportServiceReachable(result.protocol_version);
+      })
+      .catch(() => {
+        reportServiceUnreachable();
+      });
+  }, []);
 
   const openProject = useCallback(
     (id: string) => {
@@ -308,6 +326,7 @@ function ShellLayout() {
               </div>
             </div>
           </div>
+          {reachable ? null : <ServiceBanner onRetry={retryService} />}
           <StatusBar />
         </div>
       </div>

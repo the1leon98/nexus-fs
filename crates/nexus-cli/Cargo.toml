@@ -3,14 +3,14 @@ name = "nexus-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Read-only command-line client for NEXUS FS (S5-09)."
+description = "Command-line client for NEXUS FS over the named pipe (S5-09, S6-03)."
 
 [[bin]]
 name = "nexus"
 path = "src/main.rs"
 
 [dependencies]
-nexus-core = { path = "../nexus-core" }
+nexus-ipc = { path = "../nexus-ipc" }
 nexus-protocol = { path = "../nexus-protocol" }
 clap = { version = "4", features = ["derive"] }
 serde_json = { workspace = true }

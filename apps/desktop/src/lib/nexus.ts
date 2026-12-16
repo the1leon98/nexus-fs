@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { RpcRequest, Request, Response } from "../generated/protocol";
+import {
+  SERVICE_UNREACHABLE_MESSAGE,
+  reportServiceReachable,
+  reportServiceUnreachable,
+} from "./serviceConnection";
 
 /**
  * The only supported way for the frontend to reach the NEXUS core.
@@ -87,6 +92,9 @@ export async function nexusCall<R extends Request>(
         ? error["message"]
         : "The NEXUS core rejected the request.";
     const details = isRecord(data?.["details"]) ? data["details"] : undefined;
+    if (message === SERVICE_UNREACHABLE_MESSAGE) {
+      reportServiceUnreachable();
+    }
     throw new NexusCallError(code, message, data?.["retryable"] === true, details);
   }
 
@@ -97,5 +105,6 @@ export async function nexusCall<R extends Request>(
     );
   }
 
+  reportServiceReachable();
   return response["result"] as ResponseFor<R["method"]>;
 }

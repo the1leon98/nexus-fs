@@ -83,9 +83,9 @@ nexus-ipc     → nexus-protocol, tokio, windows, serde_json, blake3, tracing, t
 
 Programme:
 nexusd         → nexus-core, nexus-ipc
-nexus-cli      → nexus-core, nexus-protocol   (Binärname: nexus)
+nexus-cli      → nexus-ipc, nexus-protocol    (Binärname: nexus)
 nexus-mcp      → nexus-ipc, nexus-protocol
-apps/desktop   → nexus-ipc, nexus-protocol   (Sprint 1–5 zusätzlich nexus-core, siehe 4.3)
+apps/desktop   → nexus-ipc, nexus-protocol
 ```
 
 **Grundregel:** Abhängigkeiten zeigen nur nach unten. Kein Crate darf von einem Programm abhängen.
@@ -234,9 +234,11 @@ verwenden – sonst entsteht doppelte, ungeprüfte Dateilogik.
 - **Sprint 1–5:** Die Desktop-App bindet `nexus-core` direkt ein und nutzt `InProcessTransport`.
   Frontend → Tauri-Kommando `nexus_call(envelope)` → `Core::handle`. Die CLI nutzt in diesen Sprints
   ebenfalls In-Process (nur lesend, solange die App nicht gleichzeitig schreibt – dokumentierte Einschränkung).
-- **Sprint 6:** `nexusd` + `PipeServer`. Desktop, CLI, MCP wechseln auf `PipeClient`.
-  Da alle denselben `Transport`-Trait nutzen, ändert sich nur **eine Zeile** in jedem Client.
-- Der In-Process-Transport bleibt für Tests erhalten.
+- **Sprint 6:** `nexusd` + `PipeServer`. Desktop und CLI wechseln auf `PipeClient` (`nexus-mcp`
+  folgt in S6-06); die Programme binden `nexus-core` nicht mehr ein. Der Host bzw. die CLI sendet
+  zuerst `session.hello` (`kind = desktop` bzw. `cli`) und verbindet sich bei Bedarf über
+  `connect_or_spawn` neu; Lese-Requests werden nach einem Verbindungsabbruch genau einmal
+  wiederholt, Schreib-Requests nie. Der In-Process-Transport bleibt für Tests erhalten.
 
 ### 4.4 Lebenszyklus von nexusd
 - Pro Windows-Benutzer genau eine Instanz (Pipe `\\.\pipe\nexus-v1-<Benutzer-SID>`, mit gesetztem

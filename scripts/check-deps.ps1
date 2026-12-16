@@ -42,10 +42,10 @@ $allowedEdges = @{
     'nexus-core'       = @('nexus-filesystem', 'nexus-db', 'nexus-index', 'nexus-ai', 'nexus-protocol')
     'nexus-ipc'        = @('nexus-protocol')
     'nexusd'           = @('nexus-core', 'nexus-ipc')
-    'nexus-cli'        = @('nexus-core', 'nexus-protocol')
+    'nexus-cli'        = @('nexus-ipc', 'nexus-protocol')
     'nexus-mcp'        = @('nexus-ipc', 'nexus-protocol')
-    # Sprint 1-5: the desktop host also owns the core and runs it in-process (ARCHITECTURE.md 3.1, 4.3).
-    'nexus-desktop'    = @('nexus-core', 'nexus-ipc', 'nexus-protocol')
+    # From S6-03 the desktop host talks to nexusd over the pipe (ARCHITECTURE.md 3.1, 4.3).
+    'nexus-desktop'    = @('nexus-ipc', 'nexus-protocol')
     # Build-time helper: exports the protocol JSON schemas for TypeScript generation (S1-09).
     'schema-export'    = @('nexus-protocol')
     # Benchmark tool: drives the core in-process and runs one dataset (S3-09).
@@ -112,7 +112,7 @@ if ($SelfTest) {
             [pscustomobject]@{
                 name         = 'nexus-cli'
                 dependencies = @(
-                    [pscustomobject]@{ name = 'nexus-core' },
+                    [pscustomobject]@{ name = 'nexus-ipc' },
                     [pscustomobject]@{ name = 'nexus-protocol' }
                 )
             }

@@ -1,24 +1,36 @@
-//! `nexus` is the read-only command-line client for NEXUS FS (S5-09, API.md 5.1).
+//! `nexus` is the command-line client for NEXUS FS over the named pipe (S5-09, S6-03).
 //!
-//! Every command runs in-process against [`Core::open_readonly`]: the database is opened with
-//! SQLite `mode=ro`, nothing is migrated or repaired, and no indexer, watcher or snapshot
-//! retention starts. Changing methods answer `PERMISSION_DENIED`.
+//! Every command reaches the core through `nexusd` as `user:cli`; the principal comes only from
+//! `session.hello`. Read-only commands keep their output; the new write commands `nexus file move`
+//! and `nexus operations undo` show a `dry_run` plan and ask `[y/N]` unless `--yes` is passed.
+//! Without a terminal and without `--yes` a write command aborts before any write request.
 //!
-//! Exit codes: 0 success, 1 other NEXUS error, 2 usage error, 3 not found, 4 no permission.
+//! Exit codes: 0 success, 1 other NEXUS error, 2 usage error, 3 not found, 4 no permission,
+//! 5 connection failed, 6 aborted (cancelled or no terminal for confirmation).
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod client;
+
+use std::io::{BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use nexus_core::{ClientInfo, Core, CoreConfig, Principal, RequestContext};
+use client::CliClient;
 use nexus_protocol::{
-    ErrorCode, FileFilter, FileSort, FilesListParams, NexusError, OpsHistoryParams, Request,
-    Response, RootsListParams, SearchContentParams, SearchFilesParams, SearchFilter, SessionId,
-    SortOrder, SystemStatusParams, VolumesListResult,
+    ConflictPolicy, ErrorCode, FileFilter, FileSort, FilesListParams, FilesMoveParams, NexusError,
+    OperationId, OperationResultDto, OpsHistoryParams, OpsUndoParams, PathRef, Request, Response,
+    RootsListParams, SearchContentParams, SearchFilesParams, SearchFilter, SortOrder,
+    SystemStatusParams, VolumesListResult,
 };
 
-/// Read NEXUS status, storage areas, files, search results and operation history.
+/// Exit code when the service cannot be reached.
+const EXIT_CONNECTION: u8 = 5;
+/// Exit code when a write command was aborted without executing it.
+const EXIT_ABORTED: u8 = 6;
+
+/// Read NEXUS status, storage areas, files, search results and operation history; move files and
+/// undo operations with confirmation.
 #[derive(Debug, Parser)]
 #[command(name = "nexus", version, about)]
 struct Cli {
@@ -46,6 +58,12 @@ enum Command {
         #[command(subcommand)]
         command: FilesCommand,
     },
+    /// Change files in a storage area.
+    File {
+        /// What to do.
+        #[command(subcommand)]
+        command: FileCommand,
+    },
     /// Find entries by name, or by indexed content with `--content`.
     Search {
         /// Text to find (at most 200 characters).
@@ -54,9 +72,9 @@ enum Command {
         #[arg(long)]
         content: bool,
     },
-    /// Read the operation history.
+    /// Read the operation history and undo operations.
     Operations {
-        /// What to show.
+        /// What to do.
         #[command(subcommand)]
         command: OperationsCommand,
     },
@@ -78,38 +96,44 @@ enum FilesCommand {
 }
 
 #[derive(Debug, Subcommand)]
+enum FileCommand {
+    /// Move one or more entries into another folder.
+    Move {
+        /// One or more source paths followed by the target folder.
+        #[arg(value_name = "PATH", num_args = 2.., required = true)]
+        paths: Vec<String>,
+        /// Show the plan without changing any file.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip the confirmation question (the core still checks everything).
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum OperationsCommand {
     /// The recorded operations, newest first.
     History,
+    /// Reverse an earlier operation.
+    Undo {
+        /// Identifier of the operation.
+        op_id: String,
+        /// Skip the confirmation question (the core still checks everything).
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let config = match CoreConfig::from_env(env!("CARGO_PKG_VERSION")) {
-        Ok(config) => config,
-        Err(error) => return fail(&error),
-    };
-    let core = match Core::open_readonly(config).await {
-        Ok(core) => core,
-        Err(error) => {
-            // A missing database is a normal state, not a command failure: the CLI never creates
-            // one. It is still an error of the run, so the exit code is 1 (see docs/cli.md).
-            eprintln!("nexus: {:?}: {}", error.code, error.message);
-            return ExitCode::from(1);
-        }
-    };
-    let code = run(&core, cli).await;
-    core.shutdown().await;
-    code
+    let mut client = CliClient::new();
+    run(&mut client, cli).await
 }
 
-async fn run(core: &Core, cli: Cli) -> ExitCode {
-    let context = RequestContext::new(
-        Principal::UserCli,
-        SessionId::new(),
-        ClientInfo::new("nexus-cli", env!("CARGO_PKG_VERSION")),
-    );
+async fn run(client: &mut CliClient, cli: Cli) -> ExitCode {
+    let json = cli.json;
     let request = match &cli.command {
         Command::Status => Request::SystemStatus(SystemStatusParams {}),
         Command::Roots {
@@ -117,10 +141,20 @@ async fn run(core: &Core, cli: Cli) -> ExitCode {
         } => Request::RootsList(RootsListParams {}),
         Command::Files {
             command: FilesCommand::List { target },
-        } => match files_request(core, &context, target).await {
+        } => match files_request(client, target).await {
             Ok(request) => request,
             Err(error) => return fail(&error),
         },
+        Command::File {
+            command:
+                FileCommand::Move {
+                    paths,
+                    dry_run,
+                    yes,
+                },
+        } => {
+            return run_move(client, json, paths, *dry_run, *yes).await;
+        }
         Command::Search { text, content } => {
             if *content {
                 Request::SearchContent(SearchContentParams {
@@ -145,41 +179,198 @@ async fn run(core: &Core, cli: Cli) -> ExitCode {
         Command::Operations {
             command: OperationsCommand::History,
         } => Request::OpsHistory(OpsHistoryParams::default()),
+        Command::Operations {
+            command: OperationsCommand::Undo { op_id, yes },
+        } => return run_undo(client, json, op_id, *yes).await,
     };
 
-    let response = match core.handle(&context, request).await {
+    let response = match client.call(request).await {
         Ok(response) => response,
         Err(error) => return fail(&error),
     };
-    if cli.json {
-        match response.into_result() {
-            Ok(value) => {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&value).unwrap_or_default()
-                );
-                return ExitCode::SUCCESS;
+    finish_response(response, json)
+}
+
+fn finish_response(response: Response, json: bool) -> ExitCode {
+    match emit_response(response, json) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("nexus: {message}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn emit_response(response: Response, json: bool) -> Result<(), String> {
+    if json {
+        let value = response
+            .into_result()
+            .map_err(|error| format!("cannot serialize the result: {error}"))?;
+        let text = serde_json::to_string_pretty(&value)
+            .map_err(|error| format!("cannot serialize the result: {error}"))?;
+        println!("{text}");
+        return Ok(());
+    }
+    print_response(response);
+    Ok(())
+}
+
+fn move_request(paths: &[String], dry_run: bool) -> Result<Request, NexusError> {
+    let Some((target_dir, sources)) = paths.split_last() else {
+        return Err(NexusError::new(
+            ErrorCode::InvalidArgument,
+            "at least one source and a target folder are required",
+        ));
+    };
+    if sources.is_empty() {
+        return Err(NexusError::new(
+            ErrorCode::InvalidArgument,
+            "at least one source and a target folder are required",
+        ));
+    }
+    let targets = sources
+        .iter()
+        .map(|path| PathRef::Path { path: path.clone() })
+        .collect();
+    let target_dir = PathRef::Path {
+        path: target_dir.clone(),
+    };
+    Ok(Request::FilesMove(FilesMoveParams {
+        targets,
+        reason: None,
+        target_dir,
+        conflict: ConflictPolicy::Fail,
+        confirm_no_snapshot: false,
+        dry_run,
+    }))
+}
+
+async fn run_move(
+    client: &mut CliClient,
+    json: bool,
+    paths: &[String],
+    dry_run: bool,
+    yes: bool,
+) -> ExitCode {
+    let execute = match move_request(paths, false) {
+        Ok(request) => request,
+        Err(error) => return fail(&error),
+    };
+    let plan = match move_request(paths, true) {
+        Ok(request) => request,
+        Err(error) => return fail(&error),
+    };
+    run_write(
+        client,
+        json,
+        execute,
+        plan,
+        dry_run,
+        yes,
+        "Move these entries?",
+    )
+    .await
+}
+
+fn parse_operation_id(text: &str) -> Result<OperationId, NexusError> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned())).map_err(|_| {
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "the operation id is not a valid UUID",
+        )
+    })
+}
+
+async fn run_undo(client: &mut CliClient, json: bool, op_id: &str, yes: bool) -> ExitCode {
+    let op_id = match parse_operation_id(op_id) {
+        Ok(op_id) => op_id,
+        Err(error) => return fail(&error),
+    };
+    let execute = Request::OpsUndo(OpsUndoParams {
+        op_id,
+        dry_run: false,
+        reason: None,
+    });
+    let plan = Request::OpsUndo(OpsUndoParams {
+        op_id,
+        dry_run: true,
+        reason: None,
+    });
+    run_write(
+        client,
+        json,
+        execute,
+        plan,
+        false,
+        yes,
+        "Undo this operation?",
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_write(
+    client: &mut CliClient,
+    json: bool,
+    execute: Request,
+    plan: Request,
+    dry_run: bool,
+    yes: bool,
+    question: &str,
+) -> ExitCode {
+    if dry_run {
+        let response = match client.call(plan).await {
+            Ok(response) => response,
+            Err(error) => return fail(&error),
+        };
+        return finish_response(response, json);
+    }
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            eprintln!(
+                "nexus: a terminal is required to confirm; pass --yes to execute without a prompt"
+            );
+            return ExitCode::from(EXIT_ABORTED);
+        }
+        let plan_response = match client.call(plan).await {
+            Ok(response) => response,
+            Err(error) => return fail(&error),
+        };
+        if let Err(message) = emit_response(plan_response, json) {
+            eprintln!("nexus: {message}");
+            return ExitCode::from(1);
+        }
+        match ask_confirmation(question) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("nexus: cancelled");
+                return ExitCode::from(EXIT_ABORTED);
             }
             Err(error) => {
-                eprintln!("nexus: cannot serialize the result: {error}");
+                eprintln!("nexus: could not read the answer: {error}");
                 return ExitCode::from(1);
             }
         }
     }
-    print_response(response);
-    ExitCode::SUCCESS
+    let response = match client.call(execute).await {
+        Ok(response) => response,
+        Err(error) => return fail(&error),
+    };
+    finish_response(response, json)
+}
+
+fn ask_confirmation(question: &str) -> std::io::Result<bool> {
+    print!("{question} [y/N] ");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line)?;
+    let answer = line.trim();
+    Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
 }
 
 /// Finds the storage area for a root id or absolute path and builds `files.list`.
-async fn files_request(
-    core: &Core,
-    context: &RequestContext,
-    target: &str,
-) -> Result<Request, NexusError> {
-    let roots = match core
-        .handle(context, Request::RootsList(RootsListParams {}))
-        .await?
-    {
+async fn files_request(client: &mut CliClient, target: &str) -> Result<Request, NexusError> {
+    let roots = match client.call(Request::RootsList(RootsListParams {})).await? {
         Response::RootsList(result) => result.roots,
         other => {
             return Err(NexusError::new(
@@ -232,6 +423,29 @@ async fn files_request(
     }))
 }
 
+fn print_operation(result: OperationResultDto) {
+    println!("operation: {}", result.op_id);
+    println!(
+        "status:    {}",
+        format!("{:?}", result.status).to_lowercase()
+    );
+    println!("summary:   {}", result.summary);
+    if !result.items.is_empty() {
+        let rows: Vec<Vec<String>> = result
+            .items
+            .into_iter()
+            .map(|item| {
+                vec![
+                    item.seq.to_string(),
+                    format!("{:?}", item.action).to_lowercase(),
+                    format!("{:?}", item.status).to_lowercase(),
+                ]
+            })
+            .collect();
+        print_table(&["STEP", "ACTION", "STATUS"], &rows);
+    }
+}
+
 fn print_response(response: Response) {
     match response {
         Response::SystemStatus(status) => {
@@ -274,6 +488,9 @@ fn print_response(response: Response) {
                 })
                 .collect();
             print_table(&["KIND", "SIZE", "PATH"], &rows);
+        }
+        Response::FilesMove(result) | Response::OpsUndo(result) => {
+            print_operation(result);
         }
         Response::SearchFiles(result) | Response::SearchContent(result) => {
             let rows: Vec<Vec<String>> = result
@@ -319,7 +536,7 @@ fn print_response(response: Response) {
             print_table(&["VOLUME", "LABEL", "MOUNT", "FREE"], &rows);
         }
         other => {
-            // The CLI only builds the read requests above; anything else is a programming error.
+            // The CLI only builds the requests above; anything else is a programming error.
             eprintln!("nexus: unexpected response: {other:?}");
         }
     }
@@ -413,6 +630,9 @@ fn fail(error: &NexusError) -> ExitCode {
         ErrorCode::NotFound => 3,
         ErrorCode::PermissionDenied => 4,
         ErrorCode::InvalidArgument => 2,
+        ErrorCode::IoError if error.message == client::SERVICE_UNREACHABLE_MESSAGE => {
+            EXIT_CONNECTION
+        }
         _ => 1,
     };
     let reason = error
