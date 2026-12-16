@@ -124,22 +124,27 @@ pub(crate) async fn get_context(
         .iter()
         .filter(|entry| entry.role == ProjectFileRole::KeyFile)
     {
-        key_files.push(
-            files::get_metadata(
-                core,
-                context,
-                FilesGetMetadataParams {
-                    target: PathRef::Root {
-                        root_id: entry.root_id,
-                        rel_path: entry.rel_path.clone(),
-                    },
-                    include_hash: false,
+        // A key file that is gone from disk or on an offline root must not hide the whole
+        // project context; it is left out of `key_files` and stays in the file list.
+        match files::get_metadata(
+            core,
+            context,
+            FilesGetMetadataParams {
+                target: PathRef::Root {
+                    root_id: entry.root_id,
+                    rel_path: entry.rel_path.clone(),
                 },
-                method,
-                Permission::Read,
-            )
-            .await?,
-        );
+                include_hash: false,
+            },
+            method,
+            Permission::Read,
+        )
+        .await
+        {
+            Ok(metadata) => key_files.push(metadata),
+            Err(error) if matches!(error.code, ErrorCode::NotFound | ErrorCode::RootOffline) => {}
+            Err(error) => return Err(error),
+        }
     }
     let files = visible[offset..end].iter().cloned().map(file_dto).collect();
     Ok(ProjectsGetContextResult {

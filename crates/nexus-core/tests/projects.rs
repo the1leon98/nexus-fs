@@ -538,3 +538,47 @@ async fn agents_may_not_read_or_change_projects() {
 
     setup.close().await;
 }
+
+#[tokio::test]
+async fn project_context_skips_key_files_that_are_gone_from_disk() {
+    let setup = Setup::new().await;
+    let project_id = setup.create("Research").await;
+    for (file, role) in [
+        ("a.txt", ProjectRole::KeyFile),
+        ("b.txt", ProjectRole::KeyFile),
+    ] {
+        setup
+            .core
+            .handle(
+                &user(),
+                Request::ProjectsAddFiles(ProjectsAddFilesParams {
+                    project_id: project_id.clone(),
+                    targets: vec![target(setup.root_id, file)],
+                    role,
+                }),
+            )
+            .await
+            .unwrap();
+    }
+    std::fs::remove_file(setup.folder.join("a.txt")).unwrap();
+
+    let response = setup
+        .core
+        .handle(
+            &user(),
+            Request::ProjectsGetContext(ProjectsGetContextParams {
+                project_id,
+                limit: None,
+                cursor: None,
+            }),
+        )
+        .await
+        .unwrap();
+    let Response::ProjectsGetContext(result) = response else {
+        panic!("wrong response: {response:?}");
+    };
+    assert_eq!(result.key_files.len(), 1);
+    assert_eq!(result.key_files[0].entry.name, "b.txt");
+    assert_eq!(result.total, 2);
+    setup.close().await;
+}
