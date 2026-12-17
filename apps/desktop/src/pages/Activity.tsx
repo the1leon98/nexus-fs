@@ -134,7 +134,19 @@ export function ActivityPage() {
     const name = agentName(approval.requested_by, profiles);
     try {
       const result = await approvals.decide(approval.approval_id, decision);
-      if (decision === "approve") {
+      if (decision === "approve" && result.operation.status !== "succeeded") {
+        // The decision is recorded, but the core did not run the change (e.g. CONFLICT after an
+        // external edit): report the reason and offer no Undo for an operation that never ran.
+        setToast({
+          message: `Approved, but ${name}'s change was not applied. ${
+            operationOutcomeText(
+              result.operation.status,
+              result.operation.error_code,
+            ) ?? "Open the history for details."
+          }`,
+          tone: "error",
+        });
+      } else if (decision === "approve") {
         setToast({
           message: `Approved — ${name}'s change applied`,
           tone: "success",
@@ -308,223 +320,231 @@ export function ActivityPage() {
 
       {tab === "activity" ? (
         <>
-      <div className="mb-3 mt-6 flex items-center gap-2">
-        <h2 className="m-0 text-lg font-semibold text-text-primary">
-          Waiting for your approval
-        </h2>
-        <span
-          aria-label={`${approvals.pendingCount} pending approvals`}
-          className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint"
-        >
-          {approvals.pendingCount}
-        </span>
-      </div>
-
-      {approvals.error !== null ? (
-        <p
-          role="alert"
-          className="m-0 mb-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle"
-        >
-          {approvals.error}
-        </p>
-      ) : null}
-
-      {approvals.loading && approvals.approvals.length === 0 ? (
-        <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
-          Loading approvals…
-        </div>
-      ) : approvals.approvals.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-8 text-center text-base text-text-placeholder">
-          Nothing waiting for your approval. Changes that agents want to make
-          appear here before anything is written.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {approvals.approvals.map((approval) => (
-            <ApprovalCard
-              key={approval.approval_id}
-              approval={approval}
-              agentName={agentName(approval.requested_by, profiles)}
-              busy={decidingId === approval.approval_id}
-              onApprove={(entry) => void decideApproval(entry, "approve")}
-              onReject={(entry) => void decideApproval(entry, "reject")}
-            />
-          ))}
-        </div>
-      )}
-
-      <section aria-label="History" className="mt-7 flex flex-col gap-3">
-        <div className="flex items-center">
-          <h2 className="m-0 flex-1 text-lg font-semibold">History</h2>
-          <div
-            role="group"
-            aria-label="Filter history"
-            className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
-          >
-            {filters.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={filter === item.id}
-                onClick={() => setFilter(item.id)}
-                className={`h-7 rounded-md px-3 text-base ${
-                  filter === item.id
-                    ? "bg-surface-hover-strong text-text-primary"
-                    : "text-text-faint hover:text-text-secondary"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {operations.error !== null ? (
-          <p className="m-0 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle">
-            {operations.error}
-          </p>
-        ) : null}
-
-        {operations.loading && history.length === 0 ? (
-          <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
-            Loading history…
-          </div>
-        ) : groups.length === 0 ? (
-          <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
-            No history entries yet. File actions you make in NEXUS appear here.
-          </div>
-        ) : (
-          groups.map((group) => (
-            <div
-              key={group.label}
-              className="overflow-hidden rounded-xl border border-border-default bg-surface-panel"
+          <div className="mb-3 mt-6 flex items-center gap-2">
+            <h2 className="m-0 text-lg font-semibold text-text-primary">
+              Waiting for your approval
+            </h2>
+            <span
+              aria-label={`${approvals.pendingCount} pending approvals`}
+              className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint"
             >
-              <div className="border-b border-border-subtle px-4 py-2 text-sm text-text-faint">
-                {group.label}
-              </div>
-              {group.entries.map((entry) => {
-                const open = expanded.includes(entry.op_id);
-                const detail = details[entry.op_id];
-                const outcome = operationOutcomeText(
-                  entry.status,
-                  entry.error_code,
-                );
-                return (
-                  <div
-                    key={entry.op_id}
-                    data-op-id={entry.op_id}
-                    className="border-b border-border-subtle px-4 py-2.5 last:border-b-0"
+              {approvals.pendingCount}
+            </span>
+          </div>
+
+          {approvals.error !== null ? (
+            <p
+              role="alert"
+              className="m-0 mb-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle"
+            >
+              {approvals.error}
+            </p>
+          ) : null}
+
+          {approvals.loading && approvals.approvals.length === 0 ? (
+            <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+              Loading approvals…
+            </div>
+          ) : approvals.approvals.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-8 text-center text-base text-text-placeholder">
+              Nothing waiting for your approval. Changes that agents want to
+              make appear here before anything is written.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {approvals.approvals.map((approval) => (
+                <ApprovalCard
+                  key={approval.approval_id}
+                  approval={approval}
+                  agentName={agentName(approval.requested_by, profiles)}
+                  busy={decidingId === approval.approval_id}
+                  onApprove={(entry) => void decideApproval(entry, "approve")}
+                  onReject={(entry) => void decideApproval(entry, "reject")}
+                />
+              ))}
+            </div>
+          )}
+
+          <section aria-label="History" className="mt-7 flex flex-col gap-3">
+            <div className="flex items-center">
+              <h2 className="m-0 flex-1 text-lg font-semibold">History</h2>
+              <div
+                role="group"
+                aria-label="Filter history"
+                className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+              >
+                {filters.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={filter === item.id}
+                    onClick={() => setFilter(item.id)}
+                    className={`h-7 rounded-md px-3 text-base ${
+                      filter === item.id
+                        ? "bg-surface-hover-strong text-text-primary"
+                        : "text-text-faint hover:text-text-secondary"
+                    }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="w-24 flex-none text-sm text-text-faint">
-                        {operationClockLabel(entry.created_at)}
-                      </span>
-                      <Avatar
-                        initial={isUser(entry.principal) ? "L" : "A"}
-                        label={isUser(entry.principal) ? "You" : "Agent"}
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-base text-text-primary">
-                          {entry.summary}
-                        </span>
-                        <span className="truncate text-sm text-text-faint">
-                          {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${principalLabel(entry.principal)}`}
-                        </span>
-                        {outcome === null ? null : (
-                          <span className="text-sm text-text-secondary">
-                            {outcome}
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {operations.error !== null ? (
+              <p className="m-0 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-subtle">
+                {operations.error}
+              </p>
+            ) : null}
+
+            {operations.loading && history.length === 0 ? (
+              <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+                Loading history…
+              </div>
+            ) : groups.length === 0 ? (
+              <div className="rounded-xl border border-border-default bg-surface-panel px-4 py-6 text-center text-base text-text-placeholder">
+                No history entries yet. File actions you make in NEXUS appear
+                here.
+              </div>
+            ) : (
+              groups.map((group) => (
+                <div
+                  key={group.label}
+                  className="overflow-hidden rounded-xl border border-border-default bg-surface-panel"
+                >
+                  <div className="border-b border-border-subtle px-4 py-2 text-sm text-text-faint">
+                    {group.label}
+                  </div>
+                  {group.entries.map((entry) => {
+                    const open = expanded.includes(entry.op_id);
+                    const detail = details[entry.op_id];
+                    const outcome = operationOutcomeText(
+                      entry.status,
+                      entry.error_code,
+                    );
+                    return (
+                      <div
+                        key={entry.op_id}
+                        data-op-id={entry.op_id}
+                        className="border-b border-border-subtle px-4 py-2.5 last:border-b-0"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 flex-none text-sm text-text-faint">
+                            {operationClockLabel(entry.created_at)}
                           </span>
-                        )}
-                        {entry.kind === "delete" ? (
-                          <span className="text-sm text-text-faint">
-                            Restore deleted files in the Windows recycle bin.
-                          </span>
+                          <Avatar
+                            initial={isUser(entry.principal) ? "L" : "A"}
+                            label={isUser(entry.principal) ? "You" : "Agent"}
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="truncate text-base text-text-primary">
+                              {entry.summary}
+                            </span>
+                            <span className="truncate text-sm text-text-faint">
+                              {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${principalLabel(entry.principal)}`}
+                            </span>
+                            {outcome === null ? null : (
+                              <span className="text-sm text-text-secondary">
+                                {outcome}
+                              </span>
+                            )}
+                            {entry.kind === "delete" ? (
+                              <span className="text-sm text-text-faint">
+                                Restore deleted files in the Windows recycle
+                                bin.
+                              </span>
+                            ) : null}
+                          </div>
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            onClick={() => void toggleDetails(entry.op_id)}
+                            className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-sm text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
+                          >
+                            {open ? (
+                              <ChevronDown
+                                size={12}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <ChevronRight
+                                size={12}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                            )}
+                            Details
+                          </button>
+                          {isUndoable(entry) && isUser(entry.principal) ? (
+                            <button
+                              type="button"
+                              aria-label={`Undo ${entry.summary}`}
+                              onClick={() =>
+                                void requestUndo(entry.op_id, entry.summary)
+                              }
+                              className="flex h-7 flex-none items-center gap-1.5 rounded-md border border-border-strong bg-surface-input px-2 text-sm text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+                            >
+                              <Undo2
+                                size={12}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                              Undo
+                            </button>
+                          ) : null}
+                        </div>
+
+                        {open ? (
+                          <div className="ml-[142px] mt-2 flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-card px-3 py-2">
+                            {detail === undefined ? (
+                              <span className="text-sm text-text-placeholder">
+                                Loading details…
+                              </span>
+                            ) : detail.items.length === 0 ? (
+                              <span className="text-sm text-text-placeholder">
+                                This operation has no stored steps.
+                              </span>
+                            ) : (
+                              detail.items.map((item) => {
+                                const problem = itemErrorText(item.error_code);
+                                return (
+                                  <div
+                                    key={item.seq}
+                                    className="flex flex-col gap-0.5 border-b border-border-subtle pb-1 last:border-b-0 last:pb-0"
+                                  >
+                                    <span className="text-sm text-text-secondary">
+                                      {`${item.seq + 1}. ${item.action} · ${item.status}`}
+                                    </span>
+                                    <span
+                                      className="truncate text-sm text-text-faint"
+                                      title={
+                                        item.dst_path ?? item.src_path ?? ""
+                                      }
+                                    >
+                                      {item.src_path !== null &&
+                                      item.src_path !== undefined
+                                        ? `${item.src_path}${item.dst_path ? ` → ${item.dst_path}` : ""}`
+                                        : (item.dst_path ?? "—")}
+                                    </span>
+                                    {problem === null ? null : (
+                                      <span className="text-sm text-text-secondary">
+                                        {problem}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
                         ) : null}
                       </div>
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => void toggleDetails(entry.op_id)}
-                        className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-sm text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
-                      >
-                        {open ? (
-                          <ChevronDown
-                            size={12}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <ChevronRight
-                            size={12}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        )}
-                        Details
-                      </button>
-                      {isUndoable(entry) && isUser(entry.principal) ? (
-                        <button
-                          type="button"
-                          aria-label={`Undo ${entry.summary}`}
-                          onClick={() =>
-                            void requestUndo(entry.op_id, entry.summary)
-                          }
-                          className="flex h-7 flex-none items-center gap-1.5 rounded-md border border-border-strong bg-surface-input px-2 text-sm text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
-                        >
-                          <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
-                          Undo
-                        </button>
-                      ) : null}
-                    </div>
-
-                    {open ? (
-                      <div className="ml-[142px] mt-2 flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-card px-3 py-2">
-                        {detail === undefined ? (
-                          <span className="text-sm text-text-placeholder">
-                            Loading details…
-                          </span>
-                        ) : detail.items.length === 0 ? (
-                          <span className="text-sm text-text-placeholder">
-                            This operation has no stored steps.
-                          </span>
-                        ) : (
-                          detail.items.map((item) => {
-                            const problem = itemErrorText(item.error_code);
-                            return (
-                              <div
-                                key={item.seq}
-                                className="flex flex-col gap-0.5 border-b border-border-subtle pb-1 last:border-b-0 last:pb-0"
-                              >
-                                <span className="text-sm text-text-secondary">
-                                  {`${item.seq + 1}. ${item.action} · ${item.status}`}
-                                </span>
-                                <span
-                                  className="truncate text-sm text-text-faint"
-                                  title={item.dst_path ?? item.src_path ?? ""}
-                                >
-                                  {item.src_path !== null &&
-                                  item.src_path !== undefined
-                                    ? `${item.src_path}${item.dst_path ? ` → ${item.dst_path}` : ""}`
-                                    : (item.dst_path ?? "—")}
-                                </span>
-                                {problem === null ? null : (
-                                  <span className="text-sm text-text-secondary">
-                                    {problem}
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          ))
-        )}
-      </section>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </section>
         </>
       ) : null}
 
