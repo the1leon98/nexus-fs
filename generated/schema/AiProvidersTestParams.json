@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ai.providers.test`.",
+  "properties": {
+    "provider_id": {
+      "description": "Provider to test.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id"
+  ],
+  "title": "AiProvidersTestParams",
+  "type": "object"
+}

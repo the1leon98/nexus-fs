@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "provider_id": "local-ollama",
+    "ok": true,
+    "models": [
+      "llama3",
+      "qwen2.5"
+    ],
+    "duration_ms": 42
+  }
+}

@@ -116,6 +116,20 @@
       ],
       "type": "object"
     },
+    "AiProvidersTestParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.test`.",
+      "properties": {
+        "provider_id": {
+          "description": "Provider to test.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id"
+      ],
+      "type": "object"
+    },
     "AiProvidersUpdateParams": {
       "additionalProperties": false,
       "description": "Parameters for `ai.providers.update`. Omitted fields stay unchanged.",
@@ -3158,6 +3172,23 @@
         },
         "params": {
           "$ref": "#/$defs/AiProvidersSetSecretParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.test`: check that a provider answers and list its models.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.test",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersTestParams"
         }
       },
       "required": [

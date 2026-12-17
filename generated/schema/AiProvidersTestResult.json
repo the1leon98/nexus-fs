@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ai.providers.test`.",
+  "properties": {
+    "duration_ms": {
+      "description": "Time the test took in milliseconds.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "models": {
+      "description": "Models reported by `GET {base_url}/v1/models`.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "ok": {
+      "description": "`true` when the provider answered.",
+      "type": "boolean"
+    },
+    "provider_id": {
+      "description": "Tested provider.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id",
+    "ok",
+    "models",
+    "duration_ms"
+  ],
+  "title": "AiProvidersTestResult",
+  "type": "object"
+}

@@ -9,8 +9,18 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod openai_compatible;
+pub mod provider;
 pub mod secrets;
+pub mod sse;
 
+pub use openai_compatible::{
+    DEFAULT_CONNECT_TIMEOUT, DEFAULT_TOTAL_TIMEOUT, OpenAiCompatibleProvider,
+};
+pub use provider::{
+    ChatChunk, ChatMessage, ChatRequest, ContextItem, ContextPackage, Provider, ProviderFuture,
+    ProviderHealth, ProviderInfo,
+};
 pub use secrets::{
     KeyringStore, MemorySecretStore, SECRET_TARGET_PREFIX, SecretError, SecretStore, memory_store,
     secret_target,

@@ -165,3 +165,24 @@ pub struct AiProvidersSetSecretResult {
     /// Always `true` after a successful call.
     pub has_secret: bool,
 }
+
+/// Parameters for `ai.providers.test`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiProvidersTestParams {
+    /// Provider to test.
+    pub provider_id: String,
+}
+
+/// Result of `ai.providers.test`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiProvidersTestResult {
+    /// Tested provider.
+    pub provider_id: String,
+    /// `true` when the provider answered.
+    pub ok: bool,
+    /// Models reported by `GET {base_url}/v1/models`.
+    pub models: Vec<String>,
+    /// Time the test took in milliseconds.
+    pub duration_ms: u64,
+}

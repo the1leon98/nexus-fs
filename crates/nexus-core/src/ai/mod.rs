@@ -3,14 +3,17 @@
 //! Providers are stored in `ai_providers`; API keys live only in the [`SecretStore`] handed to
 //! [`crate::Core::start`]. The key is never returned, logged, audited or written to SQLite.
 
+use nexus_ai::Provider as _;
 use nexus_db::repo::ai_providers::{
     self as provider_repo, AiProvider, ProviderKind, ProviderLocality,
 };
+use nexus_db::repo::audit::{AuditEventType as DbAuditEventType, NewAuditEvent};
 use nexus_protocol::{
     AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
     AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
     AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersUpdateParams, AiProvidersUpdateResult, ErrorCode, NexusError,
+    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
+    ErrorCode, NexusError,
 };
 use serde_json::json;
 
@@ -242,6 +245,90 @@ pub(crate) async fn providers_set_secret(
             Err(db_error(error))
         }
     }
+}
+
+/// `ai.providers.test`: contacts the provider and reports success, models and duration.
+pub(crate) async fn providers_test(
+    core: &Core,
+    context: &RequestContext,
+    params: AiProvidersTestParams,
+) -> Result<AiProvidersTestResult> {
+    validate_provider_id(&params.provider_id)?;
+    let provider_row = load_provider(core, &params.provider_id).await?;
+    let provider = nexus_ai::OpenAiCompatibleProvider::new(
+        provider_row.provider_id.clone(),
+        provider_row.base_url.clone(),
+        core.secrets.clone(),
+    )?;
+    let started = std::time::Instant::now();
+    let outcome = provider.health().await;
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    match outcome {
+        Ok(health) => {
+            let result = AiProvidersTestResult {
+                provider_id: provider_row.provider_id,
+                ok: health.ok,
+                models: health.models,
+                duration_ms,
+            };
+            record_provider_used(
+                core,
+                context,
+                &result.provider_id,
+                json!({
+                    "provider_id": result.provider_id,
+                    "ok": true,
+                    "duration_ms": result.duration_ms,
+                    "models_count": result.models.len(),
+                }),
+            )
+            .await
+            .map_err(db_error)?;
+            Ok(result)
+        }
+        Err(error) => {
+            let code = serde_json::to_value(error.code)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "INTERNAL".to_owned());
+            // Best-effort audit of the failed attempt; the provider error stays unchanged.
+            let _ = record_provider_used(
+                core,
+                context,
+                &provider_row.provider_id,
+                json!({
+                    "provider_id": provider_row.provider_id,
+                    "ok": false,
+                    "duration_ms": duration_ms,
+                    "error_code": code,
+                }),
+            )
+            .await;
+            Err(error)
+        }
+    }
+}
+
+async fn record_provider_used(
+    core: &Core,
+    context: &RequestContext,
+    provider_id: &str,
+    details: serde_json::Value,
+) -> nexus_db::Result<()> {
+    let event = NewAuditEvent {
+        ts: now_ms(),
+        principal: context.principal.to_string(),
+        event_type: DbAuditEventType::ProviderUsed,
+        op_id: None,
+        target: Some(provider_id.to_owned()),
+        details: Some(details),
+    };
+    core.db
+        .write(async |conn| {
+            nexus_db::repo::audit::insert(conn, &event).await?;
+            Ok(())
+        })
+        .await
 }
 
 /// Converts a stored row into the public DTO (never includes the key).

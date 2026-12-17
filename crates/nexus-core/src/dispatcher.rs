@@ -90,7 +90,8 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "ai.providers.add"
         | "ai.providers.update"
         | "ai.providers.remove"
-        | "ai.providers.set_secret" => MethodPolicy::DesktopOnly,
+        | "ai.providers.set_secret"
+        | "ai.providers.test" => MethodPolicy::DesktopOnly,
         "files.list" | "files.get_metadata" | "files.read" => MethodPolicy::Root(Permission::Read),
         "files.create" => MethodPolicy::Root(Permission::Create),
         "files.edit" => MethodPolicy::Root(Permission::Modify),
@@ -434,6 +435,9 @@ async fn dispatch_inner(
         Request::AiProvidersSetSecret(params) => ai::providers_set_secret(core, context, params)
             .await
             .map(Response::AiProvidersSetSecret),
+        Request::AiProvidersTest(params) => ai::providers_test(core, context, params)
+            .await
+            .map(Response::AiProvidersTest),
     }
 }
 
@@ -657,6 +661,7 @@ mod tests {
             "ai.providers.update",
             "ai.providers.remove",
             "ai.providers.set_secret",
+            "ai.providers.test",
         ] {
             assert_eq!(policy(method), Some(MethodPolicy::DesktopOnly), "{method}");
         }

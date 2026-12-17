@@ -204,6 +204,39 @@
       ],
       "type": "object"
     },
+    "AiProvidersTestResult": {
+      "description": "Result of `ai.providers.test`.",
+      "properties": {
+        "duration_ms": {
+          "description": "Time the test took in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "models": {
+          "description": "Models reported by `GET {base_url}/v1/models`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ok": {
+          "description": "`true` when the provider answered.",
+          "type": "boolean"
+        },
+        "provider_id": {
+          "description": "Tested provider.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id",
+        "ok",
+        "models",
+        "duration_ms"
+      ],
+      "type": "object"
+    },
     "AiProvidersUpdateResult": {
       "description": "Result of `ai.providers.update`.",
       "properties": {
@@ -4025,6 +4058,23 @@
         },
         "result": {
           "$ref": "#/$defs/AiProvidersSetSecretResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.test`: provider reachable, model list and duration.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.test",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/AiProvidersTestResult"
         }
       },
       "required": [

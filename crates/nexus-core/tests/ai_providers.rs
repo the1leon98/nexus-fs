@@ -13,8 +13,8 @@ use nexus_core::{
 use nexus_db::Db;
 use nexus_protocol::{
     AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams, AiProvidersListParams,
-    AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersUpdateParams, ErrorCode,
-    Request, Response,
+    AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersTestParams,
+    AiProvidersUpdateParams, ErrorCode, Request, Response,
 };
 
 const SECRET: &str = "sk-test-NEXUS-DO-NOT-LOG";
@@ -344,6 +344,9 @@ async fn cli_and_agents_are_denied_for_all_ai_providers_methods_with_audit() {
         Request::AiProvidersSetSecret(AiProvidersSetSecretParams {
             provider_id: "local-ollama".to_owned(),
             secret: SECRET.to_owned(),
+        }),
+        Request::AiProvidersTest(AiProvidersTestParams {
+            provider_id: "local-ollama".to_owned(),
         }),
     ];
     let principals = [

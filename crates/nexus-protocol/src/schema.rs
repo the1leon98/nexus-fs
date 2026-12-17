@@ -11,7 +11,7 @@ use crate::methods::ai::{
     AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
     AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
     AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersUpdateParams, AiProvidersUpdateResult,
+    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
 };
 use crate::methods::approvals::{
     ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
@@ -318,6 +318,8 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
             "AiProvidersSetSecretResult",
             schema_for!(AiProvidersSetSecretResult),
         ),
+        ("AiProvidersTestParams", schema_for!(AiProvidersTestParams)),
+        ("AiProvidersTestResult", schema_for!(AiProvidersTestResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

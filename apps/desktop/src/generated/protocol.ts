@@ -209,6 +209,38 @@ export interface AiProvidersSetSecretResult {
 }
 
 /**
+ * Parameters for `ai.providers.test`.
+ */
+export interface AiProvidersTestParams {
+  /**
+   * Provider to test.
+   */
+  provider_id: string;
+}
+
+/**
+ * Result of `ai.providers.test`.
+ */
+export interface AiProvidersTestResult {
+  /**
+   * Time the test took in milliseconds.
+   */
+  duration_ms: number;
+  /**
+   * Models reported by `GET {base_url}/v1/models`.
+   */
+  models: string[];
+  /**
+   * `true` when the provider answered.
+   */
+  ok: boolean;
+  /**
+   * Tested provider.
+   */
+  provider_id: string;
+}
+
+/**
  * Parameters for `ai.providers.update`. Omitted fields stay unchanged.
  */
 export interface AiProvidersUpdateParams {
@@ -2733,6 +2765,10 @@ export type Request =
   | {
       method: "ai.providers.set_secret";
       params: AiProvidersSetSecretParams;
+    }
+  | {
+      method: "ai.providers.test";
+      params: AiProvidersTestParams;
     };
 
 /**
@@ -2973,6 +3009,10 @@ export type Response =
   | {
       method: "ai.providers.set_secret";
       result: AiProvidersSetSecretResult;
+    }
+  | {
+      method: "ai.providers.test";
+      result: AiProvidersTestResult;
     };
 
 /**
@@ -3400,6 +3440,10 @@ export type RpcRequest = {
   | {
       method: "ai.providers.set_secret";
       params: AiProvidersSetSecretParams;
+    }
+  | {
+      method: "ai.providers.test";
+      params: AiProvidersTestParams;
     }
 );
 

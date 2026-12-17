@@ -4,6 +4,34 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
+## [Unreleased]
+
+### Added
+- AI provider management (S7-01): migration 0006 adds `ai_providers` (with a CHECK that `base_url`
+  is `https://` or a loopback `http://` URL and no column for a key), `nexus-db` repository,
+  `nexus-ai` `SecretStore` with `KeyringStore` (Windows Credential Manager target
+  `NEXUS/ai-provider/<provider_id>`) and `MemorySecretStore` for tests, and the desktop-only
+  protocol methods `ai.providers.list`, `ai.providers.add`, `ai.providers.update`,
+  `ai.providers.remove` and `ai.providers.set_secret` with golden files and generated schemas/types.
+  `ai.providers.list` reports `has_secret` and `effective_locality` (`cloud` when `local` uses a
+  non-loopback URL, D-146); keys are never returned, audited or logged. The pipe request logger
+  centrally replaces every `secret` field and every `Authorization` header with `[redacted]`.
+  Provider changes write `settings_changed` audit events without the key, `nexusd` is the only
+  process that uses `KeyringStore`, and errors of the credential store become `INTERNAL` without
+  backend text. The public methods also reject `user:cli` and agents with `PERMISSION_DENIED` and
+  an audit event.
+- OpenAI-compatible provider adapter and provider test (S7-02): `nexus-ai` defines the `Provider`
+  trait (`info`, `list_models`, `chat`, `health`), `ChatRequest`/`ChatMessage`/`ChatChunk`,
+  `ContextPackage`, an own SSE parser, and `OpenAiCompatibleProvider` for `GET {base_url}/v1/models`
+  and `POST {base_url}/v1/chat/completions` (`stream: true`) with the key read from `SecretStore`
+  on every call, connect timeout 10 s, total timeout 300 s, streaming over `tokio::sync::mpsc`,
+  cancellation by dropping the receiver, disabled redirects and error mapping (401/403 →
+  `PERMISSION_DENIED` with `provider_auth`; timeout → `PROVIDER_ERROR` with `timeout`; other status
+  codes without provider response text). `ai.providers.test` (desktop only) checks the provider,
+  returns success, model list and duration and writes `provider_used` audit without content. Tests
+  use only a local mock server on `127.0.0.1`; SEC-23 checks logs, answers, audit and SQLite bytes
+  for the placeholder key.
+
 ## [0.1.0-dev.6] - 2026-12-17
 
 ### Added

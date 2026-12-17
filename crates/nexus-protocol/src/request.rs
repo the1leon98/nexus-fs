@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{FileId, OperationId, RootId};
 use crate::methods::ai::{
     AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams, AiProvidersListParams,
-    AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersUpdateParams,
+    AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersTestParams,
+    AiProvidersUpdateParams,
 };
 use crate::methods::approvals::{ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams};
 use crate::methods::audit::{AuditEventTypeDto, AuditListParams};
@@ -415,6 +416,10 @@ define_requests! {
     AiProvidersSetSecret => "ai.providers.set_secret", AiProvidersSetSecretParams, AiProvidersSetSecretParams {
         provider_id: "local-ollama".to_owned(),
         secret: "test-secret-not-real".to_owned(),
+    };
+    /// `ai.providers.test`: check that a provider answers and list its models.
+    AiProvidersTest => "ai.providers.test", AiProvidersTestParams, AiProvidersTestParams {
+        provider_id: "local-ollama".to_owned(),
     };
 }
 

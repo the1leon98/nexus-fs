@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::ai::{
     AiProvidersAddResult, AiProvidersListResult, AiProvidersRemoveResult,
-    AiProvidersSetSecretResult, AiProvidersUpdateResult,
+    AiProvidersSetSecretResult, AiProvidersTestResult, AiProvidersUpdateResult,
 };
 use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
 use crate::methods::audit::AuditListResult;
@@ -219,6 +219,9 @@ pub enum Response {
     /// `ai.providers.set_secret`: the provider after storing the key (without the key).
     #[serde(rename = "ai.providers.set_secret")]
     AiProvidersSetSecret(AiProvidersSetSecretResult),
+    /// `ai.providers.test`: provider reachable, model list and duration.
+    #[serde(rename = "ai.providers.test")]
+    AiProvidersTest(AiProvidersTestResult),
 }
 
 impl Response {

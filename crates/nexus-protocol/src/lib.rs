@@ -28,7 +28,7 @@ pub use methods::ai::{
     AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
     AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
     AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersUpdateParams, AiProvidersUpdateResult,
+    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
 };
 pub use methods::approvals::{
     ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
