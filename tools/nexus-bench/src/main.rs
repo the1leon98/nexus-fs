@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod generate;
+mod mcp;
 mod measure;
 mod phases;
 mod report;
@@ -78,6 +79,26 @@ enum Command {
         #[arg(long)]
         commit: Option<String>,
     },
+    /// Measures MCP tool latency (nexus-mcp to nexusd) and the pipe roundtrip (S6-10).
+    Mcp {
+        /// Folder created by `generate`; the benchmark adds `mcp-4kib.txt` to its root.
+        datensatz: PathBuf,
+        /// Runs per measured call.
+        #[arg(long, default_value_t = 20)]
+        runs: usize,
+        /// Path to `nexusd.exe` (default: next to `nexus-bench.exe`).
+        #[arg(long)]
+        nexusd: Option<PathBuf>,
+        /// Path to `nexus-mcp.exe` (default: next to `nexus-bench.exe`).
+        #[arg(long)]
+        nexus_mcp: Option<PathBuf>,
+        /// Writes the Markdown report to this file instead of stdout.
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Commit shown in the report (default: `git rev-parse --short HEAD`).
+        #[arg(long)]
+        commit: Option<String>,
+    },
 }
 
 #[tokio::main]
@@ -128,6 +149,20 @@ async fn main() -> Result<()> {
                 measure::run_operations(&datensatz, runs, batch, || recorder.samples()).await?;
             let environment = report::environment(commit.as_deref());
             let markdown = report::render_operations(&result, &environment);
+            write_or_print(output, markdown)?;
+        }
+        Command::Mcp {
+            datensatz,
+            runs,
+            nexusd,
+            nexus_mcp,
+            output,
+            commit,
+        } => {
+            let result =
+                mcp::run(&datensatz, runs, nexusd.as_deref(), nexus_mcp.as_deref()).await?;
+            let environment = report::environment(commit.as_deref());
+            let markdown = report::render_mcp(&result, &environment);
             write_or_print(output, markdown)?;
         }
     }

@@ -3,6 +3,7 @@
 use std::process::Command;
 use std::time::Duration;
 
+use crate::mcp::McpReport;
 use crate::measure::{BenchResult, OperationReport, Stats};
 
 #[derive(Debug, Clone)]
@@ -195,7 +196,7 @@ werden im manuellen Testplan geprüft.
 | Inhaltssuche (zusätzliche Messung, kein Ziel in 6.1) | {content_search_assessment} |
 | Inkrementelle Änderung (1 Datei) bis Index aktuell | {incremental_assessment} |
 | Inkrementelle Änderung im großen Ordner (1 Datei) | {incremental_large_assessment} |
-| KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | nicht gemessen – MCP folgt in Sprint 6 |
+| KI-Werkzeugaufruf ohne Modell (MCP → nexusd → Antwort) | separat mit `nexus-bench mcp` gemessen (S6-10) |
 | Scrollen in 100k-Liste (≥ 55 FPS) | nicht gemessen – UI-Messung, manueller Testplan |
 
 ## 5. Watcher unter Last
@@ -408,5 +409,104 @@ Abschluss der Operation und Audit-Ereignis; `index.update` = gezielte Index-Aktu
         move_max = millis(result.moved.max_ms),
         move_runs = result.moved.runs,
         phase_rows = phase_rows,
+    )
+}
+
+/// Renders the MCP latency report of `nexus-bench mcp` (S6-10).
+pub fn render_mcp(result: &McpReport, environment: &Environment) -> String {
+    let build = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    format!(
+        r#"# Benchmark – MCP-Latenz ({dataset})
+
+- Datum: {date}
+- Commit: `{commit}`
+- Datensatz: `{dataset}` ({files} Dateien, {folders} Ordner, {bytes} Bytes)
+- Build: `{build}` (`cargo run --release -p nexus-bench`)
+- Läufe je Messung: {runs} (p50/p95/max), je ein nicht gezählter Aufwärmaufruf
+- Werkzeug: `nexus-bench mcp <datensatz>` (`nexus-mcp` → `nexusd`, eigener temporärer `NEXUS_DATA_DIR`)
+
+## Hardware und System
+
+| Feld | Wert |
+|---|---|
+| CPU | {cpu} |
+| RAM | {ram_gb} GB |
+| Windows | {os} |
+| Datenträger | {disk} |
+
+## Messung
+
+| Messung | Ziel | p50 | p95 | max | Läufe |
+|---|---|---|---|---|---|
+{read_file_row}
+{search_files_row}
+{list_directory_row}
+{pipe_row}
+
+| Messung | Bewertung |
+|---|---|
+| `read_file` 4 KiB über `nexus-mcp` → `nexusd` | {read_file_assessment} |
+| `search_files` über `nexus-mcp` → `nexusd` | {search_files_assessment} |
+| `list_directory` über `nexus-mcp` → `nexusd` | {list_directory_assessment} |
+| Pipe-Roundtrip (`system.status`, `nexusd` direkt) | {pipe_assessment} |
+
+## Hinweise
+
+- Die drei MCP-Werkzeugaufrufe laufen über einen Kindprozess `nexus-mcp.exe --profile bench-agent`
+  (stdio) und die Named Pipe zu `nexusd`; das Ziel p95 < 50 ms gilt für diese Aufrufe.
+- Der Pipe-Roundtrip misst `system.status` auf einer bereits geöffneten Desktop-Verbindung an
+  `nexusd` ohne `nexus-mcp` und dient als Vergleichsbasis.
+- Je Werkzeug gibt es vor der Messung einen Aufruf zur Prüfung der Antwort und zum Aufwärmen; er
+  zählt nicht zu den Läufen.
+- `read_file` liest `{read_file_name}` mit {read_file_bytes} Bytes im Wurzelordner des Datensatzes;
+  der Benchmark legt diese Datei dort an. `search_files` fragt nach `{search_query}`;
+  `list_directory` listet die erste Seite mit bis zu {list_limit} Einträgen des Wurzelordners.
+- Der Benchmark nutzt einen eigenen temporären Datenordner und eine eigene Pipe; der Datensatzpfad
+  und der Datenordner stehen nicht im Bericht.
+"#,
+        dataset = result.dataset,
+        date = environment.date,
+        commit = environment.commit,
+        files = result.files,
+        folders = result.folders,
+        bytes = result.bytes,
+        runs = result.runs,
+        build = build,
+        cpu = environment.cpu,
+        ram_gb = environment.ram_gb,
+        os = environment.os,
+        disk = environment.disk,
+        read_file_row = table_row(
+            "`read_file` 4 KiB über `nexus-mcp` → `nexusd`",
+            "< 50 ms",
+            result.read_file
+        ),
+        search_files_row = table_row(
+            "`search_files` über `nexus-mcp` → `nexusd`",
+            "< 50 ms",
+            result.search_files
+        ),
+        list_directory_row = table_row(
+            "`list_directory` über `nexus-mcp` → `nexusd`",
+            "< 50 ms",
+            result.list_directory
+        ),
+        pipe_row = table_row(
+            "Pipe-Roundtrip (`system.status`, `nexusd` direkt)",
+            "Vergleich",
+            result.pipe_roundtrip
+        ),
+        read_file_assessment = assessment(result.read_file, 50.0),
+        search_files_assessment = assessment(result.search_files, 50.0),
+        list_directory_assessment = assessment(result.list_directory, 50.0),
+        pipe_assessment = assessment(result.pipe_roundtrip, 50.0),
+        read_file_name = crate::mcp::READ_FILE_NAME,
+        read_file_bytes = crate::mcp::READ_FILE_BYTES,
+        search_query = crate::mcp::SEARCH_QUERY,
+        list_limit = crate::mcp::LIST_LIMIT,
     )
 }

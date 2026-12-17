@@ -2343,9 +2343,11 @@ name = "nexus-bench"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "clap",
  "nexus-core",
  "nexus-protocol",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",
