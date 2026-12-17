@@ -30,9 +30,12 @@ fn desktop_context() -> RequestContext {
 #[tokio::test]
 async fn in_process_transport_reaches_core_status() {
     let temp = tempfile::tempdir().expect("temp folder");
-    let core = Core::start(CoreConfig::new("0.1.0-s1-05", temp.path()))
-        .await
-        .expect("core starts");
+    let core = Core::start(
+        CoreConfig::new("0.1.0-s1-05", temp.path()),
+        nexus_core::memory_store(),
+    )
+    .await
+    .expect("core starts");
     let core = Arc::new(core);
     let handler: Arc<dyn Handler> = Arc::new(CoreHandler(Arc::clone(&core)));
     let transport = InProcessTransport::new(handler, desktop_context());
@@ -58,9 +61,12 @@ async fn in_process_transport_reaches_core_status() {
 #[tokio::test]
 async fn transport_keeps_the_caller_context() {
     let temp = tempfile::tempdir().expect("temp folder");
-    let core = Core::start(CoreConfig::new("0.1.0-test", temp.path()))
-        .await
-        .expect("core starts");
+    let core = Core::start(
+        CoreConfig::new("0.1.0-test", temp.path()),
+        nexus_core::memory_store(),
+    )
+    .await
+    .expect("core starts");
     let core = Arc::new(core);
     let handler: Arc<dyn Handler> = Arc::new(CoreHandler(Arc::clone(&core)));
     let transport = InProcessTransport::new(handler, desktop_context());

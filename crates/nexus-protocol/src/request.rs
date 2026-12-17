@@ -3,6 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, OperationId, RootId};
+use crate::methods::ai::{
+    AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams, AiProvidersListParams,
+    AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersUpdateParams,
+};
 use crate::methods::approvals::{ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams};
 use crate::methods::audit::{AuditEventTypeDto, AuditListParams};
 use crate::methods::files::{
@@ -378,6 +382,39 @@ define_requests! {
         created_before: Some(1_764_832_900_000),
         limit: Some(2),
         cursor: Some("b3BhcXVl".to_owned()),
+    };
+    /// `ai.providers.list`: configured model providers.
+    AiProvidersList => "ai.providers.list", AiProvidersListParams, AiProvidersListParams {};
+    /// `ai.providers.add`: add a model provider.
+    AiProvidersAdd => "ai.providers.add", AiProvidersAddParams, AiProvidersAddParams {
+        provider_id: "local-ollama".to_owned(),
+        kind: AiProviderKindDto::OpenAiCompatible,
+        display_name: "Ollama".to_owned(),
+        base_url: "http://127.0.0.1:11434".to_owned(),
+        default_model: "llama3".to_owned(),
+        locality: AiProviderLocalityDto::Local,
+        allow_file_content: Some(false),
+        enabled: Some(true),
+    };
+    /// `ai.providers.update`: change a model provider.
+    AiProvidersUpdate => "ai.providers.update", AiProvidersUpdateParams, AiProvidersUpdateParams {
+        provider_id: "local-ollama".to_owned(),
+        kind: Some(AiProviderKindDto::OpenAiCompatible),
+        display_name: Some("Local model".to_owned()),
+        base_url: Some("http://127.0.0.1:11434".to_owned()),
+        default_model: Some("qwen2.5".to_owned()),
+        locality: Some(AiProviderLocalityDto::Local),
+        allow_file_content: Some(true),
+        enabled: Some(true),
+    };
+    /// `ai.providers.remove`: remove a model provider and its credential entry.
+    AiProvidersRemove => "ai.providers.remove", AiProvidersRemoveParams, AiProvidersRemoveParams {
+        provider_id: "local-ollama".to_owned(),
+    };
+    /// `ai.providers.set_secret`: store an API key in the credential manager.
+    AiProvidersSetSecret => "ai.providers.set_secret", AiProvidersSetSecretParams, AiProvidersSetSecretParams {
+        provider_id: "local-ollama".to_owned(),
+        secret: "test-secret-not-real".to_owned(),
     };
 }
 

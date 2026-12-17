@@ -25,9 +25,12 @@ impl Setup {
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("root");
         fs::create_dir(&folder).unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            nexus_core::memory_store(),
+        )
+        .await
+        .unwrap();
         let response = core
             .handle(
                 &context(),

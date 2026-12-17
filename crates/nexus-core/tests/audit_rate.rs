@@ -26,10 +26,17 @@ impl Setup {
         let temp = tempfile::tempdir().unwrap();
         let config = CoreConfig::new("0.1.0-test", temp.path().join("data"));
         let core = match clock {
-            Some(clock) => Core::start_with_clock(config, clock, Duration::from_secs(60))
+            Some(clock) => Core::start_with_clock(
+                config,
+                nexus_core::memory_store(),
+                clock,
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap(),
+            None => Core::start(config, nexus_core::memory_store())
                 .await
                 .unwrap(),
-            None => Core::start(config).await.unwrap(),
         };
         let db = Db::open(temp.path().join(r"data\database\nexus.db"))
             .await

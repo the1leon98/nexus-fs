@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Configured locality of a provider (DATABASE.md 6.18, D-146).",
+  "oneOf": [
+    {
+      "const": "local",
+      "description": "Intended to run on this PC.",
+      "type": "string"
+    },
+    {
+      "const": "cloud",
+      "description": "A remote cloud provider.",
+      "type": "string"
+    }
+  ],
+  "title": "AiProviderLocalityDto"
+}

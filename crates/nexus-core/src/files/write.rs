@@ -1778,9 +1778,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("root");
         std::fs::create_dir(&folder).unwrap();
-        let core = Core::start(CoreConfig::new("test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("test", temp.path().join("data")),
+            crate::memory_store(),
+        )
+        .await
+        .unwrap();
         let context = RequestContext::new(
             Principal::UserDesktop,
             SessionId::new(),

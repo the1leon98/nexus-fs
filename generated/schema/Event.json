@@ -238,6 +238,78 @@
         "status"
       ],
       "type": "object"
+    },
+    {
+      "description": "A piece of a streaming AI answer (S7-03, D-147).",
+      "properties": {
+        "delta": {
+          "description": "Text delta from the model.",
+          "type": "string"
+        },
+        "event": {
+          "const": "ai.chunk",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "Identifier of the running chat request.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "request_id",
+        "delta"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A streaming AI answer finished (S7-03, D-147).",
+      "properties": {
+        "event": {
+          "const": "ai.done",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "Identifier of the running chat request.",
+          "type": "string"
+        },
+        "usage": {
+          "description": "Optional token usage reported by the provider."
+        }
+      },
+      "required": [
+        "event",
+        "request_id"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A streaming AI answer failed (S7-03, D-147).",
+      "properties": {
+        "code": {
+          "description": "Stable error code, for example `PROVIDER_ERROR`.",
+          "type": "string"
+        },
+        "event": {
+          "const": "ai.error",
+          "type": "string"
+        },
+        "message": {
+          "description": "Human-readable message without provider response text.",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "Identifier of the running chat request.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "request_id",
+        "code",
+        "message"
+      ],
+      "type": "object"
     }
   ],
   "title": "Event"

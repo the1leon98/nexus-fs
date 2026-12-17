@@ -11,7 +11,7 @@ use crate::context::RequestContext;
 use crate::error::Result;
 use crate::permissions::{self, Permission};
 use crate::rate_limit::RateDecision;
-use crate::{Core, approvals, audit, files, ops, projects, roots, search, settings, tags, ui};
+use crate::{Core, ai, approvals, audit, files, ops, projects, roots, search, settings, tags, ui};
 
 /// The access rule of one protocol method. The mapping lives only here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,10 +77,20 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "ui.recent.touch"
         | "settings.get"
         | "settings.set" => MethodPolicy::UserOnly,
-        "profiles.list" | "profiles.create" | "profiles.update" | "profiles.delete"
-        | "grants.list" | "grants.set" | "approvals.list" | "approvals.decide" | "audit.list" => {
-            MethodPolicy::DesktopOnly
-        }
+        "profiles.list"
+        | "profiles.create"
+        | "profiles.update"
+        | "profiles.delete"
+        | "grants.list"
+        | "grants.set"
+        | "approvals.list"
+        | "approvals.decide"
+        | "audit.list"
+        | "ai.providers.list"
+        | "ai.providers.add"
+        | "ai.providers.update"
+        | "ai.providers.remove"
+        | "ai.providers.set_secret" => MethodPolicy::DesktopOnly,
         "files.list" | "files.get_metadata" | "files.read" => MethodPolicy::Root(Permission::Read),
         "files.create" => MethodPolicy::Root(Permission::Create),
         "files.edit" => MethodPolicy::Root(Permission::Modify),
@@ -409,6 +419,21 @@ async fn dispatch_inner(
         Request::AuditList(params) => audit::list_events(core, context, params)
             .await
             .map(Response::AuditList),
+        Request::AiProvidersList(params) => ai::providers_list(core, context, params)
+            .await
+            .map(Response::AiProvidersList),
+        Request::AiProvidersAdd(params) => ai::providers_add(core, context, params)
+            .await
+            .map(Response::AiProvidersAdd),
+        Request::AiProvidersUpdate(params) => ai::providers_update(core, context, params)
+            .await
+            .map(Response::AiProvidersUpdate),
+        Request::AiProvidersRemove(params) => ai::providers_remove(core, context, params)
+            .await
+            .map(Response::AiProvidersRemove),
+        Request::AiProvidersSetSecret(params) => ai::providers_set_secret(core, context, params)
+            .await
+            .map(Response::AiProvidersSetSecret),
     }
 }
 
@@ -601,6 +626,7 @@ const fn changes(request: &Request) -> bool {
             | Request::GrantsList(_)
             | Request::ApprovalsList(_)
             | Request::AuditList(_)
+            | Request::AiProvidersList(_)
     )
 }
 
@@ -626,6 +652,11 @@ mod tests {
             "approvals.list",
             "approvals.decide",
             "audit.list",
+            "ai.providers.list",
+            "ai.providers.add",
+            "ai.providers.update",
+            "ai.providers.remove",
+            "ai.providers.set_secret",
         ] {
             assert_eq!(policy(method), Some(MethodPolicy::DesktopOnly), "{method}");
         }

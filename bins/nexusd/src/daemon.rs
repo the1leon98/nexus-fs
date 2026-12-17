@@ -613,10 +613,10 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let core = Arc::new(
-            Core::start(nexus_core::CoreConfig::new(
-                "test",
-                temp.path().join("data"),
-            ))
+            Core::start(
+                nexus_core::CoreConfig::new("test", temp.path().join("data")),
+                nexus_core::memory_store(),
+            )
             .await
             .unwrap(),
         );

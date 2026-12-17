@@ -119,7 +119,11 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
 
     let data_dir = temporary_data_dir()?;
     let context = context();
-    let mut core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    let mut core = Core::start(
+        CoreConfig::new("0.1.0-bench", &data_dir),
+        nexus_core::memory_store(),
+    )
+    .await?;
     // Content extraction would compete with the measurements and is not part of them.
     core.handle(
         &context,
@@ -147,7 +151,11 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     // 2. Reconcile after a restart without changes.
     core.shutdown().await;
     let started = Instant::now();
-    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    core = Core::start(
+        CoreConfig::new("0.1.0-bench", &data_dir),
+        nexus_core::memory_store(),
+    )
+    .await?;
     wait_until_indexed(&core, &context).await?;
     let reconcile_unchanged = started.elapsed();
 
@@ -155,7 +163,11 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     core.shutdown().await;
     let changed_files = modify_one_percent(&absolute)?;
     let started = Instant::now();
-    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    core = Core::start(
+        CoreConfig::new("0.1.0-bench", &data_dir),
+        nexus_core::memory_store(),
+    )
+    .await?;
     wait_until_indexed(&core, &context).await?;
     let reconcile_changed = started.elapsed();
 
@@ -201,7 +213,11 @@ pub async fn run(dataset: &Path, runs: usize) -> Result<BenchResult> {
     )
     .await?;
     core.shutdown().await;
-    core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    core = Core::start(
+        CoreConfig::new("0.1.0-bench", &data_dir),
+        nexus_core::memory_store(),
+    )
+    .await?;
     wait_until_indexed(&core, &context).await?;
     wait_until_content_indexed(&core, &context, root.root_id, text_files).await?;
     let content_search = measure_content_search(&core, &context, root.root_id, runs).await?;
@@ -701,7 +717,11 @@ pub async fn run_operations(
 
     let data_dir = temporary_data_dir()?;
     let context = context();
-    let core = Core::start(CoreConfig::new("0.1.0-bench", &data_dir)).await?;
+    let core = Core::start(
+        CoreConfig::new("0.1.0-bench", &data_dir),
+        nexus_core::memory_store(),
+    )
+    .await?;
     core.handle(
         &context,
         Request::SettingsSet(nexus_protocol::SettingsSetParams {
@@ -1108,9 +1128,12 @@ mod tests {
         let dataset = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         fs::write(dataset.path().join("seed.txt"), "seed").unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-bench-test", data.path()))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-bench-test", data.path()),
+            nexus_core::memory_store(),
+        )
+        .await
+        .unwrap();
         let context = context();
         let root = add_root(&core, &context, dataset.path()).await.unwrap();
 

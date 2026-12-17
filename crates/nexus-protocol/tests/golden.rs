@@ -1,37 +1,41 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    AgentProfileDto, ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto,
-    ApprovalPreviewDto, ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto,
-    ApprovalStatusDto, ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams,
-    ApprovalsListResult, AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult,
-    ClientDisplayDto, ClientHelloDto, ClientKind, ConflictPolicy, ContentEncoding, CreateKind,
-    ErrorCode, FileEntryDto, FileFilter, FileId, FileKind, FileMetadataDto, FileSort,
-    FilesCopyParams, FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams,
-    FilesListParams, FilesListResult, FilesMoveParams, FilesOpenExternalParams,
-    FilesOpenExternalResult, FilesReadParams, FilesReadResult, FilesRenameParams, FsType, GrantDto,
-    GrantModeDto, GrantsListParams, GrantsListResult, GrantsSetParams, GrantsSetResult,
-    IndexStatusInfo, JsonRpcVersion, NexusError, OperationActionDto, OperationDetailDto,
-    OperationId, OperationItemDetailDto, OperationItemDto, OperationItemStatusDto,
-    OperationKindDto, OperationResultDto, OperationStatusDto, OperationSummaryDto, OpsGetParams,
-    OpsGetResult, OpsHistoryParams, OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto,
-    PinPlacement, PinnedEntryDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
-    ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
-    ProfilesUpdateResult, ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams,
-    ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams,
-    ProjectsGetContextResult, ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams,
-    ProjectsRemoveFilesResult, ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding,
-    RecentEntryDto, Request, Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
-    RootsCreateManagedParams, RootsListParams, RootsListResult, RootsRemoveParams,
-    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
-    RpcResponse, SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch,
-    SearchResult, SearchSort, SessionHelloParams, SessionHelloResult, SessionId, SettingDto,
-    SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult,
-    SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult,
-    TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams,
-    TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult,
-    TextEdit, UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams,
-    UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    AgentProfileDto, AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
+    AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
+    AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
+    AiProvidersUpdateParams, AiProvidersUpdateResult, ApprovalDecision, ApprovalDiffDto,
+    ApprovalDto, ApprovalPathDto, ApprovalPreviewDto, ApprovalReasonDto, ApprovalRiskDto,
+    ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto, ApprovalsDecideParams,
+    ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult, AuditEventDto,
+    AuditEventTypeDto, AuditListParams, AuditListResult, ClientDisplayDto, ClientHelloDto,
+    ClientKind, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto, FileFilter,
+    FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
+    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
+    FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
+    FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams,
+    GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion,
+    NexusError, OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto,
+    OperationItemDto, OperationItemStatusDto, OperationKindDto, OperationResultDto,
+    OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams,
+    OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto,
+    ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult,
+    ProfilesListParams, ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto,
+    ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult,
+    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
+    ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response,
+    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
+    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
+    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
+    SessionHelloParams, SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams,
+    SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo,
+    SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
+    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
+    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
+    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
+    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
     UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
     UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
@@ -1664,5 +1668,120 @@ fn grants_set_matches_golden() {
         }),
         unknown_profile(),
         golden!("grants.set"),
+    );
+}
+
+fn ai_provider() -> AiProviderDto {
+    AiProviderDto {
+        provider_id: "local-ollama".to_owned(),
+        kind: AiProviderKindDto::OpenAiCompatible,
+        display_name: "Ollama".to_owned(),
+        base_url: "http://127.0.0.1:11434".to_owned(),
+        default_model: "llama3".to_owned(),
+        locality: AiProviderLocalityDto::Local,
+        effective_locality: AiProviderLocalityDto::Local,
+        allow_file_content: false,
+        enabled: true,
+        has_secret: false,
+        created_at: 1_764_832_800_000,
+        updated_at: 1_764_832_800_000,
+    }
+}
+
+fn unknown_provider() -> NexusError {
+    NexusError::new(ErrorCode::NotFound, "The AI provider does not exist")
+        .with_details(json!({ "reason": "unknown_provider" }))
+}
+
+#[test]
+fn ai_providers_list_matches_golden() {
+    check_method(
+        Request::AiProvidersList(AiProvidersListParams {}),
+        Response::AiProvidersList(AiProvidersListResult {
+            providers: vec![ai_provider()],
+        }),
+        desktop_only_error(),
+        golden!("ai.providers.list"),
+    );
+}
+
+#[test]
+fn ai_providers_add_matches_golden() {
+    check_method(
+        Request::AiProvidersAdd(AiProvidersAddParams {
+            provider_id: "local-ollama".to_owned(),
+            kind: AiProviderKindDto::OpenAiCompatible,
+            display_name: "Ollama".to_owned(),
+            base_url: "http://127.0.0.1:11434".to_owned(),
+            default_model: "llama3".to_owned(),
+            locality: AiProviderLocalityDto::Local,
+            allow_file_content: Some(false),
+            enabled: Some(true),
+        }),
+        Response::AiProvidersAdd(AiProvidersAddResult {
+            provider: ai_provider(),
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "A provider with this identifier exists",
+        )
+        .with_details(json!({ "reason": "duplicate_provider" })),
+        golden!("ai.providers.add"),
+    );
+}
+
+#[test]
+fn ai_providers_update_matches_golden() {
+    let changed = AiProviderDto {
+        display_name: "Local model".to_owned(),
+        default_model: "qwen2.5".to_owned(),
+        allow_file_content: true,
+        updated_at: 1_764_833_000_000,
+        ..ai_provider()
+    };
+    check_method(
+        Request::AiProvidersUpdate(AiProvidersUpdateParams {
+            provider_id: "local-ollama".to_owned(),
+            kind: Some(AiProviderKindDto::OpenAiCompatible),
+            display_name: Some("Local model".to_owned()),
+            base_url: Some("http://127.0.0.1:11434".to_owned()),
+            default_model: Some("qwen2.5".to_owned()),
+            locality: Some(AiProviderLocalityDto::Local),
+            allow_file_content: Some(true),
+            enabled: Some(true),
+        }),
+        Response::AiProvidersUpdate(AiProvidersUpdateResult { provider: changed }),
+        unknown_provider(),
+        golden!("ai.providers.update"),
+    );
+}
+
+#[test]
+fn ai_providers_remove_matches_golden() {
+    check_method(
+        Request::AiProvidersRemove(AiProvidersRemoveParams {
+            provider_id: "local-ollama".to_owned(),
+        }),
+        Response::AiProvidersRemove(AiProvidersRemoveResult {
+            provider_id: "local-ollama".to_owned(),
+        }),
+        unknown_provider(),
+        golden!("ai.providers.remove"),
+    );
+}
+
+#[test]
+fn ai_providers_set_secret_matches_golden() {
+    check_method(
+        Request::AiProvidersSetSecret(AiProvidersSetSecretParams {
+            provider_id: "local-ollama".to_owned(),
+            secret: "test-secret-not-real".to_owned(),
+        }),
+        Response::AiProvidersSetSecret(AiProvidersSetSecretResult {
+            provider_id: "local-ollama".to_owned(),
+            has_secret: true,
+        }),
+        unknown_provider(),
+        golden!("ai.providers.set_secret"),
     );
 }

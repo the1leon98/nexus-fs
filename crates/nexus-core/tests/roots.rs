@@ -24,7 +24,9 @@ struct Setup {
 impl Setup {
     async fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let core = Core::start(config(temp.path())).await.unwrap();
+        let core = Core::start(config(temp.path()), nexus_core::memory_store())
+            .await
+            .unwrap();
         Self { core, temp }
     }
 
@@ -148,7 +150,9 @@ async fn added_root_is_listed_and_survives_a_restart() {
     assert_eq!((status.roots_online, status.roots_total), (1, 1));
 
     setup.core.shutdown().await;
-    let core = Core::start(config(setup.temp.path())).await.unwrap();
+    let core = Core::start(config(setup.temp.path()), nexus_core::memory_store())
+        .await
+        .unwrap();
     let roots = list_as(&core, Principal::UserDesktop).await;
     core.shutdown().await;
     assert_eq!(roots.len(), 1);
@@ -462,7 +466,7 @@ async fn unusable_data_folder_is_reported() {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("file");
     fs::write(&file, "x").unwrap();
-    let error = Core::start(CoreConfig::new("test", file))
+    let error = Core::start(CoreConfig::new("test", file), nexus_core::memory_store())
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::Internal);

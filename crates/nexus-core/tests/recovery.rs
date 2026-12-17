@@ -42,9 +42,12 @@ fn agent(profile: &str) -> RequestContext {
 }
 
 async fn start(temp: &TempDir) -> Core {
-    Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-        .await
-        .unwrap()
+    Core::start(
+        CoreConfig::new("0.1.0-test", temp.path().join("data")),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap()
 }
 
 async fn add_root(core: &Core, folder: &Path) -> RootId {

@@ -7,6 +7,12 @@ use schemars::{Schema, schema_for};
 use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::events::Event;
 use crate::ids::{FileId, OperationId, RootId, SessionId};
+use crate::methods::ai::{
+    AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
+    AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
+    AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
+    AiProvidersUpdateParams, AiProvidersUpdateResult,
+};
 use crate::methods::approvals::{
     ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
     ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
@@ -281,6 +287,37 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("AuditEventDto", schema_for!(AuditEventDto)),
         ("AuditListParams", schema_for!(AuditListParams)),
         ("AuditListResult", schema_for!(AuditListResult)),
+        ("AiProviderKindDto", schema_for!(AiProviderKindDto)),
+        ("AiProviderLocalityDto", schema_for!(AiProviderLocalityDto)),
+        ("AiProviderDto", schema_for!(AiProviderDto)),
+        ("AiProvidersListParams", schema_for!(AiProvidersListParams)),
+        ("AiProvidersListResult", schema_for!(AiProvidersListResult)),
+        ("AiProvidersAddParams", schema_for!(AiProvidersAddParams)),
+        ("AiProvidersAddResult", schema_for!(AiProvidersAddResult)),
+        (
+            "AiProvidersUpdateParams",
+            schema_for!(AiProvidersUpdateParams),
+        ),
+        (
+            "AiProvidersUpdateResult",
+            schema_for!(AiProvidersUpdateResult),
+        ),
+        (
+            "AiProvidersRemoveParams",
+            schema_for!(AiProvidersRemoveParams),
+        ),
+        (
+            "AiProvidersRemoveResult",
+            schema_for!(AiProvidersRemoveResult),
+        ),
+        (
+            "AiProvidersSetSecretParams",
+            schema_for!(AiProvidersSetSecretParams),
+        ),
+        (
+            "AiProvidersSetSecretResult",
+            schema_for!(AiProvidersSetSecretResult),
+        ),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

@@ -305,6 +305,23 @@ Audit und Rate-Limits (S6-08, `audit.list` nur `user:desktop`):
   Platz nach Ablauf des Fensters wieder frei. Die erste Überschreitung je Minute wird als ein `tool_call`-
   Audit-Ereignis mit `result_code: "RATE_LIMITED"` festgehalten, weitere Ablehnungen desselben Sturms nicht.
 
+KI-Anbieter (S7-01/S7-02, nur `user:desktop`, alle Aufrufe schreiben Audit `settings_changed` bzw. `provider_used`):
+- `ai.providers.list {}` liefert `providers[]` mit `provider_id`, `kind` (`openai_compatible`), `display_name`,
+  `base_url`, `default_model`, `locality` (`local`/`cloud`), `effective_locality` (`cloud`, wenn `local` ohne
+  Loopback-URL, D-146), `allow_file_content`, `enabled`, `has_secret`, `created_at`, `updated_at`. Der Schlüssel
+  selbst wird nie zurückgegeben.
+- `ai.providers.add { provider_id, kind, display_name, base_url, default_model, locality, allow_file_content?,
+  enabled? }` legt einen Anbieter an; `provider_id` ist ein Slug `[a-z0-9-]{2,40}`. `base_url` muss mit `https://`
+  beginnen oder eine Loopback-URL (`http://127.0.0.1`, `http://localhost`, `http://[::1]`) sein. `update` ändert
+  nur die genannten Felder, `remove` löscht den Anbieter samt Credential-Eintrag.
+- `ai.providers.set_secret { provider_id, secret }` legt den Schlüssel im Windows Credential Manager ab
+  (`NEXUS/ai-provider/<provider_id>`) und antwortet nur `{ provider_id, has_secret: true }`. Das Feld `secret`
+  wird im Parameter-Logging zentral durch `"[redacted]"` ersetzt.
+- `ai.providers.test { provider_id }` ruft den Anbieter ab (`GET {base_url}/v1/models`), liefert `provider_id`,
+  `ok`, `models[]` und `duration_ms`; ein 401/403 ergibt `PERMISSION_DENIED` mit `details.reason = "provider_auth"`,
+  ein Timeout `PROVIDER_ERROR` mit `details.reason = "timeout"`, andere Fehler `PROVIDER_ERROR` mit Statuscode in
+  `details`, nie den Antworttext des Anbieters.
+
 | Methode | Zweck | Recht | v1-Sprint |
 |---|---|---|---|
 | `session.hello` | Handshake | – | S6 (In-Process: implizit) |
@@ -336,15 +353,17 @@ Audit und Rate-Limits (S6-08, `audit.list` nur `user:desktop`):
 | `projects.get_context` | Beschreibung, `ai_context`, Schlüsseldateien (Metadaten), Dateiliste (paginiert) | read | S6 |
 | `grants.list` / `grants.set` / `profiles.*` | Rechte verwalten | nur `user:desktop` | S6 |
 | `settings.get` / `settings.set` | Einstellungen | `user:*` | S3 |
-| `ai.providers.list/add/update/remove/test` | Anbieter verwalten (Secret wird separat in Credential Manager gelegt) | `user:desktop` | S7 |
+| `ai.providers.list/add/update/remove/set_secret/test` | Anbieter verwalten, Schlüssel hinterlegen (nur hinterlegt melden), Verbindung testen | `user:desktop` | S7 |
 | `ai.prepare_context` | Vorschau, was gesendet würde | `user:desktop` | S7 |
 | `ai.chat` | Anfrage an Anbieter (Streaming über Events `ai.chunk`) | `user:desktop` | S7 |
+| `ai.cancel` | Laufende KI-Anfrage abbrechen (`{request_id}`) | `user:desktop` | S7 |
 | `events.subscribe` | Event-Typen abonnieren | – | S6 |
 
 Event-Typen: `index.progress`, `index.changed {root_id, rel_path}`, `op.status_changed`,
 `approval.created {approval_id, op_id, requested_by, risk, expires_at}`,
-`approval.decided {approval_id, op_id, status, decided_by?}`, `root.status_changed`, `ai.chunk`,
-`recovery.report`. `approval.*` laufen über den bestehenden Event-Kanal des Core (S6-05).
+`approval.decided {approval_id, op_id, status, decided_by?}`, `root.status_changed`, `ai.chunk {request_id, delta}`,
+`ai.done {request_id, usage?}`, `ai.error {request_id, code, message}`, `recovery.report`. `approval.*` laufen über
+den bestehenden Event-Kanal des Core (S6-05).
 
 ### 5.1 CLI-Abbildung
 | Befehl | Methode |

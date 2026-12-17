@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
+use crate::methods::ai::{
+    AiProvidersAddResult, AiProvidersListResult, AiProvidersRemoveResult,
+    AiProvidersSetSecretResult, AiProvidersUpdateResult,
+};
 use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
 use crate::methods::audit::AuditListResult;
 use crate::methods::files::{
@@ -200,6 +204,21 @@ pub enum Response {
     /// `audit.list`: audit events, newest first.
     #[serde(rename = "audit.list")]
     AuditList(AuditListResult),
+    /// `ai.providers.list`: configured model providers.
+    #[serde(rename = "ai.providers.list")]
+    AiProvidersList(AiProvidersListResult),
+    /// `ai.providers.add`: the created provider.
+    #[serde(rename = "ai.providers.add")]
+    AiProvidersAdd(AiProvidersAddResult),
+    /// `ai.providers.update`: the changed provider.
+    #[serde(rename = "ai.providers.update")]
+    AiProvidersUpdate(AiProvidersUpdateResult),
+    /// `ai.providers.remove`: the removed provider.
+    #[serde(rename = "ai.providers.remove")]
+    AiProvidersRemove(AiProvidersRemoveResult),
+    /// `ai.providers.set_secret`: the provider after storing the key (without the key).
+    #[serde(rename = "ai.providers.set_secret")]
+    AiProvidersSetSecret(AiProvidersSetSecretResult),
 }
 
 impl Response {

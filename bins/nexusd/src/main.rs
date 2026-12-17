@@ -18,7 +18,7 @@ use daemon::{
     DaemonHandler, DaemonResolver, Lifecycle, SHUTDOWN_DRAIN_TIMEOUT, ServerState, ShutdownSignals,
     has_active_operations, wait_for_shutdown,
 };
-use nexus_core::{Core, CoreConfig, Event};
+use nexus_core::{Core, CoreConfig, Event, KeyringStore};
 use nexus_ipc::{EventSource, Handler, PipeServer, PipeServerConfig, PrincipalResolver};
 use tokio::sync::{broadcast, watch};
 
@@ -148,7 +148,7 @@ async fn run(config: CoreConfig, idle_seconds: Option<u64>) -> ExitCode {
     };
     tracing::info!(data_dir = %data_dir.display(), "nexusd starting");
 
-    let core = match Core::start(config).await {
+    let core = match Core::start(config, Arc::new(KeyringStore::new())).await {
         Ok(core) => Arc::new(core),
         Err(error) => {
             let _ = state_tx.send(ServerState::Failed);

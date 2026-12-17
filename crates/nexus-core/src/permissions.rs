@@ -750,9 +750,12 @@ mod tests {
 
     async fn setup() -> (tempfile::TempDir, Core, RootId) {
         let temp = tempfile::tempdir().unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            crate::memory_store(),
+        )
+        .await
+        .unwrap();
         let root_id = RootId::new();
         let now = now_ms();
         core.db

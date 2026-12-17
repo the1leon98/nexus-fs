@@ -12,6 +12,7 @@
 pub mod framing;
 pub mod in_process;
 pub mod launcher;
+pub mod logging;
 pub mod pipe_client;
 pub mod pipe_server;
 pub mod security;
@@ -19,6 +20,7 @@ pub mod transport;
 
 pub use in_process::InProcessTransport;
 pub use launcher::{connect_or_spawn, connect_or_spawn_at};
+pub use logging::{REDACTED, log_request, redact_params, redacted_request_params};
 pub use nexus_protocol;
 pub use nexus_protocol::{ErrorCode, NexusError, Principal, Request, RequestContext, Response};
 pub use pipe_client::PipeClient;

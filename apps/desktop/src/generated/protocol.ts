@@ -37,6 +37,223 @@ export interface AgentProfileDto {
 }
 
 /**
+ * An AI provider as the desktop client sees it.
+ */
+export interface AiProviderDto {
+  /**
+   * Whether file contents may be sent to this provider.
+   */
+  allow_file_content: boolean;
+  /**
+   * Base URL of the OpenAI-compatible server.
+   */
+  base_url: string;
+  /**
+   * Creation time in Unix milliseconds.
+   */
+  created_at: number;
+  /**
+   * Default model name.
+   */
+  default_model: string;
+  /**
+   * Name shown to the user.
+   */
+  display_name: string;
+  /**
+   * Effective locality: `cloud` when `local` is configured with a non-loopback URL (D-146).
+   */
+  effective_locality: "local" | "cloud";
+  /**
+   * Whether the provider is enabled.
+   */
+  enabled: boolean;
+  /**
+   * Whether a key is stored in the credential manager. The key itself is never returned.
+   */
+  has_secret: boolean;
+  /**
+   * Adapter kind.
+   */
+  kind: "openai_compatible";
+  /**
+   * Configured locality.
+   */
+  locality: "local" | "cloud";
+  /**
+   * Stable slug identifying the provider and its secret entry.
+   */
+  provider_id: string;
+  /**
+   * Time of the last change in Unix milliseconds.
+   */
+  updated_at: number;
+}
+
+/**
+ * Provider adapter kind (DATABASE.md 6.18).
+ */
+export type AiProviderKindDto = "openai_compatible";
+
+/**
+ * Configured locality of a provider (DATABASE.md 6.18, D-146).
+ */
+export type AiProviderLocalityDto = "local" | "cloud";
+
+/**
+ * Parameters for `ai.providers.add`.
+ */
+export interface AiProvidersAddParams {
+  /**
+   * Whether file contents may be sent to this provider. Defaults to `false`.
+   */
+  allow_file_content?: boolean | null;
+  /**
+   * Base URL: `https://...` or a loopback `http://` URL.
+   */
+  base_url: string;
+  /**
+   * Default model name.
+   */
+  default_model: string;
+  /**
+   * Name shown to the user.
+   */
+  display_name: string;
+  /**
+   * Whether the provider is enabled. Defaults to `true`.
+   */
+  enabled?: boolean | null;
+  /**
+   * Adapter kind.
+   */
+  kind: "openai_compatible";
+  /**
+   * Configured locality.
+   */
+  locality: "local" | "cloud";
+  /**
+   * Slug of the new provider, `[a-z0-9-]{2,40}`.
+   */
+  provider_id: string;
+}
+
+/**
+ * Result of `ai.providers.add`.
+ */
+export interface AiProvidersAddResult {
+  provider: AiProviderDto;
+}
+
+/**
+ * Parameters for `ai.providers.list`. The method takes no parameters.
+ */
+export interface AiProvidersListParams {}
+
+/**
+ * Result of `ai.providers.list`.
+ */
+export interface AiProvidersListResult {
+  /**
+   * Providers in the order in which they were created.
+   */
+  providers: AiProviderDto[];
+}
+
+/**
+ * Parameters for `ai.providers.remove`.
+ */
+export interface AiProvidersRemoveParams {
+  /**
+   * Provider to remove together with its credential entry.
+   */
+  provider_id: string;
+}
+
+/**
+ * Result of `ai.providers.remove`.
+ */
+export interface AiProvidersRemoveResult {
+  /**
+   * The removed provider.
+   */
+  provider_id: string;
+}
+
+/**
+ * Parameters for `ai.providers.set_secret`.
+ */
+export interface AiProvidersSetSecretParams {
+  /**
+   * Provider whose key is stored.
+   */
+  provider_id: string;
+  /**
+   * The API key. It is never returned, logged, or stored in SQLite.
+   */
+  secret: string;
+}
+
+/**
+ * Result of `ai.providers.set_secret`. Contains no secret.
+ */
+export interface AiProvidersSetSecretResult {
+  /**
+   * Always `true` after a successful call.
+   */
+  has_secret: boolean;
+  /**
+   * Provider whose key was stored.
+   */
+  provider_id: string;
+}
+
+/**
+ * Parameters for `ai.providers.update`. Omitted fields stay unchanged.
+ */
+export interface AiProvidersUpdateParams {
+  /**
+   * New permission for file contents.
+   */
+  allow_file_content?: boolean | null;
+  /**
+   * New base URL.
+   */
+  base_url?: string | null;
+  /**
+   * New default model.
+   */
+  default_model?: string | null;
+  /**
+   * New display name.
+   */
+  display_name?: string | null;
+  /**
+   * New enabled state.
+   */
+  enabled?: boolean | null;
+  /**
+   * New adapter kind.
+   */
+  kind?: AiProviderKindDto | null;
+  /**
+   * New configured locality.
+   */
+  locality?: AiProviderLocalityDto | null;
+  /**
+   * Provider to change.
+   */
+  provider_id: string;
+}
+
+/**
+ * Result of `ai.providers.update`.
+ */
+export interface AiProvidersUpdateResult {
+  provider: AiProviderDto;
+}
+
+/**
  * What a human chose in `approvals.decide`.
  */
 export type ApprovalDecision = "approve" | "reject";
@@ -563,6 +780,45 @@ export type Event =
        * New status: `approved`, `rejected` or `expired`.
        */
       status: "pending" | "approved" | "rejected" | "expired";
+    }
+  | {
+      /**
+       * Text delta from the model.
+       */
+      delta: string;
+      event: "ai.chunk";
+      /**
+       * Identifier of the running chat request.
+       */
+      request_id: string;
+    }
+  | {
+      event: "ai.done";
+      /**
+       * Identifier of the running chat request.
+       */
+      request_id: string;
+      /**
+       * Optional token usage reported by the provider.
+       */
+      usage?: {
+        [k: string]: unknown;
+      };
+    }
+  | {
+      /**
+       * Stable error code, for example `PROVIDER_ERROR`.
+       */
+      code: string;
+      event: "ai.error";
+      /**
+       * Human-readable message without provider response text.
+       */
+      message: string;
+      /**
+       * Identifier of the running chat request.
+       */
+      request_id: string;
     };
 
 /**
@@ -2457,6 +2713,26 @@ export type Request =
   | {
       method: "audit.list";
       params: AuditListParams;
+    }
+  | {
+      method: "ai.providers.list";
+      params: AiProvidersListParams;
+    }
+  | {
+      method: "ai.providers.add";
+      params: AiProvidersAddParams;
+    }
+  | {
+      method: "ai.providers.update";
+      params: AiProvidersUpdateParams;
+    }
+  | {
+      method: "ai.providers.remove";
+      params: AiProvidersRemoveParams;
+    }
+  | {
+      method: "ai.providers.set_secret";
+      params: AiProvidersSetSecretParams;
     };
 
 /**
@@ -2677,6 +2953,26 @@ export type Response =
   | {
       method: "audit.list";
       result: AuditListResult;
+    }
+  | {
+      method: "ai.providers.list";
+      result: AiProvidersListResult;
+    }
+  | {
+      method: "ai.providers.add";
+      result: AiProvidersAddResult;
+    }
+  | {
+      method: "ai.providers.update";
+      result: AiProvidersUpdateResult;
+    }
+  | {
+      method: "ai.providers.remove";
+      result: AiProvidersRemoveResult;
+    }
+  | {
+      method: "ai.providers.set_secret";
+      result: AiProvidersSetSecretResult;
     };
 
 /**
@@ -3084,6 +3380,26 @@ export type RpcRequest = {
   | {
       method: "audit.list";
       params: AuditListParams;
+    }
+  | {
+      method: "ai.providers.list";
+      params: AiProvidersListParams;
+    }
+  | {
+      method: "ai.providers.add";
+      params: AiProvidersAddParams;
+    }
+  | {
+      method: "ai.providers.update";
+      params: AiProvidersUpdateParams;
+    }
+  | {
+      method: "ai.providers.remove";
+      params: AiProvidersRemoveParams;
+    }
+  | {
+      method: "ai.providers.set_secret";
+      params: AiProvidersSetSecretParams;
     }
 );
 

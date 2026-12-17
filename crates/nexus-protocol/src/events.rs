@@ -69,6 +69,33 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         decided_by: Option<String>,
     },
+    /// A piece of a streaming AI answer (S7-03, D-147).
+    #[serde(rename = "ai.chunk")]
+    AiChunk {
+        /// Identifier of the running chat request.
+        request_id: String,
+        /// Text delta from the model.
+        delta: String,
+    },
+    /// A streaming AI answer finished (S7-03, D-147).
+    #[serde(rename = "ai.done")]
+    AiDone {
+        /// Identifier of the running chat request.
+        request_id: String,
+        /// Optional token usage reported by the provider.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<serde_json::Value>,
+    },
+    /// A streaming AI answer failed (S7-03, D-147).
+    #[serde(rename = "ai.error")]
+    AiError {
+        /// Identifier of the running chat request.
+        request_id: String,
+        /// Stable error code, for example `PROVIDER_ERROR`.
+        code: String,
+        /// Human-readable message without provider response text.
+        message: String,
+    },
 }
 
 #[cfg(test)]
@@ -117,6 +144,28 @@ mod tests {
         let value = serde_json::to_value(&decided).unwrap();
         assert_eq!(value["event"], "approval.decided");
         assert_eq!(serde_json::from_value::<Event>(value).unwrap(), decided);
+    }
+
+    #[test]
+    fn ai_events_roundtrip() {
+        for event in [
+            Event::AiChunk {
+                request_id: "req-1".to_owned(),
+                delta: "hello".to_owned(),
+            },
+            Event::AiDone {
+                request_id: "req-1".to_owned(),
+                usage: Some(serde_json::json!({ "total_tokens": 7 })),
+            },
+            Event::AiError {
+                request_id: "req-1".to_owned(),
+                code: "PROVIDER_ERROR".to_owned(),
+                message: "The AI provider returned an error".to_owned(),
+            },
+        ] {
+            let value = serde_json::to_value(&event).unwrap();
+            assert_eq!(serde_json::from_value::<Event>(value).unwrap(), event);
+        }
     }
 
     #[test]

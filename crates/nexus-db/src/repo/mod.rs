@@ -4,6 +4,7 @@
 //! `update` and `delete` return `false` if no row matched.
 
 pub mod agents;
+pub mod ai_providers;
 pub mod approvals;
 pub mod audit;
 pub mod content;

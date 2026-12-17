@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Provider adapter kind (DATABASE.md 6.18).",
+  "oneOf": [
+    {
+      "const": "openai_compatible",
+      "description": "OpenAI-compatible Chat Completions API.",
+      "type": "string"
+    }
+  ],
+  "title": "AiProviderKindDto"
+}

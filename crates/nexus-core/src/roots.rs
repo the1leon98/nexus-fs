@@ -830,9 +830,12 @@ mod tests {
         use nexus_protocol::SessionId;
 
         let temp = tempfile::tempdir().unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            crate::memory_store(),
+        )
+        .await
+        .unwrap();
         let context = RequestContext::new(
             Principal::UserDesktop,
             SessionId::new(),

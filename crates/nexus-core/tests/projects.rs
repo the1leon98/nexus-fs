@@ -29,9 +29,12 @@ impl Setup {
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("a.txt"), "alpha").unwrap();
         fs::write(folder.join("b.txt"), "beta").unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            nexus_core::memory_store(),
+        )
+        .await
+        .unwrap();
         let response = core
             .handle(
                 &user(),

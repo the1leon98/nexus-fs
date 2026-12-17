@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ai.providers.remove`.",
+  "properties": {
+    "provider_id": {
+      "description": "The removed provider.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id"
+  ],
+  "title": "AiProvidersRemoveResult",
+  "type": "object"
+}

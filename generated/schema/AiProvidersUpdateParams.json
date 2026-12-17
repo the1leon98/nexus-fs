@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "AiProviderKindDto": {
+      "description": "Provider adapter kind (DATABASE.md 6.18).",
+      "oneOf": [
+        {
+          "const": "openai_compatible",
+          "description": "OpenAI-compatible Chat Completions API.",
+          "type": "string"
+        }
+      ]
+    },
+    "AiProviderLocalityDto": {
+      "description": "Configured locality of a provider (DATABASE.md 6.18, D-146).",
+      "oneOf": [
+        {
+          "const": "local",
+          "description": "Intended to run on this PC.",
+          "type": "string"
+        },
+        {
+          "const": "cloud",
+          "description": "A remote cloud provider.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ai.providers.update`. Omitted fields stay unchanged.",
+  "properties": {
+    "allow_file_content": {
+      "description": "New permission for file contents.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "base_url": {
+      "description": "New base URL.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "default_model": {
+      "description": "New default model.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "display_name": {
+      "description": "New display name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "enabled": {
+      "description": "New enabled state.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AiProviderKindDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "New adapter kind."
+    },
+    "locality": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AiProviderLocalityDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "New configured locality."
+    },
+    "provider_id": {
+      "description": "Provider to change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id"
+  ],
+  "title": "AiProvidersUpdateParams",
+  "type": "object"
+}

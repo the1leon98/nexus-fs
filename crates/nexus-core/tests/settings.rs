@@ -24,7 +24,9 @@ impl Setup {
         let temp = tempfile::tempdir().unwrap();
         let data_dir = temp.path().join("data");
         let config = CoreConfig::new("0.1.0-test", data_dir.clone());
-        let core = Core::start(config).await.unwrap();
+        let core = Core::start(config, nexus_core::memory_store())
+            .await
+            .unwrap();
         Self {
             core,
             data_dir,
@@ -317,7 +319,9 @@ async fn changes_are_audited_and_survive_a_restart() {
     db.close().await;
 
     let config = CoreConfig::new("0.1.0-test", setup.data_dir.clone());
-    let core = Core::start(config).await.unwrap();
+    let core = Core::start(config, nexus_core::memory_store())
+        .await
+        .unwrap();
     let response = core
         .handle(
             &context(Principal::UserDesktop),

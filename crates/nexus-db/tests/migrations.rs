@@ -35,6 +35,7 @@ async fn empty_database_gets_all_strict_tables() {
     .unwrap();
     let expected = [
         "agent_profiles",
+        "ai_providers",
         "approvals",
         "audit_events",
         "content_index",
@@ -56,7 +57,7 @@ async fn empty_database_gets_all_strict_tables() {
         "volumes",
     ];
     assert_eq!(tables, expected.map(|name| (name.to_owned(), 1)));
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
     // Nothing to protect in a new database.
     assert!(!dir.path().join("backups").exists());
 
@@ -117,7 +118,7 @@ async fn migrating_twice_and_reopening_changes_nothing() {
         .await
         .unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
     assert!(!backups.exists());
 
     common::close(dir, db).await;
@@ -148,7 +149,7 @@ async fn newer_schema_is_rejected_without_changes() {
             error,
             DbError::SchemaTooNew {
                 found: 9999,
-                supported: 5
+                supported: 6
             }
         ),
         "{error:?}"
@@ -196,9 +197,9 @@ async fn version_one_database_is_backed_up_before_migrating() {
     let backups = dir.path().join("backups");
     let db = Db::open(&path).await.unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
 
-    let backup = backups.join("pre-migration-5.db");
+    let backup = backups.join("pre-migration-6.db");
     assert!(backup.exists(), "missing pre-migration backup");
     let copy = Db::open(&backup).await.unwrap();
     assert_eq!(copy.schema_version().await.unwrap(), 1);
@@ -285,9 +286,9 @@ async fn version_two_database_with_entries_gets_sort_keys_after_a_backup() {
     db.migrate(&backups, |name| format!("KEY:{name}"))
         .await
         .unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
     assert!(
-        backups.join("pre-migration-5.db").exists(),
+        backups.join("pre-migration-6.db").exists(),
         "missing pre-migration backup"
     );
 
@@ -404,7 +405,7 @@ async fn version_three_audit_events_survive_the_rebuild_to_version_four() {
     let backups = dir.path().join("backups");
     let db = Db::open(&path).await.unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
 
     let mut conn = db.read().await.unwrap();
     let rows: Vec<AuditRow> = sqlx::query_as(
@@ -536,9 +537,9 @@ async fn version_four_database_with_data_is_upgraded_to_version_five() {
     let backups = dir.path().join("backups");
     let db = Db::open(&path).await.unwrap();
     db.migrate(&backups, common::test_sort_key).await.unwrap();
-    assert_eq!(db.schema_version().await.unwrap(), 5);
+    assert_eq!(db.schema_version().await.unwrap(), 6);
 
-    let backup = backups.join("pre-migration-5.db");
+    let backup = backups.join("pre-migration-6.db");
     assert!(backup.exists(), "missing pre-migration backup");
     let copy = Db::open(&backup).await.unwrap();
     assert_eq!(copy.schema_version().await.unwrap(), 4);
@@ -551,7 +552,12 @@ async fn version_four_database_with_data_is_upgraded_to_version_five() {
         .await
         .unwrap();
     assert_eq!(audit_count, 1, "existing audit events survive the upgrade");
-    for table in ["agent_profiles", "permission_grants", "approvals"] {
+    for table in [
+        "agent_profiles",
+        "permission_grants",
+        "approvals",
+        "ai_providers",
+    ] {
         let count: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
                 .fetch_one(&mut *conn)
@@ -559,6 +565,116 @@ async fn version_four_database_with_data_is_upgraded_to_version_five() {
                 .unwrap();
         assert_eq!(count, 0, "{table} starts empty");
     }
+    drop(conn);
+    common::close(dir, db).await;
+}
+
+#[tokio::test]
+async fn version_five_database_is_upgraded_to_version_six_with_provider_url_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("database").join("nexus.db");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+    // Only the migrations up to 0005: this is the state before the AI providers table existed.
+    let migrations = tempfile::tempdir().unwrap();
+    for name in [
+        "0001_init.sql",
+        "0002_index.sql",
+        "0003_tags_ui.sql",
+        "0004_operations.sql",
+        "0005_agents.sql",
+    ] {
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("migrations")
+                .join(name),
+            migrations.path().join(name),
+        )
+        .unwrap();
+    }
+    let migrator = Migrator::new(migrations.path()).await.unwrap();
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true)
+                .foreign_keys(true)
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full),
+        )
+        .await
+        .unwrap();
+    migrator.run(&pool).await.unwrap();
+    seed_root(&pool).await;
+    pool.close().await;
+    migrations.close().unwrap();
+
+    let backups = dir.path().join("backups");
+    let db = Db::open(&path).await.unwrap();
+    db.migrate(&backups, common::test_sort_key).await.unwrap();
+    assert_eq!(db.schema_version().await.unwrap(), 6);
+
+    let backup = backups.join("pre-migration-6.db");
+    assert!(backup.exists(), "missing pre-migration backup");
+    let copy = Db::open(&backup).await.unwrap();
+    assert_eq!(copy.schema_version().await.unwrap(), 5);
+    copy.close().await;
+
+    // The table has no column for a key itself, only the reference to the credential store.
+    let mut conn = db.read().await.unwrap();
+    let columns: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM pragma_table_info('ai_providers')")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+    assert!(columns.contains(&"secret_ref".to_owned()));
+    assert!(
+        !columns
+            .iter()
+            .any(|name| name == "secret" || name == "api_key")
+    );
+    drop(conn);
+
+    db.write(async |conn| {
+        sqlx::query(
+            "INSERT INTO ai_providers (provider_id, kind, display_name, base_url, default_model, \
+             locality, allow_file_content, enabled, created_at, updated_at) \
+             VALUES ('local-ollama', 'openai_compatible', 'Ollama', 'http://127.0.0.1:11434', \
+             'llama3', 'local', 0, 1, 1, 1), \
+             ('cloud-one', 'openai_compatible', 'Cloud', 'https://api.example.com', \
+             'model-a', 'cloud', 0, 1, 2, 2)",
+        )
+        .execute(conn)
+        .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let rejected = db
+        .write(async |conn| {
+            sqlx::query(
+                "INSERT INTO ai_providers (provider_id, kind, display_name, base_url, default_model, \
+                 locality, created_at, updated_at) \
+                 VALUES ('bad', 'openai_compatible', 'Bad', 'http://example.com', 'm', 'cloud', 3, 3)",
+            )
+            .execute(conn)
+            .await?;
+            Ok(())
+        })
+        .await;
+    assert!(
+        rejected.is_err(),
+        "http://example.com must be rejected by the CHECK"
+    );
+
+    let mut conn = db.read().await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM ai_providers")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
     drop(conn);
     common::close(dir, db).await;
 }

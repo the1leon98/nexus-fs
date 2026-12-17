@@ -58,10 +58,17 @@ impl Setup {
 
         let config = CoreConfig::new("0.1.0-test", temp.path().join("data"));
         let core = match &clock {
-            Some(clock) => Core::start_with_clock(config, clock.clone(), Duration::from_millis(20))
+            Some(clock) => Core::start_with_clock(
+                config,
+                nexus_core::memory_store(),
+                clock.clone(),
+                Duration::from_millis(20),
+            )
+            .await
+            .unwrap(),
+            None => Core::start(config, nexus_core::memory_store())
                 .await
                 .unwrap(),
-            None => Core::start(config).await.unwrap(),
         };
         let response = core
             .handle(&user(), add_root_request(&folder))
@@ -976,7 +983,9 @@ async fn restart_keeps_an_open_approval_pending_and_decidable() {
     fs::write(folder.join("notes.txt"), "original").unwrap();
     let data = temp.path().join("data");
     let config = CoreConfig::new("0.1.0-test", &data);
-    let core = Core::start(config.clone()).await.unwrap();
+    let core = Core::start(config.clone(), nexus_core::memory_store())
+        .await
+        .unwrap();
     let Response::RootsAdd(root) = core
         .handle(&user(), add_root_request(&folder))
         .await
@@ -1031,7 +1040,9 @@ async fn restart_keeps_an_open_approval_pending_and_decidable() {
     assert!(!folder.join("created.txt").exists());
     core.shutdown().await;
 
-    let restarted = Core::start(config).await.unwrap();
+    let restarted = Core::start(config, nexus_core::memory_store())
+        .await
+        .unwrap();
     let Response::ApprovalsList(ApprovalsListResult { approvals }) = restarted
         .handle(&user(), Request::ApprovalsList(ApprovalsListParams {}))
         .await
@@ -1072,9 +1083,14 @@ async fn startup_expires_an_overdue_approval() {
     let start = 1_764_838_800_000_i64;
     let clock = Arc::new(TestClock::new(start));
     let config = CoreConfig::new("0.1.0-test", &data);
-    let core = Core::start_with_clock(config.clone(), clock.clone(), Duration::from_secs(60))
-        .await
-        .unwrap();
+    let core = Core::start_with_clock(
+        config.clone(),
+        nexus_core::memory_store(),
+        clock.clone(),
+        Duration::from_secs(60),
+    )
+    .await
+    .unwrap();
     let Response::RootsAdd(root) = core
         .handle(&user(), add_root_request(&folder))
         .await
@@ -1129,9 +1145,14 @@ async fn startup_expires_an_overdue_approval() {
     core.shutdown().await;
 
     let later = Arc::new(TestClock::new(start + 24 * 60 * 60 * 1000 + 1));
-    let restarted = Core::start_with_clock(config, later, Duration::from_secs(60))
-        .await
-        .unwrap();
+    let restarted = Core::start_with_clock(
+        config,
+        nexus_core::memory_store(),
+        later,
+        Duration::from_secs(60),
+    )
+    .await
+    .unwrap();
     let Response::ApprovalsList(ApprovalsListResult { approvals }) = restarted
         .handle(&user(), Request::ApprovalsList(ApprovalsListParams {}))
         .await

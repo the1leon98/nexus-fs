@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ai.providers.add",
+  "params": {
+    "provider_id": "local-ollama",
+    "kind": "openai_compatible",
+    "display_name": "Ollama",
+    "base_url": "http://127.0.0.1:11434",
+    "default_model": "llama3",
+    "locality": "local",
+    "allow_file_content": false,
+    "enabled": true
+  }
+}

@@ -32,7 +32,9 @@ impl Setup {
         let folder = temp.path().join("root");
         fs::create_dir(&folder).unwrap();
         let config = CoreConfig::new("0.1.0-test", temp.path().join("data"));
-        let core = Core::start(config).await.unwrap();
+        let core = Core::start(config, nexus_core::memory_store())
+            .await
+            .unwrap();
         let request = Request::RootsAdd(RootsAddParams {
             path: folder.to_str().unwrap().to_owned(),
             display_name: None,

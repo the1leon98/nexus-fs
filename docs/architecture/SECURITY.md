@@ -195,7 +195,10 @@ Drei Schlüssel, alle müssen offen sein (ARCHITECTURE.md 8.2):
 
 Zusätzlich: Schutzliste (3) gilt immer. Pro Anfrage max. 200 KB Dateiinhalt (Einstellung).
 Audit-Event `cloud_transfer` mit Dateiliste, Hashes, Bytes, Anbieter, Modell.
-Lokale Anbieter (`locality=local` **und** Loopback-URL) brauchen nur Schlüssel 3 nicht.
+Lokale Anbieter (`locality=local` **und** Loopback-URL) brauchen nur Schlüssel 1 (`allow_file_content = 1` am
+Anbieter); Schlüssel 2 und 3 entfallen, weil nichts den PC verlässt. Die Vorschau „Before you send“ wird trotzdem
+immer angezeigt. Ein als `local` konfigurierter Anbieter mit Nicht-Loopback-URL wird überall wie `cloud` behandelt
+(`effective_locality = cloud`, D-146).
 
 ## 9. Wiederherstellungsstrategie (Undo ist kein Backup)
 

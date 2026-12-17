@@ -21,7 +21,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             fs::write(folder.join(name).join(format!("file-{index:05}.txt")), "")?;
         }
     }
-    let core = Core::start(CoreConfig::new("measure", temp.path().join("data"))).await?;
+    let core = Core::start(
+        CoreConfig::new("measure", temp.path().join("data")),
+        nexus_core::memory_store(),
+    )
+    .await?;
     let context = RequestContext::new(
         Principal::UserCli,
         SessionId::new(),

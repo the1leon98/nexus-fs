@@ -59,6 +59,8 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-141 | Papierkorb über die Windows-Shell-API, Undo eines Löschens manuell | accepted |
 | D-142 | Kein Löschen auf Datenträgern ohne Papierkorb | accepted |
 | D-143 | `windows-core` als direkte Abhängigkeit neben `windows` | accepted |
+| D-146 | Lokale Anbieter und die drei Schlüssel | accepted |
+| D-147 | Umsetzung Secrets und Streaming ohne neue Abhängigkeiten | accepted |
 
 ---
 
@@ -462,6 +464,42 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** DATABASE.md 6.13 wird mit der Migration 0005 angepasst.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-13.
 
+### D-146 Lokale Anbieter und die drei Schlüssel — accepted
+- **Kontext:** SECURITY.md 8 war bei lokalen Anbietern mehrdeutig: Ein Root-Schalter namens „Cloud erlaubt“ wäre
+  für Ollama irreführend, obwohl nichts den PC verlässt.
+- **Entscheidung:** Ein Anbieter gilt nur dann als lokal, wenn `locality = local` **und** die URL auf Loopback zeigt
+  (`127.0.0.1`, `::1`, `localhost`); sonst wird er überall wie `cloud` behandelt (`effective_locality = cloud`).
+  Für lokale Anbieter gilt nur Schlüssel 1 (`allow_file_content = 1` am Anbieter); Schlüssel 2 (Root
+  `ai_cloud_allowed`) und 3 (ausdrückliche Bestätigung) entfallen, weil nichts den PC verlässt. Die Vorschau
+  „Before you send“ wird trotzdem immer angezeigt. Schutzliste, Größengrenze und Audit (`provider_used`) gelten
+  immer.
+- **Begründung:** Klare Trennung zwischen lokalem und Cloud-Datenfluss ohne irreführenden Root-Schalter.
+- **Alternativen:** Drei Schlüssel auch für lokale Anbieter verlangen – erschwert lokale Modelle ohne Sicherheitsgewinn.
+- **Konsequenzen:** Der letzte Satz in SECURITY.md 8 wird entsprechend klargestellt.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-17 mit der Freigabe von Sprint 7.
+
+### D-147 Umsetzung Secrets und Streaming ohne neue Abhängigkeiten — accepted
+- **Kontext:** API-Schlüssel müssen im Windows Credential Manager liegen und während der Arbeit nie geloggt,
+  zurückgegeben oder gespeichert werden; der Adapter soll Antworten streamen, ohne weitere Crates einzubauen.
+- **Entscheidung:**
+  - `nexus-ai` definiert ein Trait `SecretStore` (`get`, `set`, `delete`) mit `KeyringStore` (Crate `keyring`, nur
+    Windows-Backend, Zielname `NEXUS/ai-provider/<provider_id>`) und `MemorySecretStore` für Tests. Der Core bekommt
+    den Store beim Start übergeben; nur `nexusd` nutzt `KeyringStore`.
+  - Der Schlüssel kommt über die neue Methode `ai.providers.set_secret {provider_id, secret}` (nur `user:desktop`)
+    zu `nexusd` und wird nie zurückgegeben (`ai.providers.list` → nur `has_secret`). Das Parameter-Logging von
+    `nexusd`/`nexus-ipc` schwärzt das Feld `secret` und jeden `Authorization`-Header.
+  - Streaming über `tokio::sync::mpsc` (Adapter liest `reqwest::Response::chunk()` in einer Schleife und parst SSE
+    selbst) – **kein** `futures`, `eventsource`, `wiremock` o. Ä. Mock-Server in Tests: eigener kleiner
+    `tokio::net::TcpListener`.
+  - `reqwest` mit `default-features = false`, nur rustls und JSON. Braucht die gewählte rustls-Variante zusätzliche
+    Build-Werkzeuge (z. B. CMake/NASM für `aws-lc-rs`) → anhalten, Task `blocked`, Varianten nennen.
+  - Neue Methode `ai.cancel {request_id}` und Events `ai.chunk {request_id, delta}`, `ai.done {request_id, usage?}`,
+    `ai.error {request_id, code, message}`.
+- **Begründung:** Kleine Angriffsfläche, keine zusätzlichen Abhängigkeiten, Streaming mit den vorhandenen Mitteln.
+- **Alternativen:** `futures`/`eventsource`/`wiremock` für Streams und Tests; `native-tls` statt rustls.
+- **Konsequenzen:** SSE-Parser und Test-Mock-Server werden selbst geschrieben und getestet.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-17 mit der Freigabe von Sprint 7.
+
 ---
 
 ## Offene technische Fragen
@@ -469,7 +507,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 | ID | Frage | Optionen / Empfehlung | Wird gebraucht bis |
 |---|---|---|---|
 | O-01 | Akzentfarbe | **entschieden: Rot** (D-119) | – |
-| O-02 | Welche KI-Anbieter in v0.1? | Empfehlung: nur „OpenAI-kompatibel“ (deckt Ollama/LM Studio + viele Clouds) | Sprint 7 |
+| O-02 | Welche KI-Anbieter in v0.1? | **entschieden: nur „OpenAI-kompatibel“** (deckt Ollama/LM Studio + viele Clouds; Sprint 7, D-147) | – |
 | O-03 | Code-Signing für Installer | ohne Signatur warnt SmartScreen; Zertifikat kostet Geld | Sprint 8 |
 | O-05 | nexusd bei Windows-Anmeldung starten? | aus (Start bei Bedarf) / an (Index immer aktuell) | Sprint 6 |
 | O-06 | Netzlaufwerke als Root | Empfehlung: nicht in v0.1 | – |

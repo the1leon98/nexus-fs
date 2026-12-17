@@ -541,6 +541,8 @@ async fn handle_connection(
             continue;
         }
 
+        crate::logging::log_request(&context.principal, &rpc_request.request);
+
         let request_handler = Arc::clone(&handler);
         let request_context = context.clone();
         let request_sender = response_tx.clone();

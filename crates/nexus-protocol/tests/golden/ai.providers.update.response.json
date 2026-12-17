@@ -1,0 +1,20 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "provider": {
+      "provider_id": "local-ollama",
+      "kind": "openai_compatible",
+      "display_name": "Local model",
+      "base_url": "http://127.0.0.1:11434",
+      "default_model": "qwen2.5",
+      "locality": "local",
+      "effective_locality": "local",
+      "allow_file_content": true,
+      "enabled": true,
+      "has_secret": false,
+      "created_at": 1764832800000,
+      "updated_at": 1764833000000
+    }
+  }
+}

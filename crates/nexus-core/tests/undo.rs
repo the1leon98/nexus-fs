@@ -38,9 +38,12 @@ impl Setup {
         fs::write(folder.join(r"source\one.txt"), "one").unwrap();
         fs::write(folder.join(r"source\two.txt"), "two").unwrap();
 
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            nexus_core::memory_store(),
+        )
+        .await
+        .unwrap();
         let response = core
             .handle(
                 &user(),

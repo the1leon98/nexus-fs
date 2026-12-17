@@ -1,0 +1,99 @@
+{
+  "$defs": {
+    "AiProviderKindDto": {
+      "description": "Provider adapter kind (DATABASE.md 6.18).",
+      "oneOf": [
+        {
+          "const": "openai_compatible",
+          "description": "OpenAI-compatible Chat Completions API.",
+          "type": "string"
+        }
+      ]
+    },
+    "AiProviderLocalityDto": {
+      "description": "Configured locality of a provider (DATABASE.md 6.18, D-146).",
+      "oneOf": [
+        {
+          "const": "local",
+          "description": "Intended to run on this PC.",
+          "type": "string"
+        },
+        {
+          "const": "cloud",
+          "description": "A remote cloud provider.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An AI provider as the desktop client sees it.",
+  "properties": {
+    "allow_file_content": {
+      "description": "Whether file contents may be sent to this provider.",
+      "type": "boolean"
+    },
+    "base_url": {
+      "description": "Base URL of the OpenAI-compatible server.",
+      "type": "string"
+    },
+    "created_at": {
+      "description": "Creation time in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "default_model": {
+      "description": "Default model name.",
+      "type": "string"
+    },
+    "display_name": {
+      "description": "Name shown to the user.",
+      "type": "string"
+    },
+    "effective_locality": {
+      "$ref": "#/$defs/AiProviderLocalityDto",
+      "description": "Effective locality: `cloud` when `local` is configured with a non-loopback URL (D-146)."
+    },
+    "enabled": {
+      "description": "Whether the provider is enabled.",
+      "type": "boolean"
+    },
+    "has_secret": {
+      "description": "Whether a key is stored in the credential manager. The key itself is never returned.",
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/AiProviderKindDto",
+      "description": "Adapter kind."
+    },
+    "locality": {
+      "$ref": "#/$defs/AiProviderLocalityDto",
+      "description": "Configured locality."
+    },
+    "provider_id": {
+      "description": "Stable slug identifying the provider and its secret entry.",
+      "type": "string"
+    },
+    "updated_at": {
+      "description": "Time of the last change in Unix milliseconds.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "provider_id",
+    "kind",
+    "display_name",
+    "base_url",
+    "default_model",
+    "locality",
+    "effective_locality",
+    "allow_file_content",
+    "enabled",
+    "has_secret",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "AiProviderDto",
+  "type": "object"
+}

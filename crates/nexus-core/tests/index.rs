@@ -27,7 +27,9 @@ struct Setup {
 impl Setup {
     async fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let core = Core::start(config(temp.path())).await.unwrap();
+        let core = Core::start(config(temp.path()), nexus_core::memory_store())
+            .await
+            .unwrap();
         Self { core, temp }
     }
 
@@ -230,7 +232,9 @@ async fn the_last_finished_time_survives_a_restart() {
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("a.txt"), "a").unwrap();
 
-    let core = Core::start(config(temp.path())).await.unwrap();
+    let core = Core::start(config(temp.path()), nexus_core::memory_store())
+        .await
+        .unwrap();
     let mut events = core.subscribe();
     let response = core
         .handle(
@@ -267,7 +271,9 @@ async fn the_last_finished_time_survives_a_restart() {
     // The folder disappears while the core is stopped, so the next start cannot finish a run and
     // the status must show the time of the run that is stored in `scan_runs`.
     fs::rename(&folder, temp.path().join("moved")).unwrap();
-    let core = Core::start(config(temp.path())).await.unwrap();
+    let core = Core::start(config(temp.path()), nexus_core::memory_store())
+        .await
+        .unwrap();
     let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
     let restarted = loop {
         let response = core

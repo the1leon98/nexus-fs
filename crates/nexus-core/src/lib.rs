@@ -14,6 +14,7 @@
 #[cfg(all(feature = "fault-injection", not(debug_assertions)))]
 compile_error!("the fault-injection feature must not be enabled in a release build");
 
+mod ai;
 mod approvals;
 mod audit;
 mod base64;
@@ -38,6 +39,7 @@ mod ui;
 pub use approvals::{Clock, SystemClock, TestClock};
 pub use config::CoreConfig;
 pub use context::{ClientInfo, Principal, RequestContext};
+pub use nexus_ai::{KeyringStore, MemorySecretStore, SecretError, SecretStore, memory_store};
 pub use nexus_protocol::{
     Event, IndexStatusInfo, NexusError, RecoveryStatusInfo, Request, Response, SessionId,
     SnapshotStatusInfo, StatusInfo, SystemStatusParams,
@@ -89,6 +91,7 @@ pub struct Core {
     approval_task: Option<tokio::task::AbortHandle>,
     clock: Arc<dyn Clock>,
     pending_payloads: approvals::PendingStore,
+    secrets: Arc<dyn SecretStore>,
     rate_limiter: rate_limit::RateLimiter,
     recovery: Option<RecoveryStatusInfo>,
     readonly: bool,
@@ -102,9 +105,13 @@ impl Core {
     /// # Errors
     /// Returns `SCHEMA_TOO_NEW` for a database of a newer version, and other errors if the data
     /// folder or the database cannot be used.
-    pub async fn start(config: CoreConfig) -> Result<Self, NexusError> {
+    pub async fn start(
+        config: CoreConfig,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Result<Self, NexusError> {
         Self::start_with_clock(
             config,
+            secrets,
             Arc::new(SystemClock),
             approvals::APPROVAL_CHECK_INTERVAL,
         )
@@ -121,6 +128,7 @@ impl Core {
     #[doc(hidden)]
     pub async fn start_with_clock(
         config: CoreConfig,
+        secrets: Arc<dyn SecretStore>,
         clock: Arc<dyn Clock>,
         approval_check_interval: Duration,
     ) -> Result<Self, NexusError> {
@@ -161,6 +169,7 @@ impl Core {
             approval_task: None,
             clock,
             pending_payloads,
+            secrets,
             rate_limiter: rate_limit::RateLimiter::default(),
             recovery: recovery_info,
             readonly: false,
@@ -188,7 +197,10 @@ impl Core {
     /// # Errors
     /// Returns `NOT_FOUND` when the database does not exist yet, and other errors if it cannot be
     /// opened.
-    pub async fn open_readonly(config: CoreConfig) -> Result<Self, NexusError> {
+    pub async fn open_readonly(
+        config: CoreConfig,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Result<Self, NexusError> {
         let path = config.database_path();
         let db = Db::open_readonly(&path).await.map_err(|error| {
             if matches!(error, DbError::ReadOnlyMissing(_)) {
@@ -219,6 +231,7 @@ impl Core {
             approval_task: None,
             clock: Arc::new(SystemClock),
             pending_payloads,
+            secrets,
             rate_limiter: rate_limit::RateLimiter::default(),
             recovery: None,
             readonly: true,

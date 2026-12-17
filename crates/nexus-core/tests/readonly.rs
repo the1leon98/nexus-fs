@@ -52,9 +52,12 @@ async fn a_write_through_a_readonly_core_is_denied_and_leaves_the_database_ident
     let root = temp.path().join("root");
     std::fs::create_dir(&root).unwrap();
 
-    let normal = Core::start(CoreConfig::new("0.1.0-test", &data))
-        .await
-        .unwrap();
+    let normal = Core::start(
+        CoreConfig::new("0.1.0-test", &data),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap();
     add_root(&normal, &root).await;
     let root_id = match normal
         .handle(&context(), Request::RootsList(RootsListParams {}))
@@ -69,9 +72,12 @@ async fn a_write_through_a_readonly_core_is_denied_and_leaves_the_database_ident
     let database = data.join("database").join("nexus.db");
     let before = std::fs::read(&database).unwrap();
 
-    let readonly = Core::open_readonly(CoreConfig::new("0.1.0-test", &data))
-        .await
-        .unwrap();
+    let readonly = Core::open_readonly(
+        CoreConfig::new("0.1.0-test", &data),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap();
     assert!(readonly.is_readonly());
     let error = readonly
         .handle(&context(), create_request(root_id))
@@ -94,14 +100,20 @@ async fn a_readonly_core_works_while_a_normal_core_has_the_database_open() {
     let root = temp.path().join("root");
     std::fs::create_dir(&root).unwrap();
 
-    let normal = Core::start(CoreConfig::new("0.1.0-test", &data))
-        .await
-        .unwrap();
+    let normal = Core::start(
+        CoreConfig::new("0.1.0-test", &data),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap();
     add_root(&normal, &root).await;
 
-    let readonly = Core::open_readonly(CoreConfig::new("0.1.0-test", &data))
-        .await
-        .unwrap();
+    let readonly = Core::open_readonly(
+        CoreConfig::new("0.1.0-test", &data),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap();
 
     let roots = readonly
         .handle(&context(), Request::RootsList(RootsListParams {}))
@@ -134,9 +146,12 @@ async fn a_missing_database_is_not_created() {
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path().join("data");
 
-    let error = Core::open_readonly(CoreConfig::new("0.1.0-test", &data))
-        .await
-        .unwrap_err();
+    let error = Core::open_readonly(
+        CoreConfig::new("0.1.0-test", &data),
+        nexus_core::memory_store(),
+    )
+    .await
+    .unwrap_err();
 
     assert_eq!(error.code, ErrorCode::NotFound);
     assert!(!data.join("database").join("nexus.db").exists());

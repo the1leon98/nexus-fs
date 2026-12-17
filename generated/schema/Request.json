@@ -1,5 +1,192 @@
 {
   "$defs": {
+    "AiProviderKindDto": {
+      "description": "Provider adapter kind (DATABASE.md 6.18).",
+      "oneOf": [
+        {
+          "const": "openai_compatible",
+          "description": "OpenAI-compatible Chat Completions API.",
+          "type": "string"
+        }
+      ]
+    },
+    "AiProviderLocalityDto": {
+      "description": "Configured locality of a provider (DATABASE.md 6.18, D-146).",
+      "oneOf": [
+        {
+          "const": "local",
+          "description": "Intended to run on this PC.",
+          "type": "string"
+        },
+        {
+          "const": "cloud",
+          "description": "A remote cloud provider.",
+          "type": "string"
+        }
+      ]
+    },
+    "AiProvidersAddParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.add`.",
+      "properties": {
+        "allow_file_content": {
+          "description": "Whether file contents may be sent to this provider. Defaults to `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "base_url": {
+          "description": "Base URL: `https://...` or a loopback `http://` URL.",
+          "type": "string"
+        },
+        "default_model": {
+          "description": "Default model name.",
+          "type": "string"
+        },
+        "display_name": {
+          "description": "Name shown to the user.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Whether the provider is enabled. Defaults to `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/AiProviderKindDto",
+          "description": "Adapter kind."
+        },
+        "locality": {
+          "$ref": "#/$defs/AiProviderLocalityDto",
+          "description": "Configured locality."
+        },
+        "provider_id": {
+          "description": "Slug of the new provider, `[a-z0-9-]{2,40}`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id",
+        "kind",
+        "display_name",
+        "base_url",
+        "default_model",
+        "locality"
+      ],
+      "type": "object"
+    },
+    "AiProvidersListParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.list`. The method takes no parameters.",
+      "type": "object"
+    },
+    "AiProvidersRemoveParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.remove`.",
+      "properties": {
+        "provider_id": {
+          "description": "Provider to remove together with its credential entry.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id"
+      ],
+      "type": "object"
+    },
+    "AiProvidersSetSecretParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.set_secret`.",
+      "properties": {
+        "provider_id": {
+          "description": "Provider whose key is stored.",
+          "type": "string"
+        },
+        "secret": {
+          "description": "The API key. It is never returned, logged, or stored in SQLite.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id",
+        "secret"
+      ],
+      "type": "object"
+    },
+    "AiProvidersUpdateParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.providers.update`. Omitted fields stay unchanged.",
+      "properties": {
+        "allow_file_content": {
+          "description": "New permission for file contents.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "base_url": {
+          "description": "New base URL.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_model": {
+          "description": "New default model.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "description": "New display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "description": "New enabled state.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AiProviderKindDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New adapter kind."
+        },
+        "locality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AiProviderLocalityDto"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New configured locality."
+        },
+        "provider_id": {
+          "description": "Provider to change.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id"
+      ],
+      "type": "object"
+    },
     "ApprovalDecision": {
       "description": "What a human chose in `approvals.decide`.",
       "oneOf": [
@@ -2886,6 +3073,91 @@
         },
         "params": {
           "$ref": "#/$defs/AuditListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.list`: configured model providers.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.list",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersListParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.add`: add a model provider.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.add",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersAddParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.update`: change a model provider.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.update",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersUpdateParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.remove`: remove a model provider and its credential entry.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.remove",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersRemoveParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.providers.set_secret`: store an API key in the credential manager.",
+      "properties": {
+        "method": {
+          "const": "ai.providers.set_secret",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiProvidersSetSecretParams"
         }
       },
       "required": [

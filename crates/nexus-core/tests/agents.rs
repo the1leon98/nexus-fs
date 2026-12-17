@@ -36,9 +36,12 @@ impl Setup {
         fs::write(folder.join(".env"), "TOKEN=test-secret-not-real\n").unwrap();
         fs::write(folder.join("notes.txt"), "0123456789abcdef").unwrap();
         fs::write(folder.join("alpha-a.txt"), "alpha in root a").unwrap();
-        let core = Core::start(CoreConfig::new("0.1.0-test", temp.path().join("data")))
-            .await
-            .unwrap();
+        let core = Core::start(
+            CoreConfig::new("0.1.0-test", temp.path().join("data")),
+            nexus_core::memory_store(),
+        )
+        .await
+        .unwrap();
         let response = core
             .handle(&user(), add_root_request(&folder))
             .await

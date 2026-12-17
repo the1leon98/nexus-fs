@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-nexus-protocol = { path = "../nexus-protocol" }
+# Only the Windows backend is enabled (D-147). Version 3.6.3 keeps `Entry::new_with_target`
+# so the Credential Manager target name is exactly `NEXUS/ai-provider/<provider_id>`.
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
 
 [lints]
 workspace = true
