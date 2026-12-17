@@ -37,6 +37,179 @@ export interface AgentProfileDto {
 }
 
 /**
+ * Parameters for `ai.cancel`.
+ */
+export interface AiCancelParams {
+  /**
+   * Identifier of the running chat request.
+   */
+  request_id: string;
+}
+
+/**
+ * Result of `ai.cancel`.
+ */
+export interface AiCancelResult {
+  /**
+   * `true` when a running request of this client was cancelled.
+   */
+  cancelled: boolean;
+  /**
+   * Identifier of the request that was addressed.
+   */
+  request_id: string;
+}
+
+/**
+ * One message of a chat request.
+ */
+export interface AiChatMessageDto {
+  /**
+   * Message text. It is treated as untrusted text and never logged or audited.
+   */
+  content: string;
+  /**
+   * `system`, `user`, or `assistant`.
+   */
+  role: string;
+}
+
+/**
+ * Parameters for `ai.chat`.
+ */
+export interface AiChatParams {
+  /**
+   * Key 3: the human confirmed sending the concrete files in this request.
+   */
+  confirmed?: boolean;
+  /**
+   * Optional context from `ai.prepare_context`; usable once and only once.
+   */
+  context_id?: string | null;
+  /**
+   * Conversation messages, oldest first.
+   */
+  messages: AiChatMessageDto[];
+  /**
+   * Model name to ask for.
+   */
+  model: string;
+  /**
+   * Provider to send the request to.
+   */
+  provider_id: string;
+  /**
+   * Client-chosen identifier of this request, used for events and `ai.cancel`.
+   */
+  request_id: string;
+}
+
+/**
+ * Result of `ai.chat`. The answer arrives as `ai.chunk`/`ai.done`/`ai.error` events.
+ */
+export interface AiChatResult {
+  /**
+   * Identifier of the accepted request.
+   */
+  request_id: string;
+}
+
+/**
+ * One file included in the context preview.
+ */
+export interface AiContextFileDto {
+  /**
+   * Size of the file in bytes.
+   */
+  bytes: number;
+  /**
+   * Content hash in the form `blake3:<hex>`.
+   */
+  hash: string;
+  /**
+   * Path relative to the root.
+   */
+  path: string;
+  /**
+   * Storage root of the file.
+   */
+  root_id: string;
+}
+
+/**
+ * One file requested for the context preview.
+ */
+export interface AiContextFileRef {
+  /**
+   * Path of the file relative to the root.
+   */
+  path: string;
+  /**
+   * Storage root that contains the file.
+   */
+  root_id: string;
+}
+
+/**
+ * Why a requested file was left out of the context preview.
+ */
+export type AiContextSkipReason = "SENSITIVE_FILE" | "BINARY_CONTENT";
+
+/**
+ * A key or confirmation that is still missing before file contents may be sent.
+ */
+export type AiMissingKey = "provider_allow_file_content" | "root_ai_cloud_allowed" | "user_confirmation";
+
+/**
+ * Parameters for `ai.prepare_context`.
+ */
+export interface AiPrepareContextParams {
+  /**
+   * Files to preview, at most 50.
+   */
+  files: AiContextFileRef[];
+  /**
+   * Provider the context is prepared for.
+   */
+  provider_id: string;
+}
+
+/**
+ * Result of `ai.prepare_context`.
+ */
+export interface AiPrepareContextResult {
+  /**
+   * Opaque identifier of the in-memory context, valid for ten minutes and once.
+   */
+  context_id: string;
+  /**
+   * Effective locality of the provider (`local` only for a loopback URL, D-146).
+   */
+  effective_locality: "local" | "cloud";
+  /**
+   * Files included in the context, with bytes and hashes.
+   */
+  files: AiContextFileDto[];
+  /**
+   * Whether sending this context would leave this PC.
+   */
+  leaves_device: boolean;
+  /**
+   * Keys or confirmation that are still missing for sending these files.
+   */
+  missing_keys: AiMissingKey[];
+  provider: AiProviderDto;
+  /**
+   * Files skipped because of the protection list or non-text content.
+   */
+  skipped: AiSkippedFileDto[];
+  /**
+   * Total bytes of all included files.
+   */
+  total_bytes: number;
+}
+
+/**
  * An AI provider as the desktop client sees it.
  */
 export interface AiProviderDto {
@@ -283,6 +456,24 @@ export interface AiProvidersUpdateParams {
  */
 export interface AiProvidersUpdateResult {
   provider: AiProviderDto;
+}
+
+/**
+ * One requested file that was skipped in the context preview.
+ */
+export interface AiSkippedFileDto {
+  /**
+   * Path relative to the root.
+   */
+  path: string;
+  /**
+   * Why the file was skipped. No content or hash is included.
+   */
+  reason: "SENSITIVE_FILE" | "BINARY_CONTENT";
+  /**
+   * Storage root of the file.
+   */
+  root_id: string;
 }
 
 /**
@@ -2769,6 +2960,18 @@ export type Request =
   | {
       method: "ai.providers.test";
       params: AiProvidersTestParams;
+    }
+  | {
+      method: "ai.prepare_context";
+      params: AiPrepareContextParams;
+    }
+  | {
+      method: "ai.chat";
+      params: AiChatParams;
+    }
+  | {
+      method: "ai.cancel";
+      params: AiCancelParams;
     };
 
 /**
@@ -3013,12 +3216,28 @@ export type Response =
   | {
       method: "ai.providers.test";
       result: AiProvidersTestResult;
+    }
+  | {
+      method: "ai.prepare_context";
+      result: AiPrepareContextResult;
+    }
+  | {
+      method: "ai.chat";
+      result: AiChatResult;
+    }
+  | {
+      method: "ai.cancel";
+      result: AiCancelResult;
     };
 
 /**
  * A storage root.
  */
 export interface RootDto {
+  /**
+   * Whether file contents of this root may be sent to cloud AI providers (SECURITY.md 8).
+   */
+  ai_cloud_allowed: boolean;
   /**
    * Time when the root was added, in Unix milliseconds.
    */
@@ -3144,7 +3363,11 @@ export interface RootsRemoveResult {
  */
 export interface RootsUpdateParams {
   /**
-   * New name, 1 to 100 characters.
+   * New value of the cloud-content switch. Only `user:desktop` may change it.
+   */
+  ai_cloud_allowed?: boolean | null;
+  /**
+   * Name, 1 to 100 characters. It stays unchanged when only other fields are changed.
    */
   display_name: string;
   /**
@@ -3444,6 +3667,18 @@ export type RpcRequest = {
   | {
       method: "ai.providers.test";
       params: AiProvidersTestParams;
+    }
+  | {
+      method: "ai.prepare_context";
+      params: AiPrepareContextParams;
+    }
+  | {
+      method: "ai.chat";
+      params: AiChatParams;
+    }
+  | {
+      method: "ai.cancel";
+      params: AiCancelParams;
     }
 );
 

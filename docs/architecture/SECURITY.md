@@ -193,12 +193,20 @@ Drei Schlüssel, alle müssen offen sein (ARCHITECTURE.md 8.2):
 2. Root jeder betroffenen Datei: `ai_cloud_allowed = 1` (Standard 0).
 3. Mensch bestätigt die konkrete Anfrage mit sichtbarer Liste (Dateien, Bytes, Anbieter).
 
-Zusätzlich: Schutzliste (3) gilt immer. Pro Anfrage max. 200 KB Dateiinhalt (Einstellung).
-Audit-Event `cloud_transfer` mit Dateiliste, Hashes, Bytes, Anbieter, Modell.
+Zusätzlich: Schutzliste (3) gilt immer. Pro Anfrage max. 200 KB Dateiinhalt (Einstellung `ai.max_context_bytes`,
+Standard 200 KiB, höchstens 8 MiB; Überschreitung ist `TOO_LARGE`). `ai.prepare_context` hält den Kontext nur im
+Speicher von `nexusd` (keine Datei, keine SQLite-Zeile), zehn Minuten und einmal benutzbar; geschützte Dateien werden
+ohne Inhalt und ohne Hash als `SENSITIVE_FILE` übersprungen, Nicht-UTF-8 als `BINARY_CONTENT`. `ai.chat` prüft
+**direkt vor dem Senden im Core** erneut alle Schlüssel (Anbieter `allow_file_content`, jeder betroffene Root
+`ai_cloud_allowed`, `confirmed = true`) und die Datei-Hashes (`CONFLICT` bei Änderung). Fehlt ein Schlüssel, antwortet
+der Core mit `CLOUD_TRANSFER_DENIED` und `details.missing_keys`; es wird nichts gesendet und keine Verbindung geöffnet
+(SEC-22). Audit-Event `cloud_transfer` mit Dateiliste, Hashes, Bytes, Anbieter, Modell; lokal `provider_used` – nie
+Dateiinhalt, Chattext oder Schlüssel. Das Request-Log schwärzt das Feld `content` jeder Chat-Nachricht zentral.
 Lokale Anbieter (`locality=local` **und** Loopback-URL) brauchen nur Schlüssel 1 (`allow_file_content = 1` am
 Anbieter); Schlüssel 2 und 3 entfallen, weil nichts den PC verlässt. Die Vorschau „Before you send“ wird trotzdem
 immer angezeigt. Ein als `local` konfigurierter Anbieter mit Nicht-Loopback-URL wird überall wie `cloud` behandelt
-(`effective_locality = cloud`, D-146).
+(`effective_locality = cloud`, D-146). SSE-Zeilen (64 KiB), gestreamte Antworten (4 MiB) und `/v1/models`-Antworten
+(1 MiB) sind begrenzt und enden bei Überschreitung mit einem Fehler statt unbegrenztem Speicher.
 
 ## 9. Wiederherstellungsstrategie (Undo ist kein Backup)
 
@@ -222,7 +230,7 @@ Papierkorb → Undo, DB-Sicherung → Rückspielen.
 Protokolliert wird (DATABASE.md 6.14): jeder Agenten-Werkzeugaufruf (Werkzeug, Parameter ohne Inhalt,
 Ergebnis-Code), jede ausgeführte/fehlgeschlagene Operation, jede Ablehnung wegen Rechten, jede
 Freigabeentscheidung, jede Änderung an Rechten, Einstellungen, Roots, Anbietern, jede KI-Anfrage.
-Nicht protokolliert: Dateiinhalte, Secrets, Prompt-Texte (nur Länge + Hash).
+Nicht protokolliert: Dateiinhalte, Secrets, Prompt-Texte/Chatnachrichten (weder im Log noch im Audit).
 Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-App (Sprint 8).
 
 ## 11. Tauri / WebView

@@ -1,8 +1,10 @@
-//! Types for `ai.providers.*`: configured model providers (API.md 5, S7-01).
+//! Types for `ai.*`: configured model providers, context previews and chat (API.md 5, S7-01/S7-02/S7-03).
 //!
 //! API keys never appear in these types. `AiProviderDto` only reports `has_secret`.
 
 use serde::{Deserialize, Serialize};
+
+use crate::ids::RootId;
 
 /// Provider adapter kind (DATABASE.md 6.18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -185,4 +187,145 @@ pub struct AiProvidersTestResult {
     pub models: Vec<String>,
     /// Time the test took in milliseconds.
     pub duration_ms: u64,
+}
+
+/// One file requested for the context preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiContextFileRef {
+    /// Storage root that contains the file.
+    pub root_id: RootId,
+    /// Path of the file relative to the root.
+    pub path: String,
+}
+
+/// Parameters for `ai.prepare_context`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiPrepareContextParams {
+    /// Provider the context is prepared for.
+    pub provider_id: String,
+    /// Files to preview, at most 50.
+    pub files: Vec<AiContextFileRef>,
+}
+
+/// Why a requested file was left out of the context preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AiContextSkipReason {
+    /// The path matches the central sensitive-file protection list.
+    SensitiveFile,
+    /// The file is not valid UTF-8 text (or contains NUL bytes).
+    BinaryContent,
+}
+
+/// One file included in the context preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiContextFileDto {
+    /// Storage root of the file.
+    pub root_id: RootId,
+    /// Path relative to the root.
+    pub path: String,
+    /// Size of the file in bytes.
+    pub bytes: u64,
+    /// Content hash in the form `blake3:<hex>`.
+    pub hash: String,
+}
+
+/// One requested file that was skipped in the context preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiSkippedFileDto {
+    /// Storage root of the file.
+    pub root_id: RootId,
+    /// Path relative to the root.
+    pub path: String,
+    /// Why the file was skipped. No content or hash is included.
+    pub reason: AiContextSkipReason,
+}
+
+/// A key or confirmation that is still missing before file contents may be sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AiMissingKey {
+    /// Key 1: `allow_file_content` on the provider (D-146).
+    ProviderAllowFileContent,
+    /// Key 2: `ai_cloud_allowed` on a storage root for cloud transfers.
+    RootAiCloudAllowed,
+    /// Key 3: the human confirmed this concrete request for a cloud transfer.
+    UserConfirmation,
+}
+
+/// Result of `ai.prepare_context`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiPrepareContextResult {
+    /// Opaque identifier of the in-memory context, valid for ten minutes and once.
+    pub context_id: String,
+    /// The provider the preview was built for.
+    pub provider: AiProviderDto,
+    /// Files included in the context, with bytes and hashes.
+    pub files: Vec<AiContextFileDto>,
+    /// Files skipped because of the protection list or non-text content.
+    pub skipped: Vec<AiSkippedFileDto>,
+    /// Total bytes of all included files.
+    pub total_bytes: u64,
+    /// Effective locality of the provider (`local` only for a loopback URL, D-146).
+    pub effective_locality: AiProviderLocalityDto,
+    /// Whether sending this context would leave this PC.
+    pub leaves_device: bool,
+    /// Keys or confirmation that are still missing for sending these files.
+    pub missing_keys: Vec<AiMissingKey>,
+}
+
+/// One message of a chat request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatMessageDto {
+    /// `system`, `user`, or `assistant`.
+    pub role: String,
+    /// Message text. It is treated as untrusted text and never logged or audited.
+    pub content: String,
+}
+
+/// Parameters for `ai.chat`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiChatParams {
+    /// Client-chosen identifier of this request, used for events and `ai.cancel`.
+    pub request_id: String,
+    /// Provider to send the request to.
+    pub provider_id: String,
+    /// Model name to ask for.
+    pub model: String,
+    /// Conversation messages, oldest first.
+    pub messages: Vec<AiChatMessageDto>,
+    /// Optional context from `ai.prepare_context`; usable once and only once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_id: Option<String>,
+    /// Key 3: the human confirmed sending the concrete files in this request.
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+/// Result of `ai.chat`. The answer arrives as `ai.chunk`/`ai.done`/`ai.error` events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiChatResult {
+    /// Identifier of the accepted request.
+    pub request_id: String,
+}
+
+/// Parameters for `ai.cancel`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiCancelParams {
+    /// Identifier of the running chat request.
+    pub request_id: String,
+}
+
+/// Result of `ai.cancel`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AiCancelResult {
+    /// Identifier of the request that was addressed.
+    pub request_id: String,
+    /// `true` when a running request of this client was cancelled.
+    pub cancelled: bool,
 }

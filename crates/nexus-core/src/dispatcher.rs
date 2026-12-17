@@ -91,7 +91,10 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "ai.providers.update"
         | "ai.providers.remove"
         | "ai.providers.set_secret"
-        | "ai.providers.test" => MethodPolicy::DesktopOnly,
+        | "ai.providers.test"
+        | "ai.prepare_context"
+        | "ai.chat"
+        | "ai.cancel" => MethodPolicy::DesktopOnly,
         "files.list" | "files.get_metadata" | "files.read" => MethodPolicy::Root(Permission::Read),
         "files.create" => MethodPolicy::Root(Permission::Create),
         "files.edit" => MethodPolicy::Root(Permission::Modify),
@@ -438,6 +441,13 @@ async fn dispatch_inner(
         Request::AiProvidersTest(params) => ai::providers_test(core, context, params)
             .await
             .map(Response::AiProvidersTest),
+        Request::AiPrepareContext(params) => ai::prepare_context(core, context, params)
+            .await
+            .map(Response::AiPrepareContext),
+        Request::AiChat(params) => ai::chat(core, context, params).await.map(Response::AiChat),
+        Request::AiCancel(params) => ai::cancel(core, context, params)
+            .await
+            .map(Response::AiCancel),
     }
 }
 
@@ -631,6 +641,7 @@ const fn changes(request: &Request) -> bool {
             | Request::ApprovalsList(_)
             | Request::AuditList(_)
             | Request::AiProvidersList(_)
+            | Request::AiPrepareContext(_)
     )
 }
 
@@ -662,6 +673,9 @@ mod tests {
             "ai.providers.remove",
             "ai.providers.set_secret",
             "ai.providers.test",
+            "ai.prepare_context",
+            "ai.chat",
+            "ai.cancel",
         ] {
             assert_eq!(policy(method), Some(MethodPolicy::DesktopOnly), "{method}");
         }

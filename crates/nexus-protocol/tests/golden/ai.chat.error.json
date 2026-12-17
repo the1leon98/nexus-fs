@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "A file changed since the context preview; prepare a new preview",
+    "data": {
+      "nexus_code": "CONFLICT",
+      "retryable": false,
+      "details": {
+        "reason": "context_changed"
+      }
+    }
+  }
+}

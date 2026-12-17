@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Why a requested file was left out of the context preview.",
+  "oneOf": [
+    {
+      "const": "SENSITIVE_FILE",
+      "description": "The path matches the central sensitive-file protection list.",
+      "type": "string"
+    },
+    {
+      "const": "BINARY_CONTENT",
+      "description": "The file is not valid UTF-8 text (or contains NUL bytes).",
+      "type": "string"
+    }
+  ],
+  "title": "AiContextSkipReason"
+}

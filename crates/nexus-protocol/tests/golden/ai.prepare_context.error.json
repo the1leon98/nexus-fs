@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "File contents may not be sent to this provider",
+    "data": {
+      "nexus_code": "CLOUD_TRANSFER_DENIED",
+      "retryable": false,
+      "details": {
+        "missing_keys": [
+          "root_ai_cloud_allowed"
+        ]
+      }
+    }
+  }
+}

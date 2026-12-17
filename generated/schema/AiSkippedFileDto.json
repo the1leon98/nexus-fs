@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "AiContextSkipReason": {
+      "description": "Why a requested file was left out of the context preview.",
+      "oneOf": [
+        {
+          "const": "SENSITIVE_FILE",
+          "description": "The path matches the central sensitive-file protection list.",
+          "type": "string"
+        },
+        {
+          "const": "BINARY_CONTENT",
+          "description": "The file is not valid UTF-8 text (or contains NUL bytes).",
+          "type": "string"
+        }
+      ]
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One requested file that was skipped in the context preview.",
+  "properties": {
+    "path": {
+      "description": "Path relative to the root.",
+      "type": "string"
+    },
+    "reason": {
+      "$ref": "#/$defs/AiContextSkipReason",
+      "description": "Why the file was skipped. No content or hash is included."
+    },
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "Storage root of the file."
+    }
+  },
+  "required": [
+    "root_id",
+    "path",
+    "reason"
+  ],
+  "title": "AiSkippedFileDto",
+  "type": "object"
+}

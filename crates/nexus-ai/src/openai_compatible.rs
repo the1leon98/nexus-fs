@@ -20,12 +20,16 @@ use crate::provider::{
     ChatChunk, ChatMessage, ChatRequest, Provider, ProviderFuture, ProviderHealth, ProviderInfo,
 };
 use crate::secrets::SecretStore;
-use crate::sse::{SseEvent, SseParser};
+use crate::sse::{SseError, SseEvent, SseParser};
 
 /// Timeout for establishing a connection, in seconds (API.md 7).
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Total timeout for one request including streaming, in seconds (API.md 7).
 pub const DEFAULT_TOTAL_TIMEOUT: Duration = Duration::from_secs(300);
+/// Largest accepted complete response body of `GET /v1/models`.
+pub const MAX_MODELS_RESPONSE_BYTES: usize = 1024 * 1024;
+/// Largest accepted complete streaming response in bytes (S7-02 review, S7-03).
+pub const MAX_SSE_STREAM_BYTES: usize = 4 * 1024 * 1024;
 /// Capacity of the chunk channel between the stream task and the caller.
 const CHUNK_BUFFER: usize = 16;
 
@@ -130,10 +134,9 @@ impl Provider for OpenAiCompatibleProvider {
             if !response.status().is_success() {
                 return Err(status_error(response.status()));
             }
-            let parsed: ModelsResponse = tokio::time::timeout_at(deadline, response.json())
-                .await
-                .map_err(|_| timeout_error())?
-                .map_err(|_| invalid_response_error())?;
+            let body = read_limited_body(response, deadline, MAX_MODELS_RESPONSE_BYTES).await?;
+            let parsed: ModelsResponse =
+                serde_json::from_slice(&body).map_err(|_| invalid_response_error())?;
             Ok(parsed.data.into_iter().map(|entry| entry.id).collect())
         })
     }
@@ -231,6 +234,26 @@ async fn send_with_deadline(
     }
 }
 
+async fn read_limited_body(
+    mut response: reqwest::Response,
+    deadline: Instant,
+    limit: usize,
+) -> Result<Vec<u8>, NexusError> {
+    let mut body = Vec::new();
+    loop {
+        let chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
+            Err(_) => return Err(timeout_error()),
+            Ok(Ok(Some(chunk))) => chunk,
+            Ok(Ok(None)) => return Ok(body),
+            Ok(Err(_)) => return Err(invalid_response_error()),
+        };
+        if body.len().saturating_add(chunk.len()) > limit {
+            return Err(response_too_large_error());
+        }
+        body.extend_from_slice(&chunk);
+    }
+}
+
 async fn stream_response(
     mut response: reqwest::Response,
     sender: mpsc::Sender<ChatChunk>,
@@ -238,6 +261,7 @@ async fn stream_response(
 ) {
     let mut parser = SseParser::new();
     let mut usage: Option<Value> = None;
+    let mut total_bytes = 0_usize;
     loop {
         let chunk = tokio::select! {
             () = sender.closed() => return,
@@ -251,10 +275,10 @@ async fn stream_response(
                     Ok(Ok(None)) => {
                         let outcome = match parser.finish() {
                             Ok(events) => process_events(events, &mut usage, &sender).await,
-                            Err(_) => {
+                            Err(error) => {
                                 let _ = sender
                                     .send(ChatChunk::Error {
-                                        error: invalid_response_error(),
+                                        error: sse_error(error),
                                     })
                                     .await;
                                 return;
@@ -277,12 +301,21 @@ async fn stream_response(
                 }
             }
         };
+        if total_bytes.saturating_add(chunk.len()) > MAX_SSE_STREAM_BYTES {
+            let _ = sender
+                .send(ChatChunk::Error {
+                    error: response_too_large_error(),
+                })
+                .await;
+            return;
+        }
+        total_bytes += chunk.len();
         let events = match parser.push(&chunk) {
             Ok(events) => events,
-            Err(_) => {
+            Err(error) => {
                 let _ = sender
                     .send(ChatChunk::Error {
-                        error: invalid_response_error(),
+                        error: sse_error(error),
                     })
                     .await;
                 return;
@@ -373,6 +406,21 @@ fn invalid_response_error() -> NexusError {
         "The AI provider returned an invalid response",
     )
     .with_details(json!({ "reason": "invalid_response" }))
+}
+
+fn response_too_large_error() -> NexusError {
+    NexusError::new(
+        ErrorCode::TooLarge,
+        "The AI provider response exceeds the size limit",
+    )
+    .with_details(json!({ "reason": "response_too_large" }))
+}
+
+fn sse_error(error: SseError) -> NexusError {
+    match error {
+        SseError::InvalidUtf8 => invalid_response_error(),
+        SseError::LineTooLarge => response_too_large_error(),
+    }
 }
 
 fn network_error() -> NexusError {

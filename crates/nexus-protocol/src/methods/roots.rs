@@ -50,6 +50,8 @@ pub struct RootDto {
     pub free_bytes: Option<u64>,
     /// Size of the volume in bytes, or `null` if it is offline.
     pub total_bytes: Option<u64>,
+    /// Whether file contents of this root may be sent to cloud AI providers (SECURITY.md 8).
+    pub ai_cloud_allowed: bool,
     /// Time when the root was added, in Unix milliseconds.
     pub created_at: i64,
 }
@@ -97,8 +99,11 @@ pub struct RootsCreateManagedParams {
 pub struct RootsUpdateParams {
     /// The root to change.
     pub root_id: RootId,
-    /// New name, 1 to 100 characters.
+    /// Name, 1 to 100 characters. It stays unchanged when only other fields are changed.
     pub display_name: String,
+    /// New value of the cloud-content switch. Only `user:desktop` may change it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_cloud_allowed: Option<bool>,
 }
 
 /// Parameters for `roots.remove`.

@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "AiContextFileRef": {
+      "additionalProperties": false,
+      "description": "One file requested for the context preview.",
+      "properties": {
+        "path": {
+          "description": "Path of the file relative to the root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "Storage root that contains the file."
+        }
+      },
+      "required": [
+        "root_id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ai.prepare_context`.",
+  "properties": {
+    "files": {
+      "description": "Files to preview, at most 50.",
+      "items": {
+        "$ref": "#/$defs/AiContextFileRef"
+      },
+      "type": "array"
+    },
+    "provider_id": {
+      "description": "Provider the context is prepared for.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider_id",
+    "files"
+  ],
+  "title": "AiPrepareContextParams",
+  "type": "object"
+}

@@ -1,7 +1,18 @@
-//! AI provider management and orchestration (API.md 5, SECURITY.md 7 and 8, D-146, D-147, S7-01).
+//! AI provider management and orchestration (API.md 5, SECURITY.md 7 and 8, D-146, D-147, S7-01/S7-03).
 //!
 //! Providers are stored in `ai_providers`; API keys live only in the [`SecretStore`] handed to
 //! [`crate::Core::start`]. The key is never returned, logged, audited or written to SQLite.
+//! Context previews live only in memory, expire after ten minutes and are usable once.
+
+mod chat;
+mod context;
+
+pub(crate) use chat::{cancel, chat};
+pub(crate) use context::prepare_context;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::task::AbortHandle;
 
 use nexus_ai::Provider as _;
 use nexus_db::repo::ai_providers::{
@@ -13,7 +24,7 @@ use nexus_protocol::{
     AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
     AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
     AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
-    ErrorCode, NexusError,
+    ErrorCode, NexusError, RootId, SessionId,
 };
 use serde_json::json;
 
@@ -29,6 +40,228 @@ const MAX_DISPLAY_NAME_CHARS: usize = 100;
 const MAX_MODEL_CHARS: usize = 200;
 /// Longest accepted API key.
 const MAX_SECRET_CHARS: usize = 8192;
+/// Maximum number of files in one `ai.prepare_context` request.
+pub(crate) const MAX_CONTEXT_FILES: usize = 50;
+/// Lifetime of an in-memory context package: 10 minutes.
+pub(crate) const AI_CONTEXT_TTL_MS: i64 = 10 * 60 * 1000;
+
+/// One file inside a context package kept only in memory.
+#[derive(Debug, Clone)]
+pub(crate) struct StoredContextItem {
+    pub(crate) root_id: RootId,
+    pub(crate) path: String,
+    pub(crate) hash: String,
+    pub(crate) bytes: u64,
+    pub(crate) content: String,
+}
+
+/// A context package created by `ai.prepare_context`.
+#[derive(Debug, Clone)]
+pub(crate) struct StoredContext {
+    pub(crate) provider_id: String,
+    pub(crate) expires_at_ms: i64,
+    pub(crate) items: Vec<StoredContextItem>,
+}
+
+/// Result of taking a context package out of the in-memory store.
+#[derive(Debug)]
+pub(crate) enum TakeContext {
+    /// The context existed and was not expired; it has been removed.
+    Found(StoredContext),
+    /// The context existed but its ten minutes have passed; it has been removed.
+    Expired,
+    /// No context with this identifier exists (never existed or already used).
+    Missing,
+}
+
+#[derive(Debug)]
+struct ActiveChat {
+    owner: SessionId,
+    abort: Option<AbortHandle>,
+}
+
+#[derive(Debug, Default)]
+struct ChatRegistry {
+    active: HashMap<String, ActiveChat>,
+    by_session: HashMap<SessionId, String>,
+}
+
+/// In-memory state of the AI module: context packages and running chat requests.
+///
+/// Nothing here is written to SQLite or to disk.
+#[derive(Debug, Default)]
+pub(crate) struct AiState {
+    contexts: Mutex<HashMap<String, StoredContext>>,
+    chats: Mutex<ChatRegistry>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl AiState {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Stores a context package and returns its opaque identifier.
+    pub(crate) fn store_context(
+        &self,
+        provider_id: String,
+        expires_at_ms: i64,
+        items: Vec<StoredContextItem>,
+    ) -> String {
+        let context_id = SessionId::new().to_string();
+        let now_ms = expires_at_ms.saturating_sub(AI_CONTEXT_TTL_MS);
+        let mut contexts = lock(&self.contexts);
+        contexts.retain(|_, context| context.expires_at_ms > now_ms);
+        contexts.insert(
+            context_id.clone(),
+            StoredContext {
+                provider_id,
+                expires_at_ms,
+                items,
+            },
+        );
+        context_id
+    }
+
+    /// Removes and returns a context package once; expired entries are never returned.
+    pub(crate) fn take_context(&self, context_id: &str, now_ms: i64) -> TakeContext {
+        let Some(context) = lock(&self.contexts).remove(context_id) else {
+            return TakeContext::Missing;
+        };
+        if now_ms >= context.expires_at_ms {
+            TakeContext::Expired
+        } else {
+            TakeContext::Found(context)
+        }
+    }
+
+    /// Reserves the one running chat slot of a client session.
+    pub(crate) fn reserve_chat(
+        self: &Arc<Self>,
+        session: SessionId,
+        request_id: &str,
+    ) -> Result<ChatReservation> {
+        let mut chats = lock(&self.chats);
+        if chats.by_session.contains_key(&session) {
+            return Err(NexusError::new(
+                ErrorCode::Conflict,
+                "This client already has a running AI request",
+            )
+            .with_details(json!({ "reason": "chat_in_progress" })));
+        }
+        if chats.active.contains_key(request_id) {
+            return Err(NexusError::new(
+                ErrorCode::Conflict,
+                "This request identifier is already in use",
+            )
+            .with_details(json!({ "reason": "request_id_in_use" })));
+        }
+        chats.active.insert(
+            request_id.to_owned(),
+            ActiveChat {
+                owner: session,
+                abort: None,
+            },
+        );
+        chats.by_session.insert(session, request_id.to_owned());
+        Ok(ChatReservation {
+            state: Arc::clone(self),
+            session,
+            request_id: request_id.to_owned(),
+            committed: false,
+        })
+    }
+
+    fn release_reservation(&self, session: SessionId, request_id: &str) {
+        let mut chats = lock(&self.chats);
+        if chats
+            .active
+            .get(request_id)
+            .is_some_and(|active| active.owner == session && active.abort.is_none())
+        {
+            chats.active.remove(request_id);
+        }
+        if chats
+            .by_session
+            .get(&session)
+            .is_some_and(|id| id == request_id)
+        {
+            chats.by_session.remove(&session);
+        }
+    }
+
+    /// Removes the active entry when a stream task ends normally.
+    pub(crate) fn finish_chat(&self, session: SessionId, request_id: &str) {
+        let mut chats = lock(&self.chats);
+        if chats
+            .active
+            .get(request_id)
+            .is_some_and(|active| active.owner == session)
+        {
+            chats.active.remove(request_id);
+        }
+        if chats
+            .by_session
+            .get(&session)
+            .is_some_and(|id| id == request_id)
+        {
+            chats.by_session.remove(&session);
+        }
+    }
+
+    /// Cancels a running chat request of this session and returns its abort handle.
+    pub(crate) fn cancel_chat(&self, session: SessionId, request_id: &str) -> Option<AbortHandle> {
+        let mut chats = lock(&self.chats);
+        let owns_request = chats
+            .active
+            .get(request_id)
+            .is_some_and(|active| active.owner == session);
+        if !owns_request {
+            return None;
+        }
+        let abort = chats.active.remove(request_id)?.abort;
+        if chats
+            .by_session
+            .get(&session)
+            .is_some_and(|id| id == request_id)
+        {
+            chats.by_session.remove(&session);
+        }
+        abort
+    }
+}
+
+/// Reservation of the single chat slot of a client; released on drop unless committed.
+pub(crate) struct ChatReservation {
+    state: Arc<AiState>,
+    session: SessionId,
+    request_id: String,
+    committed: bool,
+}
+
+impl ChatReservation {
+    pub(crate) fn commit(mut self, abort: AbortHandle) {
+        self.committed = true;
+        let mut chats = lock(&self.state.chats);
+        if let Some(active) = chats.active.get_mut(&self.request_id) {
+            active.abort = Some(abort);
+        }
+    }
+}
+
+impl Drop for ChatReservation {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.state
+                .release_reservation(self.session, &self.request_id);
+        }
+    }
+}
 
 /// `ai.providers.list`
 pub(crate) async fn providers_list(

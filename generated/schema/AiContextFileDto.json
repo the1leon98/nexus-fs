@@ -1,0 +1,38 @@
+{
+  "$defs": {
+    "RootId": {
+      "description": "Identifier of a configured storage root.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One file included in the context preview.",
+  "properties": {
+    "bytes": {
+      "description": "Size of the file in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "hash": {
+      "description": "Content hash in the form `blake3:<hex>`.",
+      "type": "string"
+    },
+    "path": {
+      "description": "Path relative to the root.",
+      "type": "string"
+    },
+    "root_id": {
+      "$ref": "#/$defs/RootId",
+      "description": "Storage root of the file."
+    }
+  },
+  "required": [
+    "root_id",
+    "path",
+    "bytes",
+    "hash"
+  ],
+  "title": "AiContextFileDto",
+  "type": "object"
+}

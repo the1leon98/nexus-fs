@@ -808,6 +808,7 @@ function addRoot(path: string, displayName?: string | null): RootDto {
     status: "online",
     free_bytes: 107374182400,
     total_bytes: 512110190592,
+    ai_cloud_allowed: false,
     created_at: 1796544000000,
   };
 }
@@ -824,6 +825,7 @@ function createManagedRoot(): RootDto {
     status: "online",
     free_bytes: 107374182400,
     total_bytes: 512110190592,
+    ai_cloud_allowed: false,
     created_at: 1796544000000,
   };
 }

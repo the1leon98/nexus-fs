@@ -31,6 +31,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   returns success, model list and duration and writes `provider_used` audit without content. Tests
   use only a local mock server on `127.0.0.1`; SEC-23 checks logs, answers, audit and SQLite bytes
   for the placeholder key.
+- AI context preview and chat (S7-03): the desktop-only methods `ai.prepare_context`, `ai.chat` and
+  `ai.cancel` with golden files and generated schemas/types. `ai.prepare_context` reads at most
+  50 files through `RootHandle`/`ScopedPath`, skips protected files (`SENSITIVE_FILE`) and non-UTF-8
+  files (`BINARY_CONTENT`) without content or hash, applies `ai.max_context_bytes` (default 200 KiB)
+  and keeps the context only in memory for ten minutes, usable once. `roots.update` can change the
+  new root field `ai_cloud_allowed` only as `user:desktop` (audited as `settings_changed`).
+  `ai.chat` re-checks all three keys (provider `allow_file_content`, every involved root
+  `ai_cloud_allowed`, `confirmed`) directly before sending, denies with `CLOUD_TRANSFER_DENIED`
+  and `missing_keys` without opening a connection (SEC-22), and returns `CONFLICT` when a file
+  changed since the preview. Streamed answers go through `ai.chunk`/`ai.done`/`ai.error`;
+  `ai.cancel` stops the running request and only one request runs per client. Audits `cloud_transfer`
+  (cloud) or `provider_used` (local) contain hashes, bytes, provider and model but never file
+  contents or chat text; chat messages use `content`, which the central request logger redacts.
+  SSE lines (64 KiB), streamed responses (4 MiB) and `/v1/models` responses (1 MiB) are bounded with
+  `TOO_LARGE` errors. Tests cover SEC-22 with a connection-counting mock server on `127.0.0.1`, every
+  missing key, local loopback and non-loopback providers, changed files, single use and expiry,
+  `.env` skipping, size limits, permissions, audit and log redaction.
 
 ## [0.1.0-dev.6] - 2026-12-17
 

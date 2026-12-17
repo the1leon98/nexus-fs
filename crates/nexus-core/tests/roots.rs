@@ -272,6 +272,7 @@ async fn root_can_be_renamed() {
         Request::RootsUpdate(RootsUpdateParams {
             root_id,
             display_name: name.to_owned(),
+            ai_cloud_allowed: None,
         })
     };
 
@@ -321,6 +322,7 @@ async fn changes_are_audited_and_rejections_leave_no_trace() {
     let rename = Request::RootsUpdate(RootsUpdateParams {
         root_id,
         display_name: "b".to_owned(),
+        ai_cloud_allowed: None,
     });
     setup.user(rename).await.unwrap();
     let remove = Request::RootsRemove(RootsRemoveParams { root_id });
@@ -356,6 +358,7 @@ async fn agents_neither_manage_nor_see_roots() {
             Request::RootsUpdate(RootsUpdateParams {
                 root_id,
                 display_name: "x".to_owned(),
+                ai_cloud_allowed: None,
             }),
             Request::RootsRemove(RootsRemoveParams { root_id }),
             Request::VolumesList(VolumesListParams {}),

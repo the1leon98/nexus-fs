@@ -8,10 +8,13 @@ use crate::error::{ErrorCode, NexusError, NexusErrorData};
 use crate::events::Event;
 use crate::ids::{FileId, OperationId, RootId, SessionId};
 use crate::methods::ai::{
-    AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
-    AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
-    AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
+    AiCancelParams, AiCancelResult, AiChatMessageDto, AiChatParams, AiChatResult, AiContextFileDto,
+    AiContextFileRef, AiContextSkipReason, AiMissingKey, AiPrepareContextParams,
+    AiPrepareContextResult, AiProviderDto, AiProviderKindDto, AiProviderLocalityDto,
+    AiProvidersAddParams, AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult,
+    AiProvidersRemoveParams, AiProvidersRemoveResult, AiProvidersSetSecretParams,
+    AiProvidersSetSecretResult, AiProvidersTestParams, AiProvidersTestResult,
+    AiProvidersUpdateParams, AiProvidersUpdateResult, AiSkippedFileDto,
 };
 use crate::methods::approvals::{
     ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
@@ -320,6 +323,24 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ),
         ("AiProvidersTestParams", schema_for!(AiProvidersTestParams)),
         ("AiProvidersTestResult", schema_for!(AiProvidersTestResult)),
+        ("AiContextFileRef", schema_for!(AiContextFileRef)),
+        (
+            "AiPrepareContextParams",
+            schema_for!(AiPrepareContextParams),
+        ),
+        ("AiContextSkipReason", schema_for!(AiContextSkipReason)),
+        ("AiContextFileDto", schema_for!(AiContextFileDto)),
+        ("AiSkippedFileDto", schema_for!(AiSkippedFileDto)),
+        ("AiMissingKey", schema_for!(AiMissingKey)),
+        (
+            "AiPrepareContextResult",
+            schema_for!(AiPrepareContextResult),
+        ),
+        ("AiChatMessageDto", schema_for!(AiChatMessageDto)),
+        ("AiChatParams", schema_for!(AiChatParams)),
+        ("AiChatResult", schema_for!(AiChatResult)),
+        ("AiCancelParams", schema_for!(AiCancelParams)),
+        ("AiCancelResult", schema_for!(AiCancelResult)),
         ("Request", schema_for!(Request)),
         ("Response", schema_for!(Response)),
         ("JsonRpcVersion", schema_for!(JsonRpcVersion)),

@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ai.prepare_context",
+  "params": {
+    "provider_id": "local-ollama",
+    "files": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "path": "docs\\Übersicht.txt"
+      }
+    ]
+  }
+}

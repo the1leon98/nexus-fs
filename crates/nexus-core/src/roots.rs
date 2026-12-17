@@ -14,9 +14,9 @@ use nexus_filesystem::{
     canonical_dir, ensure_dir_exists, read_dir, volume_by_id, volume_for_path,
 };
 use nexus_protocol::{
-    ErrorCode, FsType, NexusError, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
-    RootsCreateManagedParams, RootsListResult, RootsRemoveParams, RootsRemoveResult,
-    RootsUpdateParams, VolumeDto, VolumesListResult,
+    ErrorCode, FsType, NexusError, Principal, RootDto, RootId, RootKind, RootStatus,
+    RootsAddParams, RootsCreateManagedParams, RootsListResult, RootsRemoveParams,
+    RootsRemoveResult, RootsUpdateParams, VolumeDto, VolumesListResult,
 };
 use serde_json::json;
 
@@ -424,6 +424,13 @@ pub(crate) async fn update(
     context: &RequestContext,
     params: RootsUpdateParams,
 ) -> Result<RootDto> {
+    // Changing the cloud-content switch is reserved for the desktop human (S7-03, SECURITY.md 8),
+    // even though renaming a root stays open to every user principal.
+    if params.ai_cloud_allowed.is_some() && context.principal != Principal::UserDesktop {
+        return Err(
+            permissions::deny(core, context, "roots.update", Some(params.root_id), None).await,
+        );
+    }
     let name = valid_name(&params.display_name)?;
     core.db
         .write(async |conn| {
@@ -437,10 +444,22 @@ pub(crate) async fn update(
                 "to": name,
             });
             root.display_name.clone_from(&name);
+            if let Some(allowed) = params.ai_cloud_allowed {
+                root.ai_cloud_allowed = allowed;
+            }
             root.updated_at = now_ms();
             root_repo::update(conn, &root).await?;
             let volume = volume_repo::get(conn, &root.volume_id).await?;
             audit::root_changed(conn, context, last_path(&root, volume.as_ref()), details).await?;
+            if let Some(allowed) = params.ai_cloud_allowed {
+                audit::settings_changed(
+                    conn,
+                    context,
+                    format!("roots.{}.ai_cloud_allowed", root.root_id),
+                    json!(allowed),
+                )
+                .await?;
+            }
             Ok(Ok(()))
         })
         .await
@@ -634,6 +653,7 @@ fn dto(
         status,
         free_bytes: info.map(|info| info.free_bytes),
         total_bytes: info.map(|info| info.total_bytes),
+        ai_cloud_allowed: root.ai_cloud_allowed,
         created_at: root.created_at,
     }
 }

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A key or confirmation that is still missing before file contents may be sent.",
+  "oneOf": [
+    {
+      "const": "provider_allow_file_content",
+      "description": "Key 1: `allow_file_content` on the provider (D-146).",
+      "type": "string"
+    },
+    {
+      "const": "root_ai_cloud_allowed",
+      "description": "Key 2: `ai_cloud_allowed` on a storage root for cloud transfers.",
+      "type": "string"
+    },
+    {
+      "const": "user_confirmation",
+      "description": "Key 3: the human confirmed this concrete request for a cloud transfer.",
+      "type": "string"
+    }
+  ],
+  "title": "AiMissingKey"
+}

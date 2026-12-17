@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One message of a chat request.",
+  "properties": {
+    "content": {
+      "description": "Message text. It is treated as untrusted text and never logged or audited.",
+      "type": "string"
+    },
+    "role": {
+      "description": "`system`, `user`, or `assistant`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "role",
+    "content"
+  ],
+  "title": "AiChatMessageDto",
+  "type": "object"
+}

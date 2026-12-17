@@ -29,11 +29,17 @@ pub const USER_DISPLAY_NAME: &str = "user.display_name";
 pub const UI_WINDOW_STATE: &str = "ui.window_state";
 /// Idle time in minutes after which `nexusd` stops; `0` means never (S6-02).
 pub const DAEMON_IDLE_SHUTDOWN_MINUTES: &str = "daemon.idle_shutdown_minutes";
+/// Total size limit for file contents in one AI context (S7-03).
+pub const AI_MAX_CONTEXT_BYTES: &str = "ai.max_context_bytes";
 
 /// Default of [`CONTENT_MAX_BYTES`]: 2 MiB.
 pub const DEFAULT_CONTENT_MAX_BYTES: i64 = 2 * 1024 * 1024;
 /// Upper bound of [`CONTENT_MAX_BYTES`]: 20 MiB.
 pub const MAX_CONTENT_MAX_BYTES: i64 = 20 * 1024 * 1024;
+/// Default of [`AI_MAX_CONTEXT_BYTES`]: 200 KiB.
+pub const DEFAULT_AI_MAX_CONTEXT_BYTES: i64 = 200 * 1024;
+/// Upper bound of [`AI_MAX_CONTEXT_BYTES`]: 8 MiB.
+pub const MAX_AI_MAX_CONTEXT_BYTES: i64 = 8 * 1024 * 1024;
 /// Default of [`DAEMON_IDLE_SHUTDOWN_MINUTES`].
 pub const DEFAULT_IDLE_SHUTDOWN_MINUTES: i64 = 10;
 /// Upper bound of [`DAEMON_IDLE_SHUTDOWN_MINUTES`]: seven days.
@@ -44,12 +50,13 @@ pub const MAX_DISPLAY_NAME_CHARS: usize = 40;
 pub const MAX_WINDOW_STATE_CHARS: usize = 400;
 
 /// Every setting that clients may use.
-pub const ALLOWED_KEYS: [&str; 5] = [
+pub const ALLOWED_KEYS: [&str; 6] = [
     CONTENT_ENABLED,
     CONTENT_MAX_BYTES,
     USER_DISPLAY_NAME,
     UI_WINDOW_STATE,
     DAEMON_IDLE_SHUTDOWN_MINUTES,
+    AI_MAX_CONTEXT_BYTES,
 ];
 
 enum Definition {
@@ -115,6 +122,11 @@ fn definition(key: &str) -> Option<Definition> {
             default: DEFAULT_IDLE_SHUTDOWN_MINUTES,
             min: 0,
             max: MAX_IDLE_SHUTDOWN_MINUTES,
+        }),
+        AI_MAX_CONTEXT_BYTES => Some(Definition::Number {
+            default: DEFAULT_AI_MAX_CONTEXT_BYTES,
+            min: 0,
+            max: MAX_AI_MAX_CONTEXT_BYTES,
         }),
         _ => None,
     }
@@ -265,4 +277,26 @@ pub(crate) async fn content_index_settings(db: &Db) -> nexus_db::Result<(bool, u
         .and_then(|value| value.as_number())
         .unwrap_or(DEFAULT_CONTENT_MAX_BYTES);
     Ok((enabled, u64::try_from(max_bytes).unwrap_or(0)))
+}
+
+/// Reads the total size limit of an AI context preview (S7-03).
+///
+/// Stored values of the wrong type or range fall back to the default, like `settings.get`.
+///
+/// # Errors
+/// Fails if the settings cannot be read.
+pub(crate) async fn ai_context_max_bytes(db: &Db) -> nexus_db::Result<u64> {
+    let mut conn = db.read().await?;
+    let stored: HashMap<String, Setting> = repo::list(&mut conn)
+        .await?
+        .into_iter()
+        .map(|setting| (setting.key.clone(), setting))
+        .collect();
+    let value = stored
+        .get(AI_MAX_CONTEXT_BYTES)
+        .and_then(|setting| from_json(&setting.value))
+        .filter(|value| definition(AI_MAX_CONTEXT_BYTES).is_some_and(|d| d.accepts(value)))
+        .and_then(|value| value.as_number())
+        .unwrap_or(DEFAULT_AI_MAX_CONTEXT_BYTES);
+    Ok(u64::try_from(value).unwrap_or(0))
 }

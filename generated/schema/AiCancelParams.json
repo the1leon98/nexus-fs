@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ai.cancel`.",
+  "properties": {
+    "request_id": {
+      "description": "Identifier of the running chat request.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id"
+  ],
+  "title": "AiCancelParams",
+  "type": "object"
+}

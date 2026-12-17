@@ -1,5 +1,123 @@
 {
   "$defs": {
+    "AiCancelParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.cancel`.",
+      "properties": {
+        "request_id": {
+          "description": "Identifier of the running chat request.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "AiChatMessageDto": {
+      "additionalProperties": false,
+      "description": "One message of a chat request.",
+      "properties": {
+        "content": {
+          "description": "Message text. It is treated as untrusted text and never logged or audited.",
+          "type": "string"
+        },
+        "role": {
+          "description": "`system`, `user`, or `assistant`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "type": "object"
+    },
+    "AiChatParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.chat`.",
+      "properties": {
+        "confirmed": {
+          "default": false,
+          "description": "Key 3: the human confirmed sending the concrete files in this request.",
+          "type": "boolean"
+        },
+        "context_id": {
+          "description": "Optional context from `ai.prepare_context`; usable once and only once.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "messages": {
+          "description": "Conversation messages, oldest first.",
+          "items": {
+            "$ref": "#/$defs/AiChatMessageDto"
+          },
+          "type": "array"
+        },
+        "model": {
+          "description": "Model name to ask for.",
+          "type": "string"
+        },
+        "provider_id": {
+          "description": "Provider to send the request to.",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "Client-chosen identifier of this request, used for events and `ai.cancel`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "provider_id",
+        "model",
+        "messages"
+      ],
+      "type": "object"
+    },
+    "AiContextFileRef": {
+      "additionalProperties": false,
+      "description": "One file requested for the context preview.",
+      "properties": {
+        "path": {
+          "description": "Path of the file relative to the root.",
+          "type": "string"
+        },
+        "root_id": {
+          "$ref": "#/$defs/RootId",
+          "description": "Storage root that contains the file."
+        }
+      },
+      "required": [
+        "root_id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AiPrepareContextParams": {
+      "additionalProperties": false,
+      "description": "Parameters for `ai.prepare_context`.",
+      "properties": {
+        "files": {
+          "description": "Files to preview, at most 50.",
+          "items": {
+            "$ref": "#/$defs/AiContextFileRef"
+          },
+          "type": "array"
+        },
+        "provider_id": {
+          "description": "Provider the context is prepared for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id",
+        "files"
+      ],
+      "type": "object"
+    },
     "AiProviderKindDto": {
       "description": "Provider adapter kind (DATABASE.md 6.18).",
       "oneOf": [
@@ -1624,8 +1742,15 @@
       "additionalProperties": false,
       "description": "Parameters for `roots.update`.",
       "properties": {
+        "ai_cloud_allowed": {
+          "description": "New value of the cloud-content switch. Only `user:desktop` may change it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "display_name": {
-          "description": "New name, 1 to 100 characters.",
+          "description": "Name, 1 to 100 characters. It stays unchanged when only other fields are changed.",
           "type": "string"
         },
         "root_id": {
@@ -3189,6 +3314,57 @@
         },
         "params": {
           "$ref": "#/$defs/AiProvidersTestParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.prepare_context`: preview which files would be sent and requires which keys.",
+      "properties": {
+        "method": {
+          "const": "ai.prepare_context",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiPrepareContextParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.chat`: send a chat request and stream the answer through events.",
+      "properties": {
+        "method": {
+          "const": "ai.chat",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiChatParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`ai.cancel`: stop a running chat request.",
+      "properties": {
+        "method": {
+          "const": "ai.cancel",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AiCancelParams"
         }
       },
       "required": [

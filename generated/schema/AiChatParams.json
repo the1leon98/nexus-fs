@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "AiChatMessageDto": {
+      "additionalProperties": false,
+      "description": "One message of a chat request.",
+      "properties": {
+        "content": {
+          "description": "Message text. It is treated as untrusted text and never logged or audited.",
+          "type": "string"
+        },
+        "role": {
+          "description": "`system`, `user`, or `assistant`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `ai.chat`.",
+  "properties": {
+    "confirmed": {
+      "default": false,
+      "description": "Key 3: the human confirmed sending the concrete files in this request.",
+      "type": "boolean"
+    },
+    "context_id": {
+      "description": "Optional context from `ai.prepare_context`; usable once and only once.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "messages": {
+      "description": "Conversation messages, oldest first.",
+      "items": {
+        "$ref": "#/$defs/AiChatMessageDto"
+      },
+      "type": "array"
+    },
+    "model": {
+      "description": "Model name to ask for.",
+      "type": "string"
+    },
+    "provider_id": {
+      "description": "Provider to send the request to.",
+      "type": "string"
+    },
+    "request_id": {
+      "description": "Client-chosen identifier of this request, used for events and `ai.cancel`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "provider_id",
+    "model",
+    "messages"
+  ],
+  "title": "AiChatParams",
+  "type": "object"
+}

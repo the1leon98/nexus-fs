@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{FileId, OperationId, RootId};
 use crate::methods::ai::{
+    AiCancelParams, AiChatMessageDto, AiChatParams, AiContextFileRef, AiPrepareContextParams,
     AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams, AiProvidersListParams,
     AiProvidersRemoveParams, AiProvidersSetSecretParams, AiProvidersTestParams,
     AiProvidersUpdateParams,
@@ -120,6 +121,7 @@ define_requests! {
     RootsUpdate => "roots.update", RootsUpdateParams, RootsUpdateParams {
         root_id: sample_root_id(),
         display_name: "Projects".to_owned(),
+        ai_cloud_allowed: None,
     };
     /// `roots.remove`: forget a storage root without touching its files.
     RootsRemove => "roots.remove", RootsRemoveParams, RootsRemoveParams {
@@ -420,6 +422,30 @@ define_requests! {
     /// `ai.providers.test`: check that a provider answers and list its models.
     AiProvidersTest => "ai.providers.test", AiProvidersTestParams, AiProvidersTestParams {
         provider_id: "local-ollama".to_owned(),
+    };
+    /// `ai.prepare_context`: preview which files would be sent and requires which keys.
+    AiPrepareContext => "ai.prepare_context", AiPrepareContextParams, AiPrepareContextParams {
+        provider_id: "local-ollama".to_owned(),
+        files: vec![AiContextFileRef {
+            root_id: sample_root_id(),
+            path: r"docs\Übersicht.txt".to_owned(),
+        }],
+    };
+    /// `ai.chat`: send a chat request and stream the answer through events.
+    AiChat => "ai.chat", AiChatParams, AiChatParams {
+        request_id: "req-1".to_owned(),
+        provider_id: "local-ollama".to_owned(),
+        model: "llama3".to_owned(),
+        messages: vec![AiChatMessageDto {
+            role: "user".to_owned(),
+            content: "Summarize the files".to_owned(),
+        }],
+        context_id: Some("01900000-0000-7000-8000-0000000000c0".to_owned()),
+        confirmed: true,
+    };
+    /// `ai.cancel`: stop a running chat request.
+    AiCancel => "ai.cancel", AiCancelParams, AiCancelParams {
+        request_id: "req-1".to_owned(),
     };
 }
 

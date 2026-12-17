@@ -15,7 +15,8 @@ pub mod secrets;
 pub mod sse;
 
 pub use openai_compatible::{
-    DEFAULT_CONNECT_TIMEOUT, DEFAULT_TOTAL_TIMEOUT, OpenAiCompatibleProvider,
+    DEFAULT_CONNECT_TIMEOUT, DEFAULT_TOTAL_TIMEOUT, MAX_MODELS_RESPONSE_BYTES,
+    MAX_SSE_STREAM_BYTES, OpenAiCompatibleProvider,
 };
 pub use provider::{
     ChatChunk, ChatMessage, ChatRequest, ContextItem, ContextPackage, Provider, ProviderFuture,
@@ -25,3 +26,4 @@ pub use secrets::{
     KeyringStore, MemorySecretStore, SECRET_TARGET_PREFIX, SecretError, SecretStore, memory_store,
     secret_target,
 };
+pub use sse::MAX_SSE_LINE_BYTES;

@@ -1,0 +1,42 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "context_id": "01900000-0000-7000-8000-0000000000c0",
+    "provider": {
+      "provider_id": "local-ollama",
+      "kind": "openai_compatible",
+      "display_name": "Ollama",
+      "base_url": "http://127.0.0.1:11434",
+      "default_model": "llama3",
+      "locality": "local",
+      "effective_locality": "local",
+      "allow_file_content": false,
+      "enabled": true,
+      "has_secret": false,
+      "created_at": 1764832800000,
+      "updated_at": 1764832800000
+    },
+    "files": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "path": "docs\\Übersicht.txt",
+        "bytes": 12,
+        "hash": "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+      }
+    ],
+    "skipped": [
+      {
+        "root_id": "01900000-0000-7000-8000-000000000001",
+        "path": ".env",
+        "reason": "SENSITIVE_FILE"
+      }
+    ],
+    "total_bytes": 12,
+    "effective_locality": "local",
+    "leaves_device": false,
+    "missing_keys": [
+      "provider_allow_file_content"
+    ]
+  }
+}

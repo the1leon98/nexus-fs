@@ -107,7 +107,11 @@ async fn defaults_are_returned_and_can_be_changed() {
         Setup::setting(&all, "daemon.idle_shutdown_minutes").value,
         SettingValue::Number(10)
     );
-    assert_eq!(all.settings.len(), 5);
+    assert_eq!(
+        Setup::setting(&all, "ai.max_context_bytes").value,
+        SettingValue::Number(200 * 1024)
+    );
+    assert_eq!(all.settings.len(), 6);
 
     let subset = setup
         .get(Some(vec!["index.content.enabled"]))
@@ -210,10 +214,25 @@ async fn unknown_keys_types_and_ranges_are_rejected() {
             .set("daemon.idle_shutdown_minutes", SettingValue::Bool(true))
             .await
             .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("ai.max_context_bytes", SettingValue::Number(-1))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set(
+                "ai.max_context_bytes",
+                SettingValue::Number(8 * 1024 * 1024 + 1),
+            )
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
+        setup
+            .set("ai.max_context_bytes", SettingValue::Text("big".to_owned()))
+            .await
+            .map(|_| SettingsGetResult { settings: vec![] }),
     ] {
         assert_eq!(result.unwrap_err().code, ErrorCode::InvalidArgument);
     }
-    assert_eq!(setup.get(None).await.unwrap().settings.len(), 5);
+    assert_eq!(setup.get(None).await.unwrap().settings.len(), 6);
     setup.close().await;
 }
 

@@ -6,6 +6,10 @@
 
 use std::fmt;
 
+/// Largest accepted single SSE line (without the line break). Longer lines fail instead of
+/// growing memory without bound (S7-02 review, S7-03).
+pub const MAX_SSE_LINE_BYTES: usize = 64 * 1024;
+
 /// One parsed event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SseEvent {
@@ -15,13 +19,23 @@ pub enum SseEvent {
     Done,
 }
 
-/// Invalid UTF-8 in the stream.
+/// Invalid or oversized data in the stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SseError;
+pub enum SseError {
+    /// A complete line is not valid UTF-8.
+    InvalidUtf8,
+    /// A line exceeds [`MAX_SSE_LINE_BYTES`].
+    LineTooLarge,
+}
 
 impl fmt::Display for SseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the event stream is not valid UTF-8")
+        match self {
+            Self::InvalidUtf8 => formatter.write_str("the event stream is not valid UTF-8"),
+            Self::LineTooLarge => {
+                formatter.write_str("an event stream line exceeds the size limit")
+            }
+        }
     }
 }
 
@@ -44,15 +58,19 @@ impl SseParser {
     /// Feeds a raw chunk and returns all events that completed.
     ///
     /// # Errors
-    /// Returns [`SseError`] when a complete line is not valid UTF-8.
+    /// Returns [`SseError`] when a line is not valid UTF-8 or exceeds [`MAX_SSE_LINE_BYTES`].
     pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<SseEvent>, SseError> {
-        self.buffer.extend_from_slice(chunk);
         let mut events = Vec::new();
-        while let Some(position) = self.buffer.iter().position(|byte| *byte == b'\n') {
-            let line: Vec<u8> = self.buffer.drain(..=position).collect();
-            let line = &line[..line.len() - 1];
-            let line = line.strip_suffix(b"\r").unwrap_or(line);
-            self.process_line(line, &mut events)?;
+        let mut rest = chunk;
+        while !rest.is_empty() {
+            if let Some(position) = rest.iter().position(|byte| *byte == b'\n') {
+                self.append_to_line(&rest[..position])?;
+                self.process_buffered_line(&mut events)?;
+                rest = &rest[position + 1..];
+            } else {
+                self.append_to_line(rest)?;
+                rest = &[];
+            }
         }
         Ok(events)
     }
@@ -60,20 +78,32 @@ impl SseParser {
     /// Finishes the stream, treating a non-empty remainder as a last line.
     ///
     /// # Errors
-    /// Returns [`SseError`] when the remainder is not valid UTF-8.
+    /// Returns [`SseError`] when the remainder is not valid UTF-8 or exceeds the line limit.
     pub fn finish(&mut self) -> Result<Vec<SseEvent>, SseError> {
         let mut events = Vec::new();
         if !self.buffer.is_empty() {
-            let line = std::mem::take(&mut self.buffer);
-            let line = line.strip_suffix(b"\r").unwrap_or(&line);
-            self.process_line(line, &mut events)?;
+            self.process_buffered_line(&mut events)?;
         }
         self.dispatch(&mut events);
         Ok(events)
     }
 
+    fn append_to_line(&mut self, bytes: &[u8]) -> Result<(), SseError> {
+        if self.buffer.len().saturating_add(bytes.len()) > MAX_SSE_LINE_BYTES {
+            return Err(SseError::LineTooLarge);
+        }
+        self.buffer.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn process_buffered_line(&mut self, events: &mut Vec<SseEvent>) -> Result<(), SseError> {
+        let line = std::mem::take(&mut self.buffer);
+        let line = line.strip_suffix(b"\r").unwrap_or(&line);
+        self.process_line(line, events)
+    }
+
     fn process_line(&mut self, line: &[u8], events: &mut Vec<SseEvent>) -> Result<(), SseError> {
-        let text = std::str::from_utf8(line).map_err(|_| SseError)?;
+        let text = std::str::from_utf8(line).map_err(|_| SseError::InvalidUtf8)?;
         if text.is_empty() {
             self.dispatch(events);
             return Ok(());
@@ -170,6 +200,24 @@ mod tests {
     #[test]
     fn rejects_invalid_utf8() {
         let mut parser = SseParser::new();
-        assert!(parser.push(&[0xFF, 0xFE, b'\n']).is_err());
+        assert_eq!(
+            parser.push(&[0xFF, 0xFE, b'\n']).unwrap_err(),
+            SseError::InvalidUtf8
+        );
+    }
+
+    #[test]
+    fn rejects_oversized_lines_without_buffering_them() {
+        let mut parser = SseParser::new();
+        assert_eq!(
+            parser
+                .push(&vec![b'a'; MAX_SSE_LINE_BYTES + 1])
+                .unwrap_err(),
+            SseError::LineTooLarge
+        );
+        // A line of exactly the limit followed by a newline is still accepted.
+        let mut at_limit = vec![b':'; MAX_SSE_LINE_BYTES];
+        at_limit.push(b'\n');
+        assert!(parser.push(&at_limit).unwrap().is_empty());
     }
 }

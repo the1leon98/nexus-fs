@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use nexus_ai::{
-    ChatChunk, ChatMessage, ChatRequest, MemorySecretStore, OpenAiCompatibleProvider, Provider,
-    SecretStore,
+    ChatChunk, ChatMessage, ChatRequest, MAX_MODELS_RESPONSE_BYTES, MAX_SSE_LINE_BYTES,
+    MAX_SSE_STREAM_BYTES, MemorySecretStore, OpenAiCompatibleProvider, Provider, SecretStore,
 };
 use nexus_protocol::ErrorCode;
 use serde_json::{Value, json};
@@ -512,6 +512,80 @@ async fn redirects_are_not_followed() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(target_hits.load(Ordering::SeqCst), 0);
     assert_eq!(redirector.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn oversized_sse_line_is_reported_as_too_large() {
+    let server = spawn_mock(|_request, mut stream| async move {
+        respond_sse_head(&mut stream).await;
+        let mut line = b"data: ".to_vec();
+        line.extend(std::iter::repeat_n(b'x', MAX_SSE_LINE_BYTES + 1));
+        let _ = stream.write_all(&line).await;
+        let _ = stream.write_all(b"\n\n").await;
+        let _ = stream.flush().await;
+    });
+    let provider =
+        OpenAiCompatibleProvider::new("local-ollama", server.url(), store_with_secret()).unwrap();
+    let receiver = provider.chat(chat_request()).await.unwrap();
+    let chunks = collect_chunks(receiver).await;
+    assert_eq!(chunks.len(), 1);
+    match &chunks[0] {
+        ChatChunk::Error { error } => {
+            assert_eq!(error.code, ErrorCode::TooLarge);
+            assert_eq!(
+                error.details.as_ref().unwrap()["reason"],
+                "response_too_large"
+            );
+        }
+        other => panic!("expected too_large error, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn oversized_sse_stream_total_is_reported_as_too_large() {
+    let server = spawn_mock(|_request, mut stream| async move {
+        respond_sse_head(&mut stream).await;
+        let mut line = vec![b':'];
+        line.extend(std::iter::repeat_n(b'x', 60_000));
+        line.push(b'\n');
+        let mut written = 0_usize;
+        while written <= MAX_SSE_STREAM_BYTES {
+            if stream.write_all(&line).await.is_err() {
+                break;
+            }
+            written += line.len();
+        }
+        let _ = stream.flush().await;
+    });
+    let provider =
+        OpenAiCompatibleProvider::new("local-ollama", server.url(), store_with_secret()).unwrap();
+    let receiver = provider.chat(chat_request()).await.unwrap();
+    let chunks = collect_chunks(receiver).await;
+    assert!(
+        chunks.iter().any(|chunk| matches!(
+            chunk,
+            ChatChunk::Error { error }
+                if error.code == ErrorCode::TooLarge
+                    && error.details.as_ref().unwrap()["reason"] == "response_too_large"
+        )),
+        "expected too_large error, got {chunks:?}"
+    );
+}
+
+#[tokio::test]
+async fn oversized_models_response_is_reported_as_too_large() {
+    let server = spawn_mock(|_request, mut stream| async move {
+        let body = "x".repeat(MAX_MODELS_RESPONSE_BYTES + 1);
+        respond_json(&mut stream, 200, "OK", &body).await;
+    });
+    let provider =
+        OpenAiCompatibleProvider::new("local-ollama", server.url(), store_with_secret()).unwrap();
+    let error = provider.list_models().await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::TooLarge);
+    assert_eq!(
+        error.details.as_ref().unwrap()["reason"],
+        "response_too_large"
+    );
 }
 
 #[tokio::test]

@@ -1,41 +1,44 @@
 //! Contract tests against the golden files in `tests/golden/` (API.md 9).
 
 use nexus_protocol::{
-    AgentProfileDto, AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
-    AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
-    AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
-    ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,
-    ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
-    ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
-    AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult, ClientDisplayDto,
-    ClientHelloDto, ClientKind, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode,
-    FileEntryDto, FileFilter, FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams,
-    FilesCreateParams, FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams,
-    FilesListResult, FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult,
-    FilesReadParams, FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto,
-    GrantsListParams, GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo,
-    JsonRpcVersion, NexusError, OperationActionDto, OperationDetailDto, OperationId,
-    OperationItemDetailDto, OperationItemDto, OperationItemStatusDto, OperationKindDto,
-    OperationResultDto, OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult,
-    OpsHistoryParams, OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement,
-    PinnedEntryDto, ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams,
-    ProfilesDeleteResult, ProfilesListParams, ProfilesListResult, ProfilesUpdateParams,
-    ProfilesUpdateResult, ProjectDto, ProjectFileDto, ProjectRole, ProjectsAddFilesParams,
-    ProjectsAddFilesResult, ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams,
-    ProjectsGetContextResult, ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams,
-    ProjectsRemoveFilesResult, ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding,
-    RecentEntryDto, Request, Response, RootDto, RootId, RootKind, RootStatus, RootsAddParams,
-    RootsCreateManagedParams, RootsListParams, RootsListResult, RootsRemoveParams,
-    RootsRemoveResult, RootsUpdateParams, RpcError, RpcErrorResponse, RpcId, RpcRequest,
-    RpcResponse, SearchContentParams, SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch,
-    SearchResult, SearchSort, SessionHelloParams, SessionHelloResult, SessionId, SettingDto,
-    SettingValue, SettingsGetParams, SettingsGetResult, SettingsSetParams, SettingsSetResult,
-    SortOrder, StatusInfo, SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult,
-    TagsCreateParams, TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams,
-    TagsListResult, TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult,
-    TextEdit, UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams,
-    UiPinsAddResult, UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
+    AgentProfileDto, AiCancelParams, AiCancelResult, AiChatMessageDto, AiChatParams, AiChatResult,
+    AiContextFileDto, AiContextFileRef, AiContextSkipReason, AiMissingKey, AiPrepareContextParams,
+    AiPrepareContextResult, AiProviderDto, AiProviderKindDto, AiProviderLocalityDto,
+    AiProvidersAddParams, AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult,
+    AiProvidersRemoveParams, AiProvidersRemoveResult, AiProvidersSetSecretParams,
+    AiProvidersSetSecretResult, AiProvidersTestParams, AiProvidersTestResult,
+    AiProvidersUpdateParams, AiProvidersUpdateResult, AiSkippedFileDto, ApprovalDecision,
+    ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto, ApprovalReasonDto,
+    ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto, ApprovalsDecideParams,
+    ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult, AuditEventDto,
+    AuditEventTypeDto, AuditListParams, AuditListResult, ClientDisplayDto, ClientHelloDto,
+    ClientKind, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto, FileFilter,
+    FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
+    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
+    FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
+    FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams,
+    GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion,
+    NexusError, OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto,
+    OperationItemDto, OperationItemStatusDto, OperationKindDto, OperationResultDto,
+    OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams,
+    OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto,
+    ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult,
+    ProfilesListParams, ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto,
+    ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
+    ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult,
+    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
+    ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response,
+    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
+    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
+    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
+    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
+    SessionHelloParams, SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams,
+    SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo,
+    SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
+    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
+    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
+    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
+    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
     UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
     UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
 };
@@ -245,6 +248,7 @@ fn root() -> RootDto {
         status: RootStatus::Online,
         free_bytes: Some(212_000_000_000),
         total_bytes: Some(500_000_000_000),
+        ai_cloud_allowed: false,
         created_at: 1_764_832_800_000,
     }
 }
@@ -303,6 +307,7 @@ fn roots_list_matches_golden() {
         status: RootStatus::Offline,
         free_bytes: None,
         total_bytes: None,
+        ai_cloud_allowed: false,
         created_at: 1_764_832_900_000,
     };
     check_method(
@@ -374,6 +379,7 @@ fn roots_update_matches_golden() {
         Request::RootsUpdate(RootsUpdateParams {
             root_id: root_id(ROOT_ID),
             display_name: "Projects".to_owned(),
+            ai_cloud_allowed: None,
         }),
         Response::RootsUpdate(root()),
         NexusError::new(ErrorCode::NotFound, "The storage root does not exist"),
@@ -1800,5 +1806,88 @@ fn ai_providers_test_matches_golden() {
         }),
         unknown_provider(),
         golden!("ai.providers.test"),
+    );
+}
+
+#[test]
+fn ai_prepare_context_matches_golden() {
+    check_method(
+        Request::AiPrepareContext(AiPrepareContextParams {
+            provider_id: "local-ollama".to_owned(),
+            files: vec![AiContextFileRef {
+                root_id: root_id(ROOT_ID),
+                path: r"docs\Übersicht.txt".to_owned(),
+            }],
+        }),
+        Response::AiPrepareContext(AiPrepareContextResult {
+            context_id: "01900000-0000-7000-8000-0000000000c0".to_owned(),
+            provider: ai_provider(),
+            files: vec![AiContextFileDto {
+                root_id: root_id(ROOT_ID),
+                path: r"docs\Übersicht.txt".to_owned(),
+                bytes: 12,
+                hash: EMPTY_HASH.to_owned(),
+            }],
+            skipped: vec![AiSkippedFileDto {
+                root_id: root_id(ROOT_ID),
+                path: ".env".to_owned(),
+                reason: AiContextSkipReason::SensitiveFile,
+            }],
+            total_bytes: 12,
+            effective_locality: AiProviderLocalityDto::Local,
+            leaves_device: false,
+            missing_keys: vec![AiMissingKey::ProviderAllowFileContent],
+        }),
+        NexusError::new(
+            ErrorCode::CloudTransferDenied,
+            "File contents may not be sent to this provider",
+        )
+        .with_details(json!({ "missing_keys": ["root_ai_cloud_allowed"] })),
+        golden!("ai.prepare_context"),
+    );
+}
+
+#[test]
+fn ai_chat_matches_golden() {
+    check_method(
+        Request::AiChat(AiChatParams {
+            request_id: "req-1".to_owned(),
+            provider_id: "local-ollama".to_owned(),
+            model: "llama3".to_owned(),
+            messages: vec![AiChatMessageDto {
+                role: "user".to_owned(),
+                content: "Summarize the files".to_owned(),
+            }],
+            context_id: Some("01900000-0000-7000-8000-0000000000c0".to_owned()),
+            confirmed: true,
+        }),
+        Response::AiChat(AiChatResult {
+            request_id: "req-1".to_owned(),
+        }),
+        NexusError::new(
+            ErrorCode::Conflict,
+            "A file changed since the context preview; prepare a new preview",
+        )
+        .with_details(json!({ "reason": "context_changed" })),
+        golden!("ai.chat"),
+    );
+}
+
+#[test]
+fn ai_cancel_matches_golden() {
+    check_method(
+        Request::AiCancel(AiCancelParams {
+            request_id: "req-1".to_owned(),
+        }),
+        Response::AiCancel(AiCancelResult {
+            request_id: "req-1".to_owned(),
+            cancelled: true,
+        }),
+        NexusError::new(
+            ErrorCode::InvalidArgument,
+            "The request identifier must have 1 to 100 visible characters",
+        )
+        .with_details(json!({ "reason": "invalid_request_id" })),
+        golden!("ai.cancel"),
     );
 }

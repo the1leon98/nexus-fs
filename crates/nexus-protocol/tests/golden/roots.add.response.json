@@ -11,6 +11,7 @@
     "status": "online",
     "free_bytes": 212000000000,
     "total_bytes": 500000000000,
+    "ai_cloud_allowed": false,
     "created_at": 1764832800000
   }
 }

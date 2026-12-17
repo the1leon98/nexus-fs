@@ -78,6 +78,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A storage root.",
   "properties": {
+    "ai_cloud_allowed": {
+      "description": "Whether file contents of this root may be sent to cloud AI providers (SECURITY.md 8).",
+      "type": "boolean"
+    },
     "created_at": {
       "description": "Time when the root was added, in Unix milliseconds.",
       "format": "int64",
@@ -140,6 +144,7 @@
     "path",
     "fs_type",
     "status",
+    "ai_cloud_allowed",
     "created_at"
   ],
   "title": "RootDto",

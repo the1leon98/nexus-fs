@@ -25,10 +25,13 @@ pub use error::{ErrorCode, NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 pub use events::Event;
 pub use ids::{FileId, OperationId, RootId, SessionId};
 pub use methods::ai::{
-    AiProviderDto, AiProviderKindDto, AiProviderLocalityDto, AiProvidersAddParams,
-    AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult, AiProvidersRemoveParams,
-    AiProvidersRemoveResult, AiProvidersSetSecretParams, AiProvidersSetSecretResult,
-    AiProvidersTestParams, AiProvidersTestResult, AiProvidersUpdateParams, AiProvidersUpdateResult,
+    AiCancelParams, AiCancelResult, AiChatMessageDto, AiChatParams, AiChatResult, AiContextFileDto,
+    AiContextFileRef, AiContextSkipReason, AiMissingKey, AiPrepareContextParams,
+    AiPrepareContextResult, AiProviderDto, AiProviderKindDto, AiProviderLocalityDto,
+    AiProvidersAddParams, AiProvidersAddResult, AiProvidersListParams, AiProvidersListResult,
+    AiProvidersRemoveParams, AiProvidersRemoveResult, AiProvidersSetSecretParams,
+    AiProvidersSetSecretResult, AiProvidersTestParams, AiProvidersTestResult,
+    AiProvidersUpdateParams, AiProvidersUpdateResult, AiSkippedFileDto,
 };
 pub use methods::approvals::{
     ApprovalDecision, ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto,

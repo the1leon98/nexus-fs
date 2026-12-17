@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `ai.cancel`.",
+  "properties": {
+    "cancelled": {
+      "description": "`true` when a running request of this client was cancelled.",
+      "type": "boolean"
+    },
+    "request_id": {
+      "description": "Identifier of the request that was addressed.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "cancelled"
+  ],
+  "title": "AiCancelResult",
+  "type": "object"
+}

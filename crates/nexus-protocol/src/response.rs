@@ -5,8 +5,9 @@ use serde_json::Value;
 
 use crate::error::{NEXUS_ERROR_CODE, NexusError, NexusErrorData};
 use crate::methods::ai::{
-    AiProvidersAddResult, AiProvidersListResult, AiProvidersRemoveResult,
-    AiProvidersSetSecretResult, AiProvidersTestResult, AiProvidersUpdateResult,
+    AiCancelResult, AiChatResult, AiPrepareContextResult, AiProvidersAddResult,
+    AiProvidersListResult, AiProvidersRemoveResult, AiProvidersSetSecretResult,
+    AiProvidersTestResult, AiProvidersUpdateResult,
 };
 use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
 use crate::methods::audit::AuditListResult;
@@ -222,6 +223,15 @@ pub enum Response {
     /// `ai.providers.test`: provider reachable, model list and duration.
     #[serde(rename = "ai.providers.test")]
     AiProvidersTest(AiProvidersTestResult),
+    /// `ai.prepare_context`: preview of files, skipped entries and missing keys.
+    #[serde(rename = "ai.prepare_context")]
+    AiPrepareContext(AiPrepareContextResult),
+    /// `ai.chat`: the request was accepted; chunks arrive as events.
+    #[serde(rename = "ai.chat")]
+    AiChat(AiChatResult),
+    /// `ai.cancel`: whether a running request was cancelled.
+    #[serde(rename = "ai.cancel")]
+    AiCancel(AiCancelResult),
 }
 
 impl Response {
