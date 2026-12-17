@@ -149,7 +149,7 @@ Full documentation:
 - [x] **Sprint 5 – Operations & safety:** create, edit, rename, move, copy and recycle-bin delete in
   the app; write-ahead operation log, snapshots, one-click undo, crash recovery, managed folder,
   read-only `nexus` CLI and projects
-- [ ] **Sprint 6 – Service & MCP:** background service, CLI and MCP server over a named pipe; agent
+- [x] **Sprint 6 – Service & MCP:** background service, CLI and MCP server over a named pipe; agent
   profiles, per-folder permissions, approvals with diff, audit and rate limits
 - [ ] **Sprint 7 – AI gateway:** local & cloud models with controlled context sharing
 - [ ] **Sprint 8 – Quality & release:** benchmarks, security review, installer, v0.1.0

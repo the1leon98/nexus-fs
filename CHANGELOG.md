@@ -4,7 +4,7 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [0.1.0-dev.6]
+## [0.1.0-dev.6] - 2026-12-17
 
 ### Added
 - `nexus-bench mcp` measures MCP tool latency through `nexus-mcp` → `nexusd` (`read_file` 4 KiB,
@@ -165,6 +165,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   databases below `%APPDATA%` are no longer indexed (S6-00).
 
 ### Fixed
+- Approving a change whose file was edited in the meantime no longer reports success: Activity
+  shows that the change was not applied and why (`CONFLICT`) and offers no Undo (S6-10).
 - Renaming and moving no longer cost time that grows with the storage area: the moved subtree is
   found with a range on `rel_path_key` (index `idx_file_entries_root_rel_path`) instead of walking
   every entry. Renaming a file on DS-100K fell from 117 ms to 10.6 ms, moving 100 files from 44.5 s
