@@ -4,9 +4,20 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [Unreleased]
+## [0.1.0-dev.6]
 
 ### Added
+- `nexus-bench mcp` measures MCP tool latency through `nexus-mcp` → `nexusd` (`read_file` 4 KiB,
+  `search_files`, `list_directory`) and a `system.status` pipe roundtrip with its own temporary
+  `NEXUS_DATA_DIR` and pipe. The Sprint-6 reports are
+  `docs/benchmarks/2026-12-17_S6_c080f78*.md`, including the comparison with Sprint 5: all MCP
+  calls stay below the 50 ms p95 target (2.08 ms, 19.21 ms, 3.71 ms) and no Sprint-5 value is more
+  than 20 % worse (S6-10).
+- The manual test plan for this version is `docs/test-plans/sprint-6-manual.md` (S6-10): service
+  lifecycle, app and CLI at the same time, connecting an agent, approval and rejection with diff,
+  conflict after approval, revoking rights, rate limit, audit, window size/position and maximized
+  state, signing out of Windows with a running `nexusd`, and the Sprint-5 recycle bin cases on USB
+  drives.
 - Public guide for connecting an MCP agent (`docs/ai/connect-an-agent.md`), linked from the README
   and the AI integration overview: creating and granting an agent profile, complete configuration
   examples for Claude Desktop (`claude_desktop_config.json`), the `claude mcp add` command line and
