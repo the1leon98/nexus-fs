@@ -324,7 +324,7 @@ NEXUS legt den Ordner an und darf darin standardmäßig Ordnerstrukturen (z. B. 
 - `nexus-mcp` wird vom KI-Client gestartet (stdio). Startparameter `--profile <name>`.
 - Beim Handshake meldet sich `nexus-mcp` mit Principal `agent:<name>` an.
 - Rechte liegen **in nexusd** (Tabelle `permission_grants`), nicht im MCP-Programm.
-- Unbekanntes Profil → nur `system.status` erlaubt, alles andere `PERMISSION_DENIED`.
+- Unbekanntes oder deaktiviertes Profil → schon `session.hello` antwortet `PERMISSION_DENIED`; `nexus-mcp` beendet sich mit Exit-Code 1 (API.md 3).
 - Agenten haben **keine** freien Terminal-Befehle, nur die definierten Werkzeuge (API.md 6).
 
 ### 8.2 Ausgehend (NEXUS → Modell)

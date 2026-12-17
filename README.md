@@ -123,6 +123,7 @@ Full documentation:
 - [Decisions](docs/decisions/DECISIONS.md) – architecture decision log
 - [UI specification](docs/ui/UI_SPEC.md) – layout, components, views, keyboard shortcuts
 - [AI integration](docs/ai/README.md) – how AI agents connect and what they can do
+- [Connect an agent](docs/ai/connect-an-agent.md) – step-by-step setup for Claude Desktop, the `claude mcp add` command line and other stdio MCP clients
 
 > The architecture documents are currently written in German; an English version will follow once the
 > design has stabilized.

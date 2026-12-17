@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Public guide for connecting an MCP agent (`docs/ai/connect-an-agent.md`), linked from the README
+  and the AI integration overview: creating and granting an agent profile, complete configuration
+  examples for Claude Desktop (`claude_desktop_config.json`), the `claude mcp add` command line and
+  other stdio MCP clients, a read test, the approval flow in the desktop app, permissions and
+  limits, and troubleshooting with the error messages of `nexus-mcp` and the core.
 - Audit view and agent rate limits (S6-08). `audit.list` (desktop only) returns audit events newest first
   with filters for principal, event type and time range plus an opaque cursor, with golden files and
   generated schemas/types; the Activity page has an Audit tab with the same filters and shows all

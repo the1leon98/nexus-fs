@@ -61,8 +61,10 @@ Exact parameters, results and error codes: [`../architecture/API.md`](../archite
 
 ## 5. Connecting an agent
 
-A step-by-step guide for common MCP clients is added in Sprint 6 (task S6-09), including an example client
-configuration that starts `nexus-mcp --profile <name>`.
+The step-by-step guide for common MCP clients is in
+[`connect-an-agent.md`](connect-an-agent.md). It covers creating a profile in the desktop app,
+complete client configurations for Claude Desktop, the `claude mcp add` command line and other stdio MCP clients (starting
+`nexus-mcp --profile <profile_id>`), a read test, the approval flow and troubleshooting.
 
 ## 6. Outbound models (AI Workspace)
 
