@@ -231,7 +231,13 @@ try {
     $steps = @(
         [pscustomobject]@{
             Name   = 'public-repo-guard'
-            Action = { Invoke-Native -FilePath (Join-Path $PSScriptRoot 'public-repo-guard.ps1') }
+            Action = {
+                & (Join-Path $PSScriptRoot 'public-repo-guard.ps1') -SelfTest
+                if ($LASTEXITCODE -ne 0) {
+                    throw 'public-repo-guard self-test failed.'
+                }
+                Invoke-Native -FilePath (Join-Path $PSScriptRoot 'public-repo-guard.ps1')
+            }
         }
         [pscustomobject]@{
             Name   = 'destructive calls'
