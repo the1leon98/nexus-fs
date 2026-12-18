@@ -128,3 +128,41 @@ async fn quick_check_detects_damage() {
     damaged.close().await;
     common::close(dir, db).await;
 }
+
+/// REC-04 on Windows: a SQLite connection that has just been dropped may keep the damaged file
+/// open for a moment. Moving it aside waits briefly instead of failing the whole start.
+#[cfg(windows)]
+#[tokio::test]
+async fn recovery_waits_for_a_briefly_held_damaged_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("database").join("nexus.db");
+    fs::create_dir_all(database.parent().unwrap()).unwrap();
+    fs::write(&database, [0_u8; 4096]).unwrap();
+
+    // Share mode 0: no other handle may rename or delete the file while this one is open.
+    let holder = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&database)
+        .unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(holder);
+    });
+
+    let restored = nexus_db::recover_database(&database, &dir.path().join("backups"), 1)
+        .await
+        .unwrap();
+    release.join().unwrap();
+
+    assert!(restored.is_none());
+    assert!(!database.exists());
+    assert!(
+        dir.path()
+            .join("database")
+            .join("nexus.db.corrupt-1")
+            .exists()
+    );
+}

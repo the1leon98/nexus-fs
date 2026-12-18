@@ -169,12 +169,39 @@ fn move_aside(path: &Path, now_ms: i64) -> Result<PathBuf> {
         target = path.with_file_name(format!("{name}.corrupt-{now_ms}-{counter}"));
         counter = counter.saturating_add(1);
     }
-    std::fs::rename(path, &target).map_err(|source| DbError::File {
+    rename_when_released(path, &target).map_err(|source| DbError::File {
         operation: "move a damaged database aside",
         path: path.to_path_buf(),
         source,
     })?;
     Ok(target)
+}
+
+/// How often and how long a rename is retried while another handle still holds the file.
+const RELEASE_ATTEMPTS: u32 = 40;
+const RELEASE_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Renames `from` to `to`, waiting up to two seconds while the file is still held open.
+///
+/// On Windows a SQLite connection that failed or was just dropped closes its file handle on its
+/// own worker thread, so for a moment the damaged file cannot be renamed (sharing violation).
+/// This runs once, on the rare recovery path at start-up, so a short blocking pause is fine.
+fn rename_when_released(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut attempt = 1;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(error) if attempt < RELEASE_ATTEMPTS && is_held_open(&error) => {
+                attempt += 1;
+                std::thread::sleep(RELEASE_PAUSE);
+            }
+            result => return result,
+        }
+    }
+}
+
+/// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+fn is_held_open(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
 /// Returns every `.db` file of the backup folder, newest first.
