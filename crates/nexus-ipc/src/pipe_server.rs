@@ -504,8 +504,9 @@ async fn handle_connection(
                 let receiver = events.subscribe();
                 let dropped = Arc::clone(&dropped_events);
                 let sender = event_tx.clone();
+                let principal = context.principal.clone();
                 event_pumps.push(tokio::spawn(async move {
-                    event_pump(receiver, types, sender, dropped).await;
+                    event_pump(receiver, types, sender, dropped, principal).await;
                 }));
                 subscribed = true;
             }
@@ -618,6 +619,7 @@ async fn event_pump(
     filter: Option<Vec<String>>,
     sender: mpsc::Sender<Vec<u8>>,
     dropped_events: Arc<AtomicU64>,
+    principal: Principal,
 ) {
     loop {
         let event = match receiver.recv().await {
@@ -625,6 +627,9 @@ async fn event_pump(
             Err(broadcast::error::RecvError::Lagged(_)) => continue,
             Err(broadcast::error::RecvError::Closed) => break,
         };
+        if !event_visible_to(&principal, &event) {
+            continue;
+        }
         if let Some(types) = &filter {
             let event_name = serde_json::to_value(&event).ok().and_then(|value| {
                 value
@@ -665,6 +670,17 @@ async fn event_pump(
             }
             Err(mpsc::error::TrySendError::Closed(_)) => break,
         }
+    }
+}
+
+/// AI stream events carry model answers about file contents; like `ai.chat` itself they go only
+/// to `user:desktop` sessions (S7-03, SECURITY.md 8).
+fn event_visible_to(principal: &Principal, event: &Event) -> bool {
+    match event {
+        Event::AiChunk { .. } | Event::AiDone { .. } | Event::AiError { .. } => {
+            *principal == Principal::UserDesktop
+        }
+        _ => true,
     }
 }
 
@@ -770,7 +786,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
-    use nexus_protocol::{Event, RootId};
+    use nexus_protocol::{Event, Principal, RootId};
     use tokio::sync::{broadcast, mpsc};
 
     use super::event_pump;
@@ -785,6 +801,7 @@ mod tests {
             None,
             sender,
             Arc::clone(&dropped),
+            Principal::UserDesktop,
         ));
 
         for index in 0..10 {
@@ -802,5 +819,66 @@ mod tests {
             "the event pump must drop events instead of blocking"
         );
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn ai_stream_events_reach_only_desktop_sessions() {
+        for (principal, expect_ai) in [
+            (Principal::UserDesktop, true),
+            (Principal::UserCli, false),
+            (Principal::Agent("coding".to_owned()), false),
+            (Principal::AiWorkspace, false),
+        ] {
+            let (broadcast_tx, _) = broadcast::channel(32);
+            let (sender, mut receiver) = mpsc::channel(32);
+            let task = tokio::spawn(event_pump(
+                broadcast_tx.subscribe(),
+                None,
+                sender,
+                Arc::new(AtomicU64::new(0)),
+                principal.clone(),
+            ));
+            for event in [
+                Event::AiChunk {
+                    request_id: "req-1".to_owned(),
+                    delta: "secret-answer".to_owned(),
+                },
+                Event::AiDone {
+                    request_id: "req-1".to_owned(),
+                    usage: None,
+                },
+                Event::AiError {
+                    request_id: "req-1".to_owned(),
+                    code: "CANCELLED".to_owned(),
+                    message: "cancelled".to_owned(),
+                },
+                Event::IndexChanged {
+                    root_id: RootId::new(),
+                    rel_path: "marker-last".to_owned(),
+                },
+            ] {
+                let _ = broadcast_tx.send(event);
+            }
+            let mut names = Vec::new();
+            loop {
+                let frame = tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+                    .await
+                    .expect("event within two seconds")
+                    .expect("open channel");
+                let value: serde_json::Value = serde_json::from_slice(&frame).unwrap();
+                let name = value["params"]["event"].as_str().unwrap().to_owned();
+                let last = name == "index.changed";
+                names.push(name);
+                if last {
+                    break;
+                }
+            }
+            let ai_seen = names.iter().any(|name| name.starts_with("ai."));
+            assert_eq!(ai_seen, expect_ai, "{principal:?}: {names:?}");
+            if expect_ai {
+                assert_eq!(names.len(), 4, "{principal:?}: {names:?}");
+            }
+            task.abort();
+        }
     }
 }
