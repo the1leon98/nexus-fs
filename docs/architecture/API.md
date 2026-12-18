@@ -346,8 +346,9 @@ KI-Kontext und Chat (S7-03, nur `user:desktop`, SECURITY.md 8):
   `{ request_id }`; die Modellantwort folgt als Events `ai.chunk { request_id, delta }`, `ai.done { request_id, usage? }`
   bzw. `ai.error { request_id, code, message }`; diese Events gehen nur an Sitzungen von `user:desktop`.
   Je Client läuft höchstens eine Anfrage (`CONFLICT` mit `details.reason = "chat_in_progress"`).
-  SSE-Zeilen sind auf 64 KiB, eine gestreamte Gesamtantwort auf 4 MiB begrenzt (`ai.error` mit Code `TOO_LARGE`). Chattext steht im Feld `content`, das das zentrale Request-Logging durch
-  `[redacted]` ersetzt; Inhalte und Chattext stehen nie im Log oder Audit.
+  SSE-Zeilen sind auf 64 KiB, eine gestreamte Gesamtantwort auf 4 MiB begrenzt (`ai.error` mit Code `TOO_LARGE`).
+  Chattext steht im Feld `content`, das das zentrale Request-Logging durch `[redacted]` ersetzt;
+  Inhalte und Chattext stehen nie im Log oder Audit.
 - `ai.cancel { request_id }` bricht eine laufende Anfrage desselben Clients ab und antwortet `{ request_id, cancelled }`.
   Eine abgebrochene Anfrage sendet `ai.error` mit Code `CANCELLED` und danach keine weiteren Chunks.
 - Audit: Cloud (`effective_locality = cloud`) schreibt `cloud_transfer`, lokal `provider_used`, jeweils mit
