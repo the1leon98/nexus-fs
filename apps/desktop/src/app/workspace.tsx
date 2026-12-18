@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { FileSort, RootDto, SortOrder } from "../generated/protocol";
+import type {
+  AiContextFileRef,
+  FileSort,
+  RootDto,
+  SortOrder,
+} from "../generated/protocol";
 import { useFolder, type FolderState } from "../data/useFolder";
 import { useRoots } from "../data/useRoots";
 import { pickFolder } from "../lib/pickFolder";
@@ -58,6 +63,10 @@ export interface WorkspaceValue {
   readonly clearReveal: () => void;
   readonly actionError: string | null;
   readonly clearActionError: () => void;
+  /** Files the human picked for the AI Workspace context. */
+  readonly aiContextFiles: readonly AiContextFileRef[];
+  readonly addAiContextFiles: (files: readonly AiContextFileRef[]) => void;
+  readonly removeAiContextFile: (file: AiContextFileRef) => void;
 }
 
 interface HistoryState {
@@ -88,6 +97,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
   const [selection, setSelection] = useState<SelectionSummary>(EMPTY_SELECTION);
   const [reveal, setReveal] = useState<RevealTarget | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [aiContextFiles, setAiContextFiles] = useState<readonly AiContextFileRef[]>([]);
 
   const location = history.entries[history.index] ?? null;
   const currentRoot = useMemo(
@@ -147,6 +157,31 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
   );
 
   const clearReveal = useCallback(() => setReveal(null), []);
+
+  const addAiContextFiles = useCallback((files: readonly AiContextFileRef[]) => {
+    setAiContextFiles((current) => {
+      const merged = [...current];
+      for (const file of files) {
+        if (
+          !merged.some(
+            (entry) =>
+              entry.root_id === file.root_id && entry.path === file.path,
+          )
+        ) {
+          merged.push(file);
+        }
+      }
+      return merged;
+    });
+  }, []);
+
+  const removeAiContextFile = useCallback((file: AiContextFileRef) => {
+    setAiContextFiles((current) =>
+      current.filter(
+        (entry) => entry.root_id !== file.root_id || entry.path !== file.path,
+      ),
+    );
+  }, []);
 
   const goBack = useCallback(() => {
     setHistory((current) =>
@@ -259,9 +294,14 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       clearReveal,
       actionError,
       clearActionError: () => setActionError(null),
+      aiContextFiles,
+      addAiContextFiles,
+      removeAiContextFile,
     }),
     [
       actionError,
+      aiContextFiles,
+      addAiContextFiles,
       addRootFromDialog,
       breadcrumb,
       clearReveal,
@@ -279,6 +319,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       order,
       relPath,
       reloadRoots,
+      removeAiContextFile,
       reveal,
       revealFile,
       roots,

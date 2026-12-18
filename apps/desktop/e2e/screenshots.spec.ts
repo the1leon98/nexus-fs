@@ -200,6 +200,77 @@ test("capture the settings AI agents view", async ({ page }) => {
   await capture(page, "s10-settings-agents.png");
 });
 
+test("capture the AI workspace", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+
+  // Enable cloud access for the demo storage area through Settings, like a person would.
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await page.getByRole("button", { name: "Storage areas" }).click();
+  const toggle = page.getByLabel("Cloud AI may read contents for Projects (D:)");
+  await toggle.click();
+  await page
+    .getByRole("dialog", { name: "Allow cloud AI to read contents?" })
+    .getByRole("button", { name: "Allow cloud access" })
+    .click();
+  await expect(toggle).toBeChecked();
+
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "AI Workspace" })
+    .click();
+  await page.getByRole("button", { name: /Anthropic Claude/ }).click();
+  await page.getByRole("button", { name: "Add files" }).click();
+  const picker = page.getByRole("dialog", { name: "Add files to context" });
+  await picker.getByLabel("color-tokens.json").check();
+  await picker.getByLabel("Brand Guidelines v4.docx").check();
+  await picker.getByRole("button", { name: "Add 2 files" }).click();
+
+  const preview = page.getByRole("region", { name: "Before you send" });
+  await expect(preview).toContainText("color-tokens.json");
+  await expect(preview).toContainText("Brand Guidelines v4.docx");
+  await expect(preview).toContainText("Leaves this PC");
+
+  await page
+    .getByLabel("Message")
+    .fill("What changed between Brand Guidelines v3 and v4? List open questions for the client.");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page
+    .getByRole("dialog", { name: "Send file contents to the cloud?" })
+    .getByRole("button", { name: "Send files" })
+    .click();
+
+  const conversation = page.getByRole("log", { name: "Conversation" });
+  await expect(conversation).toContainText("Open questions:", { timeout: 10_000 });
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s11-ai-workspace.png");
+});
+
+test("capture the settings AI providers view", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await page.getByRole("button", { name: "AI providers" }).click();
+  await expect(page.getByRole("heading", { name: "AI providers" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Anthropic Claude/ })).toBeVisible();
+  await page.getByRole("button", { name: /Anthropic Claude/ }).click();
+  await expect(page.getByRole("form", { name: "Edit provider" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText(/Indexed · \d{2}:\d{2}/, {
+    timeout: 10_000,
+  });
+
+  await capture(page, "s12-settings-providers.png");
+});
+
 test("capture the file context menu", async ({ page }) => {
   await openApp(page);
   await expect(page.getByRole("heading", { name: "Projects (D:)", level: 1 })).toBeVisible();

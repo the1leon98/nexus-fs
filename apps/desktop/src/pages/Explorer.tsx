@@ -87,6 +87,7 @@ interface ExplorerPageProps {
   readonly detailsOpen: boolean;
   readonly onCloseDetails: () => void;
   readonly onOpenDetails: () => void;
+  readonly onOpenAi?: () => void;
 }
 
 /** One entry of a file action: the root-relative path and the name shown in dialogs. */
@@ -114,6 +115,7 @@ export function ExplorerPage({
   detailsOpen,
   onCloseDetails,
   onOpenDetails,
+  onOpenAi,
 }: ExplorerPageProps) {
   const {
     roots,
@@ -133,6 +135,7 @@ export function ExplorerPage({
     setSelection,
     reveal,
     clearReveal,
+    addAiContextFiles,
   } = useWorkspace();
   const ui = useUiData();
   const operations = useOperations();
@@ -386,6 +389,21 @@ export function ExplorerPage({
 
   function showUnavailable() {
     setToast({ message: "Available in a later version", tone: "info" });
+  }
+
+  function addFilesToAiContext(files: readonly ExplorerFile[]) {
+    if (currentRoot === null || files.length === 0) {
+      setToast({
+        message: "Select at least one file to add to the AI context.",
+        tone: "info",
+      });
+      return;
+    }
+    addAiContextFiles(
+      files.map((file) => ({ root_id: currentRoot.root_id, path: file.id })),
+    );
+    setMenu(null);
+    onOpenAi?.();
   }
 
   function showError(message: string) {
@@ -1292,7 +1310,13 @@ export function ExplorerPage({
               openEntry(detailFile);
             }
           }}
-          onAction={showUnavailable}
+          onAction={(label) => {
+            if (label === "Add to AI context") {
+              addFilesToAiContext(selectedFiles);
+            } else {
+              showUnavailable();
+            }
+          }}
           onAssignTag={assignTag}
           onCreateTag={createAndAssignTag}
           onUnassignTag={removeTag}
@@ -1306,7 +1330,13 @@ export function ExplorerPage({
           y={menu.y}
           folderColor={folderMenu ? folderMenu.color : undefined}
           onClose={() => setMenu(null)}
-          onAction={showUnavailable}
+          onAction={(label) => {
+            if (label === "Add to AI context") {
+              addFilesToAiContext(menuFiles);
+            } else {
+              showUnavailable();
+            }
+          }}
           onOpen={
             menu.kind === "folder" && folderMenu
               ? () => openFolder(currentRoot.root_id, folderMenu.id)

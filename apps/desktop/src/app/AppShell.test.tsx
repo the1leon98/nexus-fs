@@ -21,12 +21,17 @@ function setWindowWidth(width: number) {
   fireEvent(window, new Event("resize"));
 }
 
-/** Renders the shell and waits for the asynchronous core status line. */
+/**
+ * Renders the shell and waits until its asynchronous core fixtures have arrived.
+ *
+ * Every wait polls for the concrete element that the test needs instead of sleeping for a fixed
+ * time, so a slow machine only delays the test and never makes it fail on a race.
+ */
 async function renderShell() {
   const view = render(<AppShell />);
-  // The shell loads several async core fixtures at once; wait generously under load instead of
-  // racing the default one-second Testing Library timeout (known flake in Sprint 6).
-  await screen.findByText("4 folders · 5 files here", {}, { timeout: 10_000 });
+  await screen.findByText("NEXUS FS");
+  await screen.findByText("4 folders · 5 files here");
+  await screen.findByText("Not indexed yet");
   return view;
 }
 
@@ -44,14 +49,14 @@ describe("AppShell", () => {
   it("renders title bar, rail, sidebar, toolbar and status bar", async () => {
     await renderShell();
 
-    expect(screen.getByText("NEXUS FS")).toBeTruthy();
+    expect(await screen.findByText("NEXUS FS")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
     expect(screen.getAllByText("Projects (D:)").length).toBeGreaterThan(0);
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toBeTruthy();
     expect(screen.getByRole("searchbox", { name: "Search files and content" })).toBeTruthy();
-    expect(screen.getByText("4 folders · 5 files here")).toBeTruthy();
-    expect(screen.getByText("Not indexed yet")).toBeTruthy();
+    expect(await screen.findByText("4 folders · 5 files here")).toBeTruthy();
+    expect(await screen.findByText("Not indexed yet")).toBeTruthy();
 
     const explorer = screen.getByRole("button", { name: "Explorer" });
     expect(explorer.getAttribute("aria-current")).toBe("page");

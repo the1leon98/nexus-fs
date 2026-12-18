@@ -29,7 +29,7 @@ import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
 import { HomePage } from "../pages/Home";
 import { SearchPage, type SearchSeed } from "../pages/Search";
-import { SettingsPage } from "../pages/Settings";
+import { SettingsPage, type SettingsSection } from "../pages/Settings";
 import { ProjectsPage } from "../pages/Projects";
 
 /** Below this width the sidebar is hidden automatically (UI_SPEC.md 2). */
@@ -102,6 +102,9 @@ function RouteContent({
   onCloseDetails,
   onOpenDetails,
   onOpenFolder,
+  onOpenAi,
+  onOpenSettings,
+  settingsSection,
   searchSeed,
   onOpenSearchHit,
   projectId,
@@ -112,6 +115,9 @@ function RouteContent({
   onCloseDetails: () => void;
   onOpenDetails: () => void;
   onOpenFolder: () => void;
+  onOpenAi: () => void;
+  onOpenSettings: (section: SettingsSection) => void;
+  settingsSection: SettingsSection;
   searchSeed: SearchSeed;
   onOpenSearchHit: (hit: SearchHit) => void;
   projectId: string | null;
@@ -123,11 +129,11 @@ function RouteContent({
     case "search":
       return <SearchPage seed={searchSeed} onOpenHit={onOpenSearchHit} />;
     case "ai":
-      return <AiWorkspacePage />;
+      return <AiWorkspacePage onOpenSettings={onOpenSettings} />;
     case "activity":
       return <ActivityPage />;
     case "settings":
-      return <SettingsPage />;
+      return <SettingsPage initialSection={settingsSection} />;
     case "projects":
       return <ProjectsPage projectId={projectId} onSelect={onSelectProject} />;
     case "explorer":
@@ -137,6 +143,7 @@ function RouteContent({
           detailsOpen={detailsOpen}
           onCloseDetails={onCloseDetails}
           onOpenDetails={onOpenDetails}
+          onOpenAi={onOpenAi}
         />
       );
   }
@@ -160,7 +167,17 @@ function ShellLayout() {
     nonce: 0,
   });
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("agents");
   const { reachable } = useServiceConnection();
+
+  const openSettings = useCallback(
+    (section: SettingsSection) => {
+      setSettingsSection(section);
+      navigate("settings");
+    },
+    [navigate],
+  );
 
   const retryService = useCallback(() => {
     void nexusCall({ method: "system.status", params: {} })
@@ -318,6 +335,9 @@ function ShellLayout() {
                     onCloseDetails={() => setDetailsOpen(false)}
                     onOpenDetails={() => setDetailsOpen(true)}
                     onOpenFolder={() => navigate("explorer")}
+                    onOpenAi={() => navigate("ai")}
+                    onOpenSettings={openSettings}
+                    settingsSection={settingsSection}
                     searchSeed={searchSeed}
                     onOpenSearchHit={openSearchHit}
                     projectId={projectId}

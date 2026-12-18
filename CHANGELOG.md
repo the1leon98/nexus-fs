@@ -48,6 +48,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `TOO_LARGE` errors. Tests cover SEC-22 with a connection-counting mock server on `127.0.0.1`, every
   missing key, local loopback and non-loopback providers, changed files, single use and expiry,
   `.env` skipping, size limits, permissions, audit and log redaction.
+- Desktop AI Workspace and provider settings (S7-04): the AI Workspace shows local and cloud
+  providers with locality explanations, lets people add context files from a root-relative file
+  picker or the Explorer "Add to AI context" action, removes them, and renders `ai.prepare_context`
+  as a **Before you send** preview with file names, bytes, provider, skipped files with reasons and
+  whether anything leaves the PC. Cloud file contents require the red confirmation dialog listing
+  the files; missing provider or root permissions are named in plain language with links to the
+  matching settings and lock the Send button. Chat answers stream from `ai.chunk`/`ai.done`/
+  `ai.error`, the Stop button calls `ai.cancel`, every message with files prepares a fresh context,
+  and answers render only as `white-space: pre-wrap` text without HTML or clickable links.
+  Settings -> AI providers lists, adds, edits, tests and removes OpenAI-compatible providers with
+  a password field that is cleared after saving and only reports "Key stored"; local providers
+  with a non-loopback URL show a warning. Storage areas gain the per-root "Cloud AI may read
+  contents" switch (off by default, confirmation before enabling). Mock transport methods,
+  Vitest coverage for preview, confirmation, missing keys, HTML-as-text, Stop and key handling,
+  Playwright UI tests, screenshots `s11-ai-workspace.png` and `s12-settings-providers.png`, and a
+  more robust `AppShell` test wait complete the change.
 
 ## [0.1.0-dev.6] - 2026-12-17
 

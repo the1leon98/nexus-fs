@@ -1,5 +1,11 @@
 import type {
   AgentProfileDto,
+  AiContextFileDto,
+  AiContextFileRef,
+  AiMissingKey,
+  AiPrepareContextResult,
+  AiProviderDto,
+  AiSkippedFileDto,
   ApprovalDto,
   ApprovalPreviewDto,
   AuditEventDto,
@@ -1437,6 +1443,263 @@ function grantsForRoot(profileId: string, rootId: string): GrantDto[] {
     .sort((left, right) => left.permission.localeCompare(right.permission));
 }
 
+// ---- AI providers, context preview and chat (S7-04) ---------------------------------------
+
+const initialAiProviders: AiProviderDto[] = [
+  {
+    provider_id: "llama-local",
+    kind: "openai_compatible",
+    display_name: "Llama 3.1 8B",
+    base_url: "http://127.0.0.1:11434/v1",
+    default_model: "llama3.1:8b",
+    locality: "local",
+    effective_locality: "local",
+    allow_file_content: true,
+    enabled: true,
+    has_secret: false,
+    created_at: 1796544000000,
+    updated_at: 1796544000000,
+  },
+  {
+    provider_id: "anthropic-cloud",
+    kind: "openai_compatible",
+    display_name: "Anthropic Claude",
+    base_url: "https://api.anthropic.example/v1",
+    default_model: "claude-sonnet",
+    locality: "cloud",
+    effective_locality: "cloud",
+    allow_file_content: true,
+    enabled: true,
+    has_secret: true,
+    created_at: 1796544000000,
+    updated_at: 1796544000000,
+  },
+];
+
+let aiProviders: AiProviderDto[] = initialAiProviders.map((provider) => ({
+  ...provider,
+}));
+
+let aiContextCounter = 0;
+const aiContexts = new Map<
+  string,
+  { readonly providerId: string; readonly roots: readonly string[] }
+>();
+
+interface PendingChat {
+  readonly timers: Array<ReturnType<typeof setTimeout>>;
+  cancelled: boolean;
+}
+
+const pendingChats = new Map<string, PendingChat>();
+
+function isLoopbackUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return false;
+    }
+    const host = url.hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+function effectiveLocality(provider: {
+  readonly locality: "local" | "cloud";
+  readonly base_url: string;
+}): "local" | "cloud" {
+  return provider.locality === "local" && isLoopbackUrl(provider.base_url)
+    ? "local"
+    : "cloud";
+}
+
+function emitMockEvent(event: Event): void {
+  for (const listener of eventListeners) {
+    listener(event);
+  }
+}
+
+const binaryExtensions = new Set([
+  "docx",
+  "doc",
+  "pdf",
+  "xlsx",
+  "xls",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "bmp",
+  "ico",
+  "zip",
+  "rar",
+  "7z",
+  "exe",
+  "dll",
+  "ai",
+]);
+
+function fakeHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `blake3:mock-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+function prepareMockContext(
+  providerId: string,
+  fileRefs: readonly AiContextFileRef[],
+): AiPrepareContextResult {
+  const provider = aiProviders.find((entry) => entry.provider_id === providerId);
+  if (provider === undefined) {
+    throw new MockRpcError("NOT_FOUND", "The AI provider does not exist");
+  }
+  if (fileRefs.length > 50) {
+    throw new MockRpcError("INVALID_ARGUMENT", "At most 50 files can be added to a context");
+  }
+  const files: AiContextFileDto[] = [];
+  const skipped: AiSkippedFileDto[] = [];
+  const involvedRoots = new Set<string>();
+  let totalBytes = 0;
+  for (const ref of fileRefs) {
+    const entry = findEntry(ref.path);
+    if (entry === undefined || entry.kind === "folder") {
+      throw new MockRpcError("NOT_FOUND", "The requested file does not exist");
+    }
+    const name = fileNameOf(ref.path).toLowerCase();
+    const extension = extensionOf(name);
+    if (name.startsWith(".env") || name.includes("secret") || name.includes("password")) {
+      skipped.push({ root_id: ref.root_id, path: ref.path, reason: "SENSITIVE_FILE" });
+      continue;
+    }
+    if (binaryExtensions.has(extension)) {
+      skipped.push({ root_id: ref.root_id, path: ref.path, reason: "BINARY_CONTENT" });
+      continue;
+    }
+    const bytes = entry.size ?? contentFor(ref.path)?.length ?? 0;
+    files.push({
+      root_id: ref.root_id,
+      path: ref.path,
+      bytes,
+      hash: fakeHash(`${ref.root_id}|${ref.path}|${bytes}`),
+    });
+    involvedRoots.add(ref.root_id);
+    totalBytes += bytes;
+  }
+  const locality = effectiveLocality(provider);
+  const missing: AiMissingKey[] = [];
+  if (!provider.allow_file_content) {
+    missing.push("provider_allow_file_content");
+  }
+  if (locality === "cloud" && files.length > 0) {
+    const allRootsAllowed = [...involvedRoots].every(
+      (rootId) => roots.find((root) => root.root_id === rootId)?.ai_cloud_allowed === true,
+    );
+    if (!allRootsAllowed) {
+      missing.push("root_ai_cloud_allowed");
+    }
+    missing.push("user_confirmation");
+  }
+  const contextId = `ctx-mock-${++aiContextCounter}`;
+  aiContexts.set(contextId, {
+    providerId: provider.provider_id,
+    roots: [...involvedRoots],
+  });
+  return {
+    context_id: contextId,
+    provider: { ...provider, effective_locality: locality },
+    effective_locality: locality,
+    files,
+    skipped,
+    total_bytes: totalBytes,
+    leaves_device: locality === "cloud" && files.length > 0,
+    missing_keys: missing,
+  };
+}
+
+function fileNameOf(relPath: string): string {
+  const parts = relPath.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? relPath;
+}
+
+function startMockChat(params: {
+  readonly request_id: string;
+  readonly context_id?: string | null;
+  readonly confirmed?: boolean;
+}): Record<string, unknown> {
+  if (pendingChats.size > 0) {
+    throw new MockRpcError("CONFLICT", "A chat request is already running", {
+      reason: "chat_in_progress",
+    });
+  }
+  if (params.context_id !== undefined && params.context_id !== null) {
+    const context = aiContexts.get(params.context_id);
+    if (context === undefined) {
+      throw new MockRpcError("NOT_FOUND", "The AI context expired or was already used");
+    }
+    const provider = aiProviders.find(
+      (entry) => entry.provider_id === context.providerId,
+    );
+    if (provider === undefined) {
+      throw new MockRpcError("NOT_FOUND", "The AI provider does not exist");
+    }
+    const locality = effectiveLocality(provider);
+    const missing: AiMissingKey[] = [];
+    if (!provider.allow_file_content) {
+      missing.push("provider_allow_file_content");
+    }
+    if (locality === "cloud") {
+      const allRootsAllowed = context.roots.every(
+        (rootId) => roots.find((root) => root.root_id === rootId)?.ai_cloud_allowed === true,
+      );
+      if (!allRootsAllowed) {
+        missing.push("root_ai_cloud_allowed");
+      }
+      if (params.confirmed !== true) {
+        missing.push("user_confirmation");
+      }
+    }
+    if (missing.length > 0) {
+      throw new MockRpcError(
+        "CLOUD_TRANSFER_DENIED",
+        "The cloud transfer is missing a required key",
+        { missing_keys: missing },
+      );
+    }
+    aiContexts.delete(params.context_id);
+  }
+  const chunks = [
+    "Three substantive changes in v4:\n\n",
+    "• The wordmark clear-space rule now follows cap height instead of a fixed 12 mm.\n",
+    "• Two secondary colours, Tide and Sand, replace Slate.\n",
+    "• Photography adds a “no filters” rule for coastal imagery, matching Campaign Brief Q1.\n\n",
+    "Open questions: does Sand hold enough contrast on uncoated print stock, and should the old Slate assets in Print be archived?",
+  ];
+  const pending: PendingChat = { timers: [], cancelled: false };
+  pendingChats.set(params.request_id, pending);
+  let delay = 30;
+  chunks.forEach((delta, index) => {
+    const timer = setTimeout(() => {
+      if (pending.cancelled) {
+        return;
+      }
+      emitMockEvent({ event: "ai.chunk", request_id: params.request_id, delta });
+      if (index === chunks.length - 1) {
+        emitMockEvent({ event: "ai.done", request_id: params.request_id });
+        pendingChats.delete(params.request_id);
+      }
+    }, delay);
+    pending.timers.push(timer);
+    delay += 60;
+  });
+  return { request_id: params.request_id };
+}
+
 function mockDecideApproval(params: {
   readonly approval_id: string;
   readonly decision: "approve" | "reject";
@@ -1498,6 +1761,32 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       const root = createManagedRoot();
       roots = [...roots, root];
       return Promise.resolve(result(envelope.id, root));
+    }
+    case "roots.update": {
+      const root = roots.find(
+        (entry) => entry.root_id === envelope.params.root_id,
+      );
+      if (root === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The storage root does not exist"),
+          ),
+        );
+      }
+      const updated: RootDto = {
+        ...root,
+        display_name: envelope.params.display_name ?? root.display_name,
+        ai_cloud_allowed:
+          envelope.params.ai_cloud_allowed === undefined ||
+          envelope.params.ai_cloud_allowed === null
+            ? root.ai_cloud_allowed
+            : envelope.params.ai_cloud_allowed,
+      };
+      roots = roots.map((entry) =>
+        entry.root_id === updated.root_id ? updated : entry,
+      );
+      return Promise.resolve(result(envelope.id, updated));
     }
     case "files.list":
       return Promise.resolve(
@@ -2182,6 +2471,208 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
           ? String(page[page.length - 1]!.event_id)
           : null;
       return Promise.resolve(result(envelope.id, { events: page, next_cursor: nextCursor }));
+    }
+    case "ai.providers.list":
+      return Promise.resolve(
+        result(envelope.id, { providers: aiProviders.map((provider) => ({ ...provider })) }),
+      );
+    case "ai.providers.add": {
+      const providerId = envelope.params.provider_id;
+      if (!/^[a-z0-9-]{2,40}$/.test(providerId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "The provider identifier must be a slug"),
+          ),
+        );
+      }
+      if (aiProviders.some((provider) => provider.provider_id === providerId)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "A provider with this identifier exists"),
+          ),
+        );
+      }
+      const baseUrl = envelope.params.base_url.trim();
+      if (
+        !baseUrl.startsWith("https://") &&
+        !(
+          baseUrl.startsWith("http://") &&
+          isLoopbackUrl(baseUrl)
+        )
+      ) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "The base URL must be https or a loopback URL"),
+          ),
+        );
+      }
+      const now = Date.now();
+      const provider: AiProviderDto = {
+        provider_id: providerId,
+        kind: "openai_compatible",
+        display_name: envelope.params.display_name.trim(),
+        base_url: baseUrl,
+        default_model: envelope.params.default_model.trim(),
+        locality: envelope.params.locality,
+        effective_locality: effectiveLocality({
+          locality: envelope.params.locality,
+          base_url: baseUrl,
+        }),
+        allow_file_content: envelope.params.allow_file_content ?? false,
+        enabled: envelope.params.enabled ?? true,
+        has_secret: false,
+        created_at: now,
+        updated_at: now,
+      };
+      aiProviders = [...aiProviders, provider];
+      return Promise.resolve(result(envelope.id, { provider: { ...provider } }));
+    }
+    case "ai.providers.update": {
+      const existing = aiProviders.find(
+        (provider) => provider.provider_id === envelope.params.provider_id,
+      );
+      if (existing === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The AI provider does not exist"),
+          ),
+        );
+      }
+      const baseUrl = envelope.params.base_url ?? existing.base_url;
+      const locality = envelope.params.locality ?? existing.locality;
+      const updated: AiProviderDto = {
+        ...existing,
+        display_name: envelope.params.display_name ?? existing.display_name,
+        base_url: baseUrl,
+        default_model: envelope.params.default_model ?? existing.default_model,
+        locality,
+        effective_locality: effectiveLocality({ locality, base_url: baseUrl }),
+        allow_file_content:
+          envelope.params.allow_file_content ?? existing.allow_file_content,
+        enabled: envelope.params.enabled ?? existing.enabled,
+        updated_at: Date.now(),
+      };
+      aiProviders = aiProviders.map((provider) =>
+        provider.provider_id === updated.provider_id ? updated : provider,
+      );
+      return Promise.resolve(result(envelope.id, { provider: { ...updated } }));
+    }
+    case "ai.providers.remove": {
+      const exists = aiProviders.some(
+        (provider) => provider.provider_id === envelope.params.provider_id,
+      );
+      if (!exists) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The AI provider does not exist"),
+          ),
+        );
+      }
+      aiProviders = aiProviders.filter(
+        (provider) => provider.provider_id !== envelope.params.provider_id,
+      );
+      return Promise.resolve(
+        result(envelope.id, { provider_id: envelope.params.provider_id }),
+      );
+    }
+    case "ai.providers.set_secret": {
+      const existing = aiProviders.find(
+        (provider) => provider.provider_id === envelope.params.provider_id,
+      );
+      if (existing === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The AI provider does not exist"),
+          ),
+        );
+      }
+      if (envelope.params.secret.length === 0) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("INVALID_ARGUMENT", "The key must not be empty"),
+          ),
+        );
+      }
+      aiProviders = aiProviders.map((provider) =>
+        provider.provider_id === existing.provider_id
+          ? { ...provider, has_secret: true, updated_at: Date.now() }
+          : provider,
+      );
+      return Promise.resolve(
+        result(envelope.id, {
+          provider_id: existing.provider_id,
+          has_secret: true,
+        }),
+      );
+    }
+    case "ai.providers.test": {
+      const existing = aiProviders.find(
+        (provider) => provider.provider_id === envelope.params.provider_id,
+      );
+      if (existing === undefined) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The AI provider does not exist"),
+          ),
+        );
+      }
+      return Promise.resolve(
+        result(envelope.id, {
+          provider_id: existing.provider_id,
+          ok: true,
+          models: [existing.default_model],
+          duration_ms: 12,
+        }),
+      );
+    }
+    case "ai.prepare_context": {
+      try {
+        return Promise.resolve(
+          result(
+            envelope.id,
+            prepareMockContext(envelope.params.provider_id, envelope.params.files),
+          ),
+        );
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "ai.chat": {
+      try {
+        return Promise.resolve(result(envelope.id, startMockChat(envelope.params)));
+      } catch (reason) {
+        return Promise.resolve(mockErrorEnvelope(envelope.id, reason));
+      }
+    }
+    case "ai.cancel": {
+      const pending = pendingChats.get(envelope.params.request_id);
+      if (pending === undefined) {
+        return Promise.resolve(
+          result(envelope.id, { request_id: envelope.params.request_id, cancelled: false }),
+        );
+      }
+      pending.cancelled = true;
+      for (const timer of pending.timers) {
+        clearTimeout(timer);
+      }
+      pendingChats.delete(envelope.params.request_id);
+      emitMockEvent({
+        event: "ai.error",
+        request_id: envelope.params.request_id,
+        code: "CANCELLED",
+        message: "The request was cancelled",
+      });
+      return Promise.resolve(
+        result(envelope.id, { request_id: envelope.params.request_id, cancelled: true }),
+      );
     }
     default:
       return Promise.resolve(error(envelope.id, `No mock fixture for ${envelope.method}`));

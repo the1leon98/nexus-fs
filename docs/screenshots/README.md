@@ -23,3 +23,5 @@ byte-identical.
 | `s09-conflict-dialog.png` | Conflict dialog with Skip, Keep both and Replace and the hint about the safety copy | Sprint 5 |
 | `s01-activity.png` | Activity with pending approval cards (`approvals.list`), the operation history from `ops.history`, the Activity/Audit tabs and the waiting indicator in rail and status bar | Sprint 6 |
 | `s10-settings-agents.png` | Settings → AI agents with agent profiles and folder permissions (No access / Read / Read + propose changes) | Sprint 6 |
+| `s11-ai-workspace.png` | AI Workspace with provider choice (Local/Cloud), context files, "Before you send" preview with skipped files and a streamed answer after cloud confirmation | Sprint 7 |
+| `s12-settings-providers.png` | Settings -> AI providers with configured providers, edit form, key status and test/remove actions | Sprint 7 |

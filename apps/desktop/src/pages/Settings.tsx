@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Check, Folder, Lock, Plus } from "lucide-react";
+import { Check, Folder, Lock, Plus, Trash2, TriangleAlert } from "lucide-react";
 import type {
   AgentProfileDto,
+  AiProviderDto,
   GrantDto,
   PermissionDto,
+  RootDto,
 } from "../generated/protocol";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useWorkspace } from "../app/workspace";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
 import {
@@ -18,11 +21,15 @@ import {
   desiredGrants,
   type AccessLevel,
 } from "../lib/agentText";
+import {
+  describeAiError,
+  localUrlWarning,
+  localityLabel,
+} from "../lib/ai";
 import { formatBytes } from "../lib/fileList";
 import { DISPLAY_NAME_KEY } from "../data/useSettings";
-import { useRoots } from "../data/useRoots";
 
-type SettingsSection = "storage" | "agents" | "providers" | "security";
+export type SettingsSection = "storage" | "agents" | "providers" | "security";
 
 const sections: readonly {
   readonly id: SettingsSection;
@@ -34,11 +41,24 @@ const sections: readonly {
   { id: "security", label: "Security & backup" },
 ];
 
-/** Settings with the AI agents section (UI_SPEC.md 4.6, D-127, S6-07). */
-export function SettingsPage() {
-  const roots = useRoots();
-  const managed = roots.roots.filter((root) => root.kind === "managed");
-  const [section, setSection] = useState<SettingsSection>("agents");
+interface SettingsPageProps {
+  readonly initialSection?: SettingsSection;
+}
+
+/** Settings with AI agents, AI providers and the cloud-content root switches (UI_SPEC.md 4.6, S7-04). */
+export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
+  const workspace = useWorkspace();
+  const roots = workspace.roots;
+  const managed = roots.filter((root) => root.kind === "managed");
+  const [section, setSection] = useState<SettingsSection>(
+    initialSection ?? "agents",
+  );
+
+  useEffect(() => {
+    if (initialSection !== undefined) {
+      setSection(initialSection);
+    }
+  }, [initialSection]);
 
   const [profiles, setProfiles] = useState<readonly AgentProfileDto[]>([]);
   const [grants, setGrants] = useState<readonly GrantDto[]>([]);
@@ -64,6 +84,37 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // AI providers (S7-04).
+  const [providers, setProviders] = useState<readonly AiProviderDto[]>([]);
+  const [providersLoading, setProvidersLoading] = useState(true);
+  const [providersError, setProvidersError] = useState<string | null>(null);
+  const [providerMessage, setProviderMessage] = useState<string | null>(null);
+  const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
+  const [providerFormOpen, setProviderFormOpen] = useState(true);
+  const [providerId, setProviderId] = useState("");
+  const [providerName, setProviderName] = useState("");
+  const [providerBaseUrl, setProviderBaseUrl] = useState("");
+  const [providerModel, setProviderModel] = useState("");
+  const [providerLocality, setProviderLocality] = useState<"local" | "cloud">(
+    "local",
+  );
+  const [providerAllowContent, setProviderAllowContent] = useState(false);
+  const [providerEnabled, setProviderEnabled] = useState(true);
+  const [providerSecret, setProviderSecret] = useState("");
+  const [providerTestResult, setProviderTestResult] = useState<string | null>(
+    null,
+  );
+  const [providerTestError, setProviderTestError] = useState<string | null>(
+    null,
+  );
+  const [removeProviderTarget, setRemoveProviderTarget] =
+    useState<AiProviderDto | null>(null);
+
+  // Root cloud-content switch (S7-04).
+  const [rootConfirm, setRootConfirm] = useState<RootDto | null>(null);
+  const [rootMessage, setRootMessage] = useState<string | null>(null);
+  const [rootError, setRootError] = useState<string | null>(null);
 
   const loadAgents = useCallback(async () => {
     try {
@@ -241,6 +292,224 @@ export function SettingsPage() {
       await loadAgents();
     } catch (reason) {
       setAgentsError(describeAgentError(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const loadProviders = useCallback(async () => {
+    try {
+      const result = await nexusCall({ method: "ai.providers.list", params: {} });
+      setProviders(result.providers);
+      setProvidersError(null);
+      setEditingProviderId((current) => {
+        if (
+          current !== null &&
+          result.providers.some((provider) => provider.provider_id === current)
+        ) {
+          return current;
+        }
+        return result.providers[0]?.provider_id ?? null;
+      });
+      if (result.providers.length === 0) {
+        setProviderFormOpen(true);
+      }
+    } catch (reason) {
+      setProvidersError(describeAiError(reason));
+    } finally {
+      setProvidersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section !== "providers") {
+      return;
+    }
+    void loadProviders();
+  }, [loadProviders, section]);
+
+  const editingProvider = useMemo(
+    () =>
+      providers.find((provider) => provider.provider_id === editingProviderId) ??
+      null,
+    [editingProviderId, providers],
+  );
+
+  useEffect(() => {
+    if (editingProvider === null) {
+      return;
+    }
+    setProviderId(editingProvider.provider_id);
+    setProviderName(editingProvider.display_name);
+    setProviderBaseUrl(editingProvider.base_url);
+    setProviderModel(editingProvider.default_model);
+    setProviderLocality(editingProvider.locality);
+    setProviderAllowContent(editingProvider.allow_file_content);
+    setProviderEnabled(editingProvider.enabled);
+    setProviderSecret("");
+    setProviderTestResult(null);
+    setProviderTestError(null);
+  }, [editingProvider]);
+
+  function startNewProvider() {
+    setEditingProviderId(null);
+    setProviderFormOpen(true);
+    setProviderId("");
+    setProviderName("");
+    setProviderBaseUrl("");
+    setProviderModel("");
+    setProviderLocality("local");
+    setProviderAllowContent(false);
+    setProviderEnabled(true);
+    setProviderSecret("");
+    setProviderTestResult(null);
+    setProviderTestError(null);
+    setProviderMessage(null);
+    setProvidersError(null);
+  }
+
+  async function saveProvider(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("provider");
+    setProviderMessage(null);
+    setProvidersError(null);
+    setProviderTestResult(null);
+    setProviderTestError(null);
+    try {
+      let saved: AiProviderDto;
+      if (editingProviderId === null) {
+        const result = await nexusCall({
+          method: "ai.providers.add",
+          params: {
+            provider_id: providerId.trim(),
+            kind: "openai_compatible",
+            display_name: providerName.trim(),
+            base_url: providerBaseUrl.trim(),
+            default_model: providerModel.trim(),
+            locality: providerLocality,
+            allow_file_content: providerAllowContent,
+            enabled: providerEnabled,
+          },
+        });
+        saved = result.provider;
+        setProviders((current) => [...current, saved]);
+        setEditingProviderId(saved.provider_id);
+      } else {
+        const result = await nexusCall({
+          method: "ai.providers.update",
+          params: {
+            provider_id: editingProviderId,
+            display_name: providerName.trim(),
+            base_url: providerBaseUrl.trim(),
+            default_model: providerModel.trim(),
+            locality: providerLocality,
+            allow_file_content: providerAllowContent,
+            enabled: providerEnabled,
+          },
+        });
+        saved = result.provider;
+        setProviders((current) =>
+          current.map((provider) =>
+            provider.provider_id === saved.provider_id ? saved : provider,
+          ),
+        );
+      }
+      const secret = providerSecret.trim();
+      if (secret.length > 0) {
+        const secretResult = await nexusCall({
+          method: "ai.providers.set_secret",
+          params: { provider_id: saved.provider_id, secret },
+        });
+        saved = { ...saved, has_secret: secretResult.has_secret };
+        setProviders((current) =>
+          current.map((provider) =>
+            provider.provider_id === saved.provider_id ? saved : provider,
+          ),
+        );
+      }
+      setProviderSecret("");
+      setProviderMessage(`Saved provider "${saved.display_name}".`);
+    } catch (reason) {
+      setProvidersError(describeAiError(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function testProvider(providerIdToTest: string) {
+    setBusy(`test:${providerIdToTest}`);
+    setProviderTestResult(null);
+    setProviderTestError(null);
+    setProvidersError(null);
+    try {
+      const result = await nexusCall({
+        method: "ai.providers.test",
+        params: { provider_id: providerIdToTest },
+      });
+      const models =
+        result.models.length === 0
+          ? "no models reported"
+          : result.models.slice(0, 4).join(", ");
+      setProviderTestResult(`Connection OK · ${models} · ${result.duration_ms} ms`);
+    } catch (reason) {
+      setProviderTestError(describeAiError(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeProvider() {
+    const target = removeProviderTarget;
+    setRemoveProviderTarget(null);
+    if (target === null) {
+      return;
+    }
+    setBusy("provider-remove");
+    setProviderMessage(null);
+    setProvidersError(null);
+    try {
+      await nexusCall({
+        method: "ai.providers.remove",
+        params: { provider_id: target.provider_id },
+      });
+      const remaining = providers.filter(
+        (provider) => provider.provider_id !== target.provider_id,
+      );
+      setProviders(remaining);
+      if (editingProviderId === target.provider_id) {
+        setEditingProviderId(remaining[0]?.provider_id ?? null);
+        if (remaining.length === 0) {
+          startNewProvider();
+        }
+      }
+      setProviderMessage(`Removed provider "${target.display_name}".`);
+    } catch (reason) {
+      setProvidersError(describeAiError(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function updateRootCloudAllowed(root: RootDto, allowed: boolean) {
+    setRootConfirm(null);
+    setBusy(`root:${root.root_id}`);
+    setRootMessage(null);
+    setRootError(null);
+    try {
+      await nexusCall({
+        method: "roots.update",
+        params: {
+          root_id: root.root_id,
+          display_name: root.display_name,
+          ai_cloud_allowed: allowed,
+        },
+      });
+      workspace.reloadRoots();
+      setRootMessage(
+        `Cloud AI ${allowed ? "may now read" : "may no longer read"} contents of "${root.display_name}".`,
+      );
+    } catch (reason) {
+      setRootError(describeError(reason));
     } finally {
       setBusy(null);
     }
@@ -552,12 +821,12 @@ export function SettingsPage() {
                     <span>Folder</span>
                     <span>Access</span>
                   </div>
-                  {roots.roots.length === 0 ? (
+                  {roots.length === 0 ? (
                     <p className="m-0 px-4 py-6 text-center text-base text-text-placeholder">
                       Add a storage area first, then assign it to an agent.
                     </p>
                   ) : (
-                    roots.roots.map((root) => {
+                    roots.map((root) => {
                       const level = accessLevelOf(
                         grants,
                         selected.profile_id,
@@ -710,6 +979,64 @@ export function SettingsPage() {
                 Uninstalling NEXUS never deletes this folder.
               </p>
             </div>
+
+            <div className="mt-4 max-w-2xl rounded-xl border border-border-default bg-surface-card p-6">
+              <h3 className="m-0 text-lg font-semibold">Cloud AI access</h3>
+              <p className="mb-0 mt-2 text-base text-text-subtle">
+                Choose which storage areas cloud providers may read file contents
+                from. Off by default; every request still shows a preview and asks
+                for confirmation.
+              </p>
+              {rootError !== null ? (
+                <p role="alert" className="mb-0 mt-3 text-sm text-text-danger">
+                  {rootError}
+                </p>
+              ) : null}
+              {rootMessage !== null ? (
+                <p role="status" className="mb-0 mt-3 text-sm text-text-subtle">
+                  {rootMessage}
+                </p>
+              ) : null}
+              {roots.length === 0 ? (
+                <p className="mb-0 mt-3 text-base text-text-faint">
+                  No storage area yet.
+                </p>
+              ) : (
+                <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+                  {roots.map((root) => (
+                    <li
+                      key={root.root_id}
+                      className="flex items-center gap-3 rounded-lg border border-border-default bg-surface-input px-3 py-2"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-base text-text-secondary">
+                          {root.display_name}
+                        </span>
+                        <span className="block break-all text-sm text-text-faint">
+                          {root.path}
+                        </span>
+                      </span>
+                      <label className="flex flex-none items-center gap-2 text-sm text-text-secondary">
+                        <input
+                          type="checkbox"
+                          aria-label={`Cloud AI may read contents for ${root.display_name}`}
+                          checked={root.ai_cloud_allowed}
+                          disabled={busy !== null}
+                          onChange={(event) => {
+                            if (event.target.checked) {
+                              setRootConfirm(root);
+                            } else {
+                              void updateRootCloudAllowed(root, false);
+                            }
+                          }}
+                        />
+                        Cloud AI may read contents
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         ) : null}
 
@@ -718,9 +1045,337 @@ export function SettingsPage() {
             <h2 className="m-0 text-2xl font-semibold tracking-[-0.01em]">
               AI providers
             </h2>
-            <p className="mb-0 mt-2 text-base text-text-subtle">
-              AI providers arrive in Sprint 7. Nothing is configured yet.
+            <p className="mb-0 mt-1 text-base text-text-subtle">
+              Local or cloud OpenAI-compatible providers. Keys live only in the
+              Windows Credential Manager and are never shown again.
             </p>
+
+            {providersError !== null ? (
+              <p
+                role="alert"
+                className="mb-0 mt-4 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-danger"
+              >
+                {providersError}
+              </p>
+            ) : null}
+            {providerMessage !== null ? (
+              <p role="status" className="mb-0 mt-4 text-sm text-text-subtle">
+                {providerMessage}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex items-center">
+              <h3 className="m-0 flex-1 text-base font-semibold text-text-secondary">
+                Configured providers
+              </h3>
+              <button
+                type="button"
+                onClick={startNewProvider}
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              >
+                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                New provider
+              </button>
+            </div>
+
+            {providersLoading ? (
+              <p className="mb-0 mt-3 text-base text-text-placeholder">
+                Loading providers…
+              </p>
+            ) : providers.length === 0 ? (
+              <p className="mb-0 mt-3 rounded-xl border border-dashed border-border-strong bg-surface-card px-4 py-5 text-center text-base text-text-placeholder">
+                No AI provider yet. Add one below to use the AI Workspace.
+              </p>
+            ) : (
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {providers.map((provider) => {
+                  const active = provider.provider_id === editingProviderId;
+                  const warning = localUrlWarning(provider);
+                  return (
+                    <button
+                      key={provider.provider_id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setEditingProviderId(provider.provider_id);
+                        setProviderFormOpen(true);
+                        setProviderMessage(null);
+                        setProvidersError(null);
+                      }}
+                      className={`flex flex-col gap-2 rounded-xl border p-4 text-left ${
+                        active
+                          ? "border-accent-tint-border bg-surface-card"
+                          : "border-border-default bg-surface-card hover:border-border-strong"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate text-base font-semibold text-text-primary">
+                          {provider.display_name}
+                        </span>
+                        <span className="rounded-xs border border-border-strong bg-surface-input px-1.5 py-0.5 text-xs text-text-faint">
+                          {localityLabel(provider)}
+                        </span>
+                      </span>
+                      <span className="truncate text-sm text-text-subtle">
+                        {provider.default_model}
+                      </span>
+                      <span className="break-all text-sm text-text-faint">
+                        {provider.base_url}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-sm text-text-faint">
+                        {provider.has_secret ? (
+                          <Check
+                            size={13}
+                            strokeWidth={2.2}
+                            aria-hidden="true"
+                            className="text-status-success"
+                          />
+                        ) : null}
+                        <span>
+                          {provider.has_secret ? "Key stored" : "No key stored"} ·{" "}
+                          {provider.allow_file_content
+                            ? "File contents allowed"
+                            : "File contents off"}
+                        </span>
+                      </span>
+                      {warning !== null ? (
+                        <span className="flex items-start gap-1.5 text-sm text-status-warning">
+                          <TriangleAlert
+                            size={13}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            className="mt-0.5 flex-none"
+                          />
+                          <span>Non-loopback URL: treated as Cloud</span>
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {providerFormOpen ? (
+              <form
+                aria-label={
+                  editingProviderId === null ? "New provider" : "Edit provider"
+                }
+                onSubmit={(event) => void saveProvider(event)}
+                className="mt-5 flex max-w-3xl flex-col gap-3 rounded-xl border border-border-default bg-surface-card p-4"
+              >
+                <h3 className="m-0 text-base font-semibold text-text-secondary">
+                  {editingProviderId === null
+                    ? "Add provider"
+                    : `Edit ${editingProvider?.display_name ?? editingProviderId}`}
+                </h3>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {editingProviderId === null ? (
+                    <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                      Provider ID
+                      <input
+                        type="text"
+                        value={providerId}
+                        onChange={(event) => setProviderId(event.target.value)}
+                        placeholder="ollama-local"
+                        pattern="[a-z0-9-]{2,40}"
+                        className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                      />
+                    </label>
+                  ) : (
+                    <span className="flex flex-col gap-1 text-sm text-text-secondary">
+                      Provider ID
+                      <span className="flex h-9 items-center rounded-lg border border-border-default bg-surface-input px-3 text-base text-text-faint">
+                        {editingProviderId}
+                      </span>
+                    </span>
+                  )}
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    Name
+                    <input
+                      type="text"
+                      value={providerName}
+                      onChange={(event) => setProviderName(event.target.value)}
+                      placeholder="Llama 3.1 8B"
+                      className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    Base URL
+                    <input
+                      type="url"
+                      value={providerBaseUrl}
+                      onChange={(event) => setProviderBaseUrl(event.target.value)}
+                      placeholder="http://127.0.0.1:11434/v1"
+                      className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    Model
+                    <input
+                      type="text"
+                      value={providerModel}
+                      onChange={(event) => setProviderModel(event.target.value)}
+                      placeholder="llama3.1:8b"
+                      className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    Locality
+                    <select
+                      value={providerLocality}
+                      onChange={(event) =>
+                        setProviderLocality(
+                          event.target.value === "cloud" ? "cloud" : "local",
+                        )
+                      }
+                      className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                    >
+                      <option value="local">Local</option>
+                      <option value="cloud">Cloud</option>
+                    </select>
+                  </label>
+                  <div className="flex flex-col justify-end gap-1 text-sm text-text-secondary">
+                    <span
+                      className={`mb-1 self-start rounded-xs border border-border-strong bg-surface-input px-1.5 py-0.5 text-xs ${
+                        providerLocality === "local" &&
+                        localUrlWarning({
+                          base_url: providerBaseUrl,
+                          locality: providerLocality,
+                        }) === null
+                          ? "text-text-faint"
+                          : "text-status-warning"
+                      }`}
+                    >
+                      {providerLocality === "local" &&
+                      localUrlWarning({
+                        base_url: providerBaseUrl,
+                        locality: providerLocality,
+                      }) === null
+                        ? "Runs on this PC"
+                        : "Leaves this PC"}
+                    </span>
+                  </div>
+                </div>
+                {localUrlWarning({
+                  base_url: providerBaseUrl,
+                  locality: providerLocality,
+                }) !== null ? (
+                  <p
+                    role="alert"
+                    className="m-0 flex items-start gap-2 rounded-lg border border-border-default bg-surface-input px-3 py-2 text-sm text-status-warning"
+                  >
+                    <TriangleAlert
+                      size={14}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="mt-0.5 flex-none"
+                    />
+                    {localUrlWarning({
+                      base_url: providerBaseUrl,
+                      locality: providerLocality,
+                    })}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-4 text-base text-text-secondary">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={providerAllowContent}
+                      onChange={(event) =>
+                        setProviderAllowContent(event.target.checked)
+                      }
+                    />
+                    Allow file contents
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={providerEnabled}
+                      onChange={(event) =>
+                        setProviderEnabled(event.target.checked)
+                      }
+                    />
+                    Enabled
+                  </label>
+                </div>
+                <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                  API key
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      aria-label="API key"
+                      value={providerSecret}
+                      onChange={(event) => setProviderSecret(event.target.value)}
+                      placeholder={
+                        editingProvider?.has_secret
+                          ? "Enter a new key to replace it"
+                          : "Enter API key"
+                      }
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-primary outline-none focus-visible:border-focus-ring"
+                    />
+                    <span
+                      role="status"
+                      className="flex min-w-24 flex-none items-center gap-1.5 text-sm text-text-faint"
+                    >
+                      {editingProvider?.has_secret ? (
+                        <>
+                          <Check
+                            size={13}
+                            strokeWidth={2.2}
+                            aria-hidden="true"
+                            className="text-status-success"
+                          />
+                          Key stored
+                        </>
+                      ) : (
+                        "No key stored"
+                      )}
+                    </span>
+                  </div>
+                </label>
+                {providerTestResult !== null ? (
+                  <p role="status" className="m-0 text-sm text-status-success">
+                    {providerTestResult}
+                  </p>
+                ) : null}
+                {providerTestError !== null ? (
+                  <p role="alert" className="m-0 text-sm text-text-danger">
+                    {providerTestError}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy !== null}
+                    className="h-9 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-medium text-text-strong hover:brightness-110 disabled:opacity-60"
+                  >
+                    Save provider
+                  </button>
+                  {editingProviderId !== null ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void testProvider(editingProviderId)}
+                        className="h-9 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong disabled:opacity-60"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => setRemoveProviderTarget(editingProvider)}
+                        className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-danger hover:bg-surface-danger-hover disabled:opacity-60"
+                      >
+                        <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Remove provider
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </form>
+            ) : null}
           </section>
         ) : null}
 
@@ -746,6 +1401,30 @@ export function SettingsPage() {
           tone="danger"
           onConfirm={() => void deleteProfile()}
           onCancel={() => setDeleteTarget(null)}
+        />
+      ) : null}
+
+      {removeProviderTarget !== null ? (
+        <ConfirmDialog
+          title="Remove this AI provider?"
+          message={`Remove "${removeProviderTarget.display_name}" and its stored key?`}
+          detail="The key is deleted from the Windows Credential Manager. Existing chats stay in this window only."
+          confirmLabel="Remove provider"
+          tone="danger"
+          onConfirm={() => void removeProvider()}
+          onCancel={() => setRemoveProviderTarget(null)}
+        />
+      ) : null}
+
+      {rootConfirm !== null ? (
+        <ConfirmDialog
+          title="Allow cloud AI to read contents?"
+          message={`Cloud AI providers may receive file contents from "${rootConfirm.display_name}".`}
+          detail="You still see a preview and confirm every single request before anything leaves this PC."
+          confirmLabel="Allow cloud access"
+          tone="danger"
+          onConfirm={() => void updateRootCloudAllowed(rootConfirm, true)}
+          onCancel={() => setRootConfirm(null)}
         />
       ) : null}
     </div>
