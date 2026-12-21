@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Per-user NSIS installer (S8-05): `scripts/build-installer.ps1` builds all release programs,
+  stages `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` as Tauri external binaries next to
+  `nexus-desktop.exe`, builds only the unsigned NSIS installer for the current user
+  (`apps/desktop/src-tauri/tauri.conf.json` plus `tauri.installer.conf.json` for the bundled
+  programs) and writes a SHA-256 file outside the repository. The
+  NSIS hooks close a running desktop window, stop a running `nexusd` and abort before file changes
+  when processes cannot be stopped; uninstall removes only program files, shortcuts and the
+  uninstall entry and never deletes `%USERPROFILE%\NEXUS`, `%LOCALAPPDATA%\NEXUS` or the WebView2
+  profile. WebView2 is downloaded silently through the Evergreen bootstrapper only when missing.
+  `docs/install.md` documents installation, update, uninstall, Credential Manager entries and the
+  WebView2 behaviour; the installation/update/uninstall run with hashes is recorded in
+  `docs/test-plans/sprint-8-installer.md`. `DEVELOPMENT.md` and `docs/ai/connect-an-agent.md`
+  describe the build script and the installed program paths.
 - Audit export and local problem reports (S8-04): the desktop-only protocol methods `audit.export`
   (same filters as `audit.list`, one `nexus-audit.jsonl` JSON line per event with the same fields,
   never overwriting existing files) and `diagnostics.report` (a `nexus-report` folder, never a ZIP,

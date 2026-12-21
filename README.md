@@ -177,6 +177,13 @@ The manual test plan for the current development version is in
 [`docs/test-plans/sprint-7-manual.md`](docs/test-plans/sprint-7-manual.md). The plan for the released
 `0.1.0-dev.6` stays in [`docs/test-plans/sprint-6-manual.md`](docs/test-plans/sprint-6-manual.md).
 
+## Installing, updating and uninstalling
+
+The per-user NSIS installer, the SHA-256 checksum check, WebView2 behaviour, updates and
+uninstalling are described in [`docs/install.md`](docs/install.md). API keys for AI providers live
+in the Windows Credential Manager under `NEXUS/ai-provider/<provider_id>` and are not removed by an
+uninstall; remove them in the app or in the Credential Manager.
+
 ## Managed folder and uninstalling
 
 The optional managed folder lives in `%USERPROFILE%\NEXUS` by default (D-105). It contains ordinary
@@ -184,8 +191,9 @@ files that stay usable in Explorer, in other programs, and after NEXUS is gone. 
 (database, backups, snapshots) is kept separately below `%LOCALAPPDATA%\NEXUS`.
 
 Uninstalling NEXUS **never deletes the managed folder or any file inside it**. Remove it yourself
-in Explorer only when you are sure that you no longer need the files. The uninstaller may remove the
-application data below `%LOCALAPPDATA%`, but not `%USERPROFILE%\NEXUS`.
+in Explorer only when you are sure that you no longer need the files. The uninstaller removes only
+the program files, shortcuts and its **Installed apps** entry; it keeps `%USERPROFILE%\NEXUS`,
+`%LOCALAPPDATA%\NEXUS` and the WebView2 profile untouched.
 
 ## License
 

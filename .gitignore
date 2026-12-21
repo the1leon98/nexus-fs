@@ -36,3 +36,6 @@ desktop.ini
 playwright-report/
 test-results/
 generated/screenshots-tmp/
+
+# Installer staging binaries (scripts/build-installer.ps1 fills and clears this folder)
+apps/desktop/src-tauri/binaries/

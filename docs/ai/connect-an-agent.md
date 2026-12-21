@@ -32,8 +32,13 @@ NEXUS Desktop  (human approves changes in Activity)
 
 1. You need Windows 11 and NEXUS Desktop running with at least one storage area (a folder added to
    NEXUS).
-2. You need `nexus-mcp.exe` and `nexusd.exe` from the same build. NEXUS FS is still in development
-   and does not ship an installer yet; build the programs from the source repository once:
+2. You need `nexus-mcp.exe` and `nexusd.exe` from the same build. The installer places both in
+   `%LOCALAPPDATA%\NEXUS FS` next to `nexus-desktop.exe` and `nexus.exe` (see
+   [Installing NEXUS FS](../install.md)). The examples below use
+   `C:\Users\YOUR_NAME\AppData\Local\NEXUS FS\nexus-mcp.exe`.
+
+   If you work from a source checkout instead, build the programs once and put their folder into
+   your MCP configuration instead of the installed path:
 
    ```powershell
    cd C:\path\to\nexus-fs
@@ -130,7 +135,7 @@ token; there is none.
    {
      "mcpServers": {
        "nexus-fs": {
-         "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS_dev\\target\\release\\nexus-mcp.exe",
+         "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS FS\\nexus-mcp.exe",
          "args": ["--profile", "coding-agent"]
        }
      }
@@ -143,7 +148,7 @@ token; there is none.
    {
      "mcpServers": {
        "nexus-fs": {
-         "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS_dev\\target\\release\\nexus-mcp.exe",
+         "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS FS\\nexus-mcp.exe",
          "args": ["--profile", "coding-agent"],
          "env": {
            "NEXUS_DATA_DIR": "D:\\NEXUS-Agent-Test\\daten"
@@ -169,13 +174,13 @@ starts.
 Default data folder:
 
 ```powershell
-claude mcp add --scope user --transport stdio nexus-fs -- "C:\Users\YOUR_NAME\AppData\Local\NEXUS_dev\target\release\nexus-mcp.exe" --profile coding-agent
+claude mcp add --scope user --transport stdio nexus-fs -- "C:\Users\YOUR_NAME\AppData\Local\NEXUS FS\nexus-mcp.exe" --profile coding-agent
 ```
 
 Custom data folder:
 
 ```powershell
-claude mcp add --env NEXUS_DATA_DIR=D:\NEXUS-Agent-Test\daten --scope user --transport stdio nexus-fs -- "C:\Users\YOUR_NAME\AppData\Local\NEXUS_dev\target\release\nexus-mcp.exe" --profile coding-agent
+claude mcp add --env NEXUS_DATA_DIR=D:\NEXUS-Agent-Test\daten --scope user --transport stdio nexus-fs -- "C:\Users\YOUR_NAME\AppData\Local\NEXUS FS\nexus-mcp.exe" --profile coding-agent
 ```
 
 Claude Code confirms with a line such as `Added stdio MCP server nexus-fs ...` and shows the
@@ -197,7 +202,7 @@ server with an absolute `command`, the arguments in `args`, and an optional `env
 {
   "mcpServers": {
     "nexus-fs": {
-      "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS_dev\\target\\release\\nexus-mcp.exe",
+      "command": "C:\\Users\\YOUR_NAME\\AppData\\Local\\NEXUS FS\\nexus-mcp.exe",
       "args": ["--profile", "coding-agent"],
       "env": {
         "NEXUS_DATA_DIR": "D:\\NEXUS-Agent-Test\\daten"

@@ -81,8 +81,10 @@ Der `winget`-Befehl aus dem Block oben installiert jeweils die neueste LTS-Versi
 eine neuere Patch-Version als 26.14.0 liefern. Für reproduzierbare Builds die Version aus `.nvmrc`
 verwenden.
 
-WebView2 ist auf Windows 11 bereits vorhanden. Falls die App später mit einem WebView2-Fehler startet,
-die **Evergreen Runtime** von <https://developer.microsoft.com/microsoft-edge/webview2/> installieren.
+WebView2 ist auf Windows 11 bereits vorhanden. Falls eine lokale App-Entwicklung mit einem
+WebView2-Fehler startet, die **Evergreen Runtime** von
+<https://developer.microsoft.com/microsoft-edge/webview2/> installieren. Der Installer lädt bei
+fehlender Runtime den Bootstrapper silently nach (siehe `docs/install.md`).
 
 ## 4. Einrichtung nach dem Klonen
 
@@ -132,6 +134,15 @@ Build-Ausgaben gehören nie in das Repository und nie auf einen Wechseldatenträ
   `npm --prefix apps/desktop run build` prüft danach mit `scripts/check-mock-bundle.mjs`, dass weder
   Transport noch Fixtures im Produktionsbundle landen. Die Skript-Ausgaben `test-results/` und
   `playwright-report/` sind nicht eingecheckt.
+- **Installer:** `pwsh -NoProfile -File scripts/build-installer.ps1` baut `nexusd`, `nexus`,
+  `nexus-mcp` und die Desktop-App im Release-Profil, legt die drei Hilfsprogramme als
+  Tauri-External-Binaries neben `nexus-desktop.exe` und erzeugt den per-Benutzer-NSIS-Installer samt
+  SHA-256-Datei (`apps/desktop/src-tauri/tauri.installer.conf.json` ergänzt die External-Binaries
+  für den Bundler; der normale Build bleibt ohne sie lauffähig). Die Ausgabe landet standardmäßig in
+  `%LOCALAPPDATA%\NEXUS_dev\installer`; ein
+  `-OutputDirectory` innerhalb des Repositories wird abgelehnt. Die Zwischenablage
+  `apps/desktop/src-tauri/binaries/` ist in `.gitignore` und wird nach dem Build wieder geleert.
+  Bauen und Prüfen trennen: Der Installer ist nicht Teil von `check.ps1`.
 - **Screenshots:** `npm --prefix apps/desktop run screenshots` erzeugt die eingecheckten Bilder in
   `docs/screenshots/` (Explorer mit Details-Panel und Activity) gegen den Fixture-Transport auf Port 1423,
   logisch 1440×900 bei Gerätefaktor 2 (2880×1800 Pixel). Das Skript wartet auf die lokale Inter-Schrift
