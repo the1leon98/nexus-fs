@@ -303,10 +303,11 @@ Kontext.
 **Erwartet:**
 
 - Die Karte **Ollama local** zeigt danach **No key stored · File contents allowed**.
-- In **Before you send** ist die Warnung verschwunden; **Files 2**, **Leaves this PC: No**,
-  **Skipped** enthält nur noch `.env` mit **Protected file**. **Send** ist mit eingegebener
-  Nachricht aktiv.
-- Nach Schritt 3 aktualisiert sich die Vorschau sofort auf **Files 2** und **Skipped** mit `.env`.
+- Nach Schritt 2 ist in **Before you send** die Warnung verschwunden; **Files 2**,
+  **Leaves this PC: No**, **Skipped** enthält `.env` mit **Protected file** und `bild.bin` mit
+  **Not UTF-8 text**. **Send** ist mit eingegebener Nachricht aktiv.
+- Nach Schritt 3 aktualisiert sich die Vorschau sofort: weiterhin **Files 2**, **Skipped** enthält
+  nur noch `.env`.
 - Nach Schritt 4 öffnet sich **AI Workspace**, **Context** enthält `notizen.txt`, `beispiel.txt`
   und `befund.md`; **Before you send** zeigt **Files 3** und dieselben drei Dateien. Ein erneutes
   Hinzufügen von `notizen.txt` erzeugt keinen doppelten Eintrag.
