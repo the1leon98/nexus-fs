@@ -78,10 +78,7 @@ async function startMockProvider() {
         );
         return;
       }
-      if (
-        request.method === "POST" &&
-        request.url === "/v1/chat/completions"
-      ) {
+      if (request.method === "POST" && request.url === "/v1/chat/completions") {
         let parsed = {};
         try {
           parsed = JSON.parse(body);
@@ -214,7 +211,9 @@ class McpClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`MCP request ${method} timed out: ${this.stderr.trim()}`));
+        reject(
+          new Error(`MCP request ${method} timed out: ${this.stderr.trim()}`),
+        );
       }, 30_000);
       this.pending.set(id, { resolve, reject, timer });
       this.send({ jsonrpc: "2.0", id, method, params });
@@ -288,13 +287,16 @@ try {
   }
   const pages = context.pages();
   const page =
-    pages.find((candidate) => candidate.url().startsWith("http://tauri.localhost")) ??
-    pages[0];
+    pages.find((candidate) =>
+      candidate.url().startsWith("http://tauri.localhost"),
+    ) ?? pages[0];
   if (!page) {
     throw new Error("The desktop window has no page");
   }
   await page.waitForLoadState("domcontentloaded");
-  await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible({
+  await expect(
+    page.getByRole("complementary", { name: "Sidebar" }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   step(`connected to ${await page.title()} at ${page.url()}`);
@@ -477,10 +479,9 @@ try {
     .click();
   await expect(toast).toContainText("change applied");
   await expect
-    .poll(
-      () => fs.readFileSync(path.join(areaPath, NOTES_FILE), "utf8"),
-      { timeout: 10_000 },
-    )
+    .poll(() => fs.readFileSync(path.join(areaPath, NOTES_FILE), "utf8"), {
+      timeout: 10_000,
+    })
     .toBe(NOTES_APPROVED);
   const operation = await mcp.callTool("get_operation", {
     op_id: edit.op_id,
@@ -547,7 +548,8 @@ try {
   );
   const lastMessage = chatRequest.body.messages?.at(-1);
   assert(
-    lastMessage?.role === "user" && lastMessage?.content === "Hello local model",
+    lastMessage?.role === "user" &&
+      lastMessage?.content === "Hello local model",
     `the prompt did not reach the mock provider: ${JSON.stringify(chatRequest.body.messages)}`,
   );
   step("local AI chat streamed the mock answer");

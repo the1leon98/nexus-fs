@@ -8,7 +8,7 @@
     `NEXUS_DATA_DIR`, a temporary storage area and a temporary WebView2 profile. The WebView2
     remote debugging port is opened only through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` for the
     application process started by this script. The Node runner in `apps/desktop/e2e/app/`
-    exercise the real UI, host and service: open the storage area, search, rename with undo,
+    exercises the real UI, host and service: open the storage area, search, rename with undo,
     recycle bin, agent approval over `nexus-mcp` and a local AI chat against a mock HTTP server.
 
     The Windows folder dialog is not automated; the storage area is prepared on disk. Both
@@ -104,20 +104,21 @@ function Clear-RecycleBinItems([string]$AreaPath) {
         return
     }
     $areaFull = Resolve-FullPath $AreaPath
-    $matches = @()
+    # Not named $matches: that is the automatic variable written by -match below.
+    $ownItems = @()
     foreach ($item in $bin.Items()) {
         try {
             $from = [string]$item.ExtendedProperty('System.Recycle.DeletedFrom')
             if ($from.Length -gt 0 -and
                 (Resolve-FullPath $from).Equals($areaFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $matches += $item
+                $ownItems += $item
             }
         }
         catch {
             # Entries without recycle metadata are not ours.
         }
     }
-    foreach ($item in $matches) {
+    foreach ($item in $ownItems) {
         $restored = $false
         try {
             $verb = @($item.Verbs()) |
@@ -182,10 +183,8 @@ if (-not (Test-Path -LiteralPath $nodeScript -PathType Leaf)) {
 }
 $pwshPath = (Get-Process -Id $PID).Path
 
-$createdWorkDirectory = $false
 if ([string]::IsNullOrWhiteSpace($WorkDirectory)) {
     $WorkDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ('nexus-e2e-' + [guid]::NewGuid().ToString('N'))
-    $createdWorkDirectory = $true
 }
 $workFull = Resolve-FullPath $WorkDirectory
 if (Test-IsUnder $workFull $root) {
@@ -358,7 +357,7 @@ finally {
         Write-Host ("[e2e] cleanup error: port {0} is still listening." -f $DebugPort)
     }
 
-    if ($createdWorkDirectory) {
+    if (-not $failed) {
         Write-Host '[e2e] cleanup verified: no test processes, no work directory, debug port closed'
     }
 }

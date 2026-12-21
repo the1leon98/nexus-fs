@@ -86,4 +86,4 @@ Eintrag `trash-me*` mehr im Windows-Papierkorb.
 - Der Debug-Port ist nur über die Umgebungsvariable des Tests offen: erfüllt; gesetzt wird
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` nur im Skript für den App-Start und danach
   zurückgesetzt.
-- `check.ps1` grün: siehe Handover.
+- `check.ps1` grün: wird vor dem Merge mit `scripts/check.ps1` geprüft.
