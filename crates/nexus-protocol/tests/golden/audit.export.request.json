@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "audit.export",
+  "params": {
+    "target_dir": "D:\\Exports",
+    "principal": "agent:coding-agent",
+    "event_type": "tool_call",
+    "created_after": 1764832800000,
+    "created_before": 1764832900000,
+    "dry_run": false
+  }
+}

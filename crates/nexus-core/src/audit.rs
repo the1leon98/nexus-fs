@@ -1,25 +1,41 @@
 //! Entries for the audit log (SECURITY.md 10).
 
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_db::SqliteConnection;
 use nexus_db::repo::audit::{
     self, AuditEvent, AuditEventType as DbAuditEventType, AuditFilter, NewAuditEvent,
 };
+use nexus_filesystem::{
+    EntryKind, FsError, Links, NormalizedPath, RootHandle, ScopedPath, canonical_dir, create_dir,
+    read_dir, read_range, stat, write_atomic,
+};
 use nexus_protocol::{
-    AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult, ErrorCode, NexusError,
-    Request, RootId,
+    AuditEventDto, AuditEventTypeDto, AuditExportParams, AuditExportResult, AuditListParams,
+    AuditListResult, DiagnosticsReportParams, DiagnosticsReportResult, ErrorCode, NexusError,
+    Request, RootId, SettingsGetParams,
 };
 use serde_json::{Value, json};
 
 use crate::Core;
 use crate::base64;
 use crate::context::RequestContext;
-use crate::error::{Result, db_error};
+use crate::error::{Result, blocking, db_error, fs_error};
 
 const DEFAULT_AUDIT_LIMIT: u32 = 200;
 const MAX_AUDIT_LIMIT: u32 = 1000;
 const AUDIT_CURSOR_VERSION: u8 = 1;
+/// File written by `audit.export` inside the chosen folder.
+pub(crate) const AUDIT_EXPORT_FILE: &str = "nexus-audit.jsonl";
+/// Folder written by `diagnostics.report` inside the chosen folder.
+pub(crate) const REPORT_FOLDER: &str = "nexus-report";
+/// Prefix of the daily log files of `nexusd`.
+const LOG_FILE_PREFIX: &str = "nexusd.log";
+/// At most this many of the newest log files go into a problem report.
+const REPORT_MAX_LOG_FILES: usize = 3;
+/// At most this many bytes are read from the end of each log file.
+const REPORT_MAX_LOG_BYTES: usize = 1024 * 1024;
 
 /// Current time in Unix milliseconds.
 pub(crate) fn now_ms() -> i64 {
@@ -471,6 +487,243 @@ pub(crate) async fn list_events(
         events: rows.into_iter().map(event_dto).collect(),
         next_cursor,
     })
+}
+
+/// `audit.export` (only `user:desktop`, enforced by the dispatcher).
+///
+/// Uses the same filters as `audit.list`, writes one JSON object per line (no extra fields) and
+/// never overwrites an existing file. With `dry_run`, only the file name and event count are
+/// computed.
+pub(crate) async fn export_events(
+    core: &Core,
+    _context: &RequestContext,
+    params: AuditExportParams,
+) -> Result<AuditExportResult> {
+    let filter = AuditFilter {
+        principal: params.principal,
+        event_type: params.event_type.map(event_type_from_dto),
+        created_after: params.created_after,
+        created_before: params.created_before,
+    };
+    let rows = {
+        let mut conn = core.db.read().await.map_err(db_error)?;
+        audit::list_filtered(&mut conn, &filter, None, u32::MAX)
+            .await
+            .map_err(db_error)?
+    };
+    let mut jsonl = String::new();
+    for event in rows {
+        let dto = event_dto(event);
+        let line = serde_json::to_string(&dto).map_err(|_| serialization_error())?;
+        jsonl.push_str(&line);
+        jsonl.push('\n');
+    }
+    let event_count = u64::try_from(jsonl.lines().count()).unwrap_or(u64::MAX);
+    let target_dir = params.target_dir;
+    let dry_run = params.dry_run;
+    blocking(move || {
+        let (root, dir) = open_target_dir(&target_dir)?;
+        ensure_absent(&root, AUDIT_EXPORT_FILE)?;
+        if !dry_run {
+            write_atomic(&dir, AUDIT_EXPORT_FILE, jsonl.as_bytes()).map_err(fs_error)?;
+        }
+        Ok(AuditExportResult {
+            directory: dir.path().as_str().to_owned(),
+            file_name: AUDIT_EXPORT_FILE.to_owned(),
+            event_count,
+            written: !dry_run,
+        })
+    })
+    .await
+}
+
+/// `diagnostics.report` (only `user:desktop`, enforced by the dispatcher).
+///
+/// Writes a `nexus-report` folder (never a ZIP) with version, Windows build, non-secret settings
+/// and the newest log files. Log paths have the user profile replaced by `%USERPROFILE%`. Existing
+/// files are never overwritten; nothing is sent anywhere.
+pub(crate) async fn report(
+    core: &Core,
+    context: &RequestContext,
+    params: DiagnosticsReportParams,
+) -> Result<DiagnosticsReportResult> {
+    let settings = crate::settings::get(core, context, SettingsGetParams { keys: None }).await?;
+    let settings_json = serde_json::to_vec_pretty(&settings).map_err(|_| serialization_error())?;
+    let version = core.config().server_version.clone();
+    let windows_build = {
+        let configured = core.config().windows_build.trim();
+        if configured.is_empty() {
+            "unknown".to_owned()
+        } else {
+            configured.to_owned()
+        }
+    };
+    let report_json = serde_json::to_vec_pretty(&json!({
+        "version": version,
+        "windows_build": windows_build,
+        "generated_at": now_ms(),
+    }))
+    .map_err(|_| serialization_error())?;
+    let user_profile = std::env::var("USERPROFILE").ok();
+    let logs = collect_recent_logs(&core.config().data_dir, user_profile).await?;
+    let mut files = vec![
+        format!("{REPORT_FOLDER}/report.json"),
+        format!("{REPORT_FOLDER}/settings.json"),
+    ];
+    for (name, _) in &logs {
+        files.push(format!("{REPORT_FOLDER}/logs/{name}"));
+    }
+    let target_dir = params.target_dir;
+    let dry_run = params.dry_run;
+    let result_version = version.clone();
+    let result_windows_build = windows_build.clone();
+    blocking(move || {
+        let (root, dir) = open_target_dir(&target_dir)?;
+        ensure_absent(&root, REPORT_FOLDER)?;
+        if !dry_run {
+            let report_dir = create_dir(&dir, REPORT_FOLDER).map_err(fs_error)?;
+            write_atomic(&report_dir, "report.json", &report_json).map_err(fs_error)?;
+            write_atomic(&report_dir, "settings.json", &settings_json).map_err(fs_error)?;
+            if !logs.is_empty() {
+                let logs_dir = create_dir(&report_dir, "logs").map_err(fs_error)?;
+                for (name, bytes) in &logs {
+                    write_atomic(&logs_dir, name, bytes).map_err(fs_error)?;
+                }
+            }
+        }
+        Ok(DiagnosticsReportResult {
+            directory: dir.path().as_str().to_owned(),
+            folder_name: REPORT_FOLDER.to_owned(),
+            files,
+            version: result_version,
+            windows_build: result_windows_build,
+            written: !dry_run,
+        })
+    })
+    .await
+}
+
+/// Opens a folder that the user chose in the folder dialog, following links in its path and then
+/// resolving the folder itself without following links.
+fn open_target_dir(target_dir: &str) -> Result<(RootHandle, ScopedPath)> {
+    let normalized = NormalizedPath::parse(target_dir).map_err(|error| fs_error(error.into()))?;
+    let canonical = canonical_dir(&normalized).map_err(fs_error)?;
+    let root = RootHandle::open(&canonical).map_err(fs_error)?;
+    let dir = root.scope("", Links::Deny).map_err(fs_error)?;
+    Ok((root, dir))
+}
+
+/// Rejects an existing file or folder in the target folder, so exports never overwrite anything.
+fn ensure_absent(root: &RootHandle, name: &str) -> Result<()> {
+    match root.scope(name, Links::Deny) {
+        Ok(_) => Err(NexusError::new(
+            ErrorCode::AlreadyExists,
+            format!("{name} already exists in the target folder"),
+        )),
+        Err(FsError::NotFound) => Ok(()),
+        Err(error) => Err(fs_error(error)),
+    }
+}
+
+fn serialization_error() -> NexusError {
+    NexusError::new(ErrorCode::Internal, "The export could not be prepared")
+}
+
+/// Reads the newest log files of `nexusd`, bounded in count and size, and removes the user profile
+/// from paths.
+async fn collect_recent_logs(
+    data_dir: &Path,
+    user_profile: Option<String>,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let data_dir = data_dir.to_path_buf();
+    blocking(move || {
+        let logs_path = data_dir.join("logs");
+        let Some(logs_text) = logs_path.to_str() else {
+            return Ok(Vec::new());
+        };
+        let normalized =
+            NormalizedPath::parse(logs_text).map_err(|error| fs_error(error.into()))?;
+        let canonical = match canonical_dir(&normalized) {
+            Ok(path) => path,
+            Err(FsError::NotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(fs_error(error)),
+        };
+        let root = RootHandle::open(&canonical).map_err(fs_error)?;
+        let dir = root.scope("", Links::Deny).map_err(fs_error)?;
+        let mut candidates = Vec::new();
+        for entry in read_dir(&dir).map_err(fs_error)? {
+            let entry = entry.map_err(fs_error)?;
+            if entry.kind == EntryKind::File && entry.name.starts_with(LOG_FILE_PREFIX) {
+                candidates.push((entry.name, entry.modified_at));
+            }
+        }
+        candidates.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| right.0.cmp(&left.0)));
+        candidates.truncate(REPORT_MAX_LOG_FILES);
+        let max_bytes = u64::try_from(REPORT_MAX_LOG_BYTES).unwrap_or(u64::MAX);
+        let mut logs = Vec::new();
+        for (name, _) in candidates {
+            let file = root.child(&dir, &name).map_err(fs_error)?;
+            let size = stat(&file).map_err(fs_error)?.size.unwrap_or(0);
+            let offset = size.saturating_sub(max_bytes);
+            let part = read_range(&file, offset, REPORT_MAX_LOG_BYTES).map_err(fs_error)?;
+            let mut bytes = part.bytes;
+            if offset > 0
+                && let Some(newline) = bytes.iter().position(|byte| *byte == b'\n')
+            {
+                bytes.drain(..=newline);
+            }
+            let text = String::from_utf8_lossy(&bytes);
+            let cleaned = sanitize_log_text(&text, user_profile.as_deref());
+            logs.push((name, cleaned.into_bytes()));
+        }
+        Ok(logs)
+    })
+    .await
+}
+
+/// Replaces the user profile folder in log text with `%USERPROFILE%`, also in the forward-slash
+/// and JSON-escaped forms.
+fn sanitize_log_text(text: &str, user_profile: Option<&str>) -> String {
+    let Some(profile) = user_profile
+        .map(|value| value.trim_end_matches(['\\', '/']))
+        .filter(|value| !value.is_empty())
+    else {
+        return text.to_owned();
+    };
+    let escaped = profile.replace('\\', "\\\\");
+    let forward = profile.replace('\\', "/");
+    let variants = [escaped, forward, profile.to_owned()];
+    let mut cleaned = text.to_owned();
+    for variant in variants {
+        if !variant.is_empty() {
+            cleaned = replace_ascii_case_insensitive(&cleaned, &variant, "%USERPROFILE%");
+        }
+    }
+    cleaned
+}
+
+fn replace_ascii_case_insensitive(text: &str, needle: &str, replacement: &str) -> String {
+    if needle.is_empty() {
+        return text.to_owned();
+    }
+    let needle_bytes = needle.as_bytes();
+    let haystack = text.as_bytes();
+    let mut result = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < haystack.len() {
+        if index + needle_bytes.len() <= haystack.len()
+            && haystack[index..index + needle_bytes.len()].eq_ignore_ascii_case(needle_bytes)
+        {
+            result.push_str(replacement);
+            index += needle_bytes.len();
+        } else if let Some(character) = text[index..].chars().next() {
+            result.push(character);
+            index += character.len_utf8();
+        } else {
+            break;
+        }
+    }
+    result
 }
 
 async fn record(

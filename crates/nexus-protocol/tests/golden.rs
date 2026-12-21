@@ -11,36 +11,37 @@ use nexus_protocol::{
     ApprovalDiffDto, ApprovalDto, ApprovalPathDto, ApprovalPreviewDto, ApprovalReasonDto,
     ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto, ApprovalsDecideParams,
     ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult, AuditEventDto,
-    AuditEventTypeDto, AuditListParams, AuditListResult, ClientDisplayDto, ClientHelloDto,
-    ClientKind, ConflictPolicy, ContentEncoding, CreateKind, ErrorCode, FileEntryDto, FileFilter,
-    FileId, FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams,
-    FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult,
-    FilesMoveParams, FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams,
-    FilesReadResult, FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams,
-    GrantsListResult, GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion,
-    NexusError, OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto,
-    OperationItemDto, OperationItemStatusDto, OperationKindDto, OperationResultDto,
-    OperationStatusDto, OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams,
-    OpsHistoryResult, OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto,
-    ProfilesCreateParams, ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult,
-    ProfilesListParams, ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto,
-    ProjectFileDto, ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult,
-    ProjectsCreateParams, ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult,
-    ProjectsListParams, ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult,
-    ProjectsUpdateParams, ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response,
-    RootDto, RootId, RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams,
-    RootsListParams, RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams,
-    RpcError, RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams,
-    SearchFilesParams, SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort,
-    SessionHelloParams, SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams,
-    SettingsGetResult, SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo,
-    SystemStatusParams, TagDto, TagsAssignParams, TagsAssignResult, TagsCreateParams,
-    TagsCreateResult, TagsDeleteParams, TagsDeleteResult, TagsListParams, TagsListResult,
-    TagsUnassignParams, TagsUnassignResult, TagsUpdateParams, TagsUpdateResult, TextEdit,
-    UiAppearanceSetParams, UiAppearanceSetResult, UiColor, UiPinsAddParams, UiPinsAddResult,
-    UiPinsListParams, UiPinsListResult, UiPinsRemoveParams, UiPinsRemoveResult,
-    UiPinsReorderParams, UiPinsReorderResult, UiRecentListParams, UiRecentListResult,
-    UiRecentTouchParams, UiRecentTouchResult, VolumeDto, VolumesListParams, VolumesListResult,
+    AuditEventTypeDto, AuditExportParams, AuditExportResult, AuditListParams, AuditListResult,
+    ClientDisplayDto, ClientHelloDto, ClientKind, ConflictPolicy, ContentEncoding, CreateKind,
+    DiagnosticsReportParams, DiagnosticsReportResult, ErrorCode, FileEntryDto, FileFilter, FileId,
+    FileKind, FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
+    FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesListResult, FilesMoveParams,
+    FilesOpenExternalParams, FilesOpenExternalResult, FilesReadParams, FilesReadResult,
+    FilesRenameParams, FsType, GrantDto, GrantModeDto, GrantsListParams, GrantsListResult,
+    GrantsSetParams, GrantsSetResult, IndexStatusInfo, JsonRpcVersion, NexusError,
+    OperationActionDto, OperationDetailDto, OperationId, OperationItemDetailDto, OperationItemDto,
+    OperationItemStatusDto, OperationKindDto, OperationResultDto, OperationStatusDto,
+    OperationSummaryDto, OpsGetParams, OpsGetResult, OpsHistoryParams, OpsHistoryResult,
+    OpsUndoParams, PathRef, PermissionDto, PinPlacement, PinnedEntryDto, ProfilesCreateParams,
+    ProfilesCreateResult, ProfilesDeleteParams, ProfilesDeleteResult, ProfilesListParams,
+    ProfilesListResult, ProfilesUpdateParams, ProfilesUpdateResult, ProjectDto, ProjectFileDto,
+    ProjectRole, ProjectsAddFilesParams, ProjectsAddFilesResult, ProjectsCreateParams,
+    ProjectsCreateResult, ProjectsGetContextParams, ProjectsGetContextResult, ProjectsListParams,
+    ProjectsListResult, ProjectsRemoveFilesParams, ProjectsRemoveFilesResult, ProjectsUpdateParams,
+    ProjectsUpdateResult, ReadEncoding, RecentEntryDto, Request, Response, RootDto, RootId,
+    RootKind, RootStatus, RootsAddParams, RootsCreateManagedParams, RootsListParams,
+    RootsListResult, RootsRemoveParams, RootsRemoveResult, RootsUpdateParams, RpcError,
+    RpcErrorResponse, RpcId, RpcRequest, RpcResponse, SearchContentParams, SearchFilesParams,
+    SearchFilter, SearchHitDto, SearchMatch, SearchResult, SearchSort, SessionHelloParams,
+    SessionHelloResult, SessionId, SettingDto, SettingValue, SettingsGetParams, SettingsGetResult,
+    SettingsSetParams, SettingsSetResult, SortOrder, StatusInfo, SystemStatusParams, TagDto,
+    TagsAssignParams, TagsAssignResult, TagsCreateParams, TagsCreateResult, TagsDeleteParams,
+    TagsDeleteResult, TagsListParams, TagsListResult, TagsUnassignParams, TagsUnassignResult,
+    TagsUpdateParams, TagsUpdateResult, TextEdit, UiAppearanceSetParams, UiAppearanceSetResult,
+    UiColor, UiPinsAddParams, UiPinsAddResult, UiPinsListParams, UiPinsListResult,
+    UiPinsRemoveParams, UiPinsRemoveResult, UiPinsReorderParams, UiPinsReorderResult,
+    UiRecentListParams, UiRecentListResult, UiRecentTouchParams, UiRecentTouchResult, VolumeDto,
+    VolumesListParams, VolumesListResult,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1618,6 +1619,52 @@ fn audit_list_matches_golden() {
         }),
         desktop_only_error(),
         golden!("audit.list"),
+    );
+}
+
+#[test]
+fn audit_export_matches_golden() {
+    check_method(
+        Request::AuditExport(AuditExportParams {
+            target_dir: r"D:\Exports".to_owned(),
+            principal: Some("agent:coding-agent".to_owned()),
+            event_type: Some(AuditEventTypeDto::ToolCall),
+            created_after: Some(1_764_832_800_000),
+            created_before: Some(1_764_832_900_000),
+            dry_run: false,
+        }),
+        Response::AuditExport(AuditExportResult {
+            directory: r"D:\Exports".to_owned(),
+            file_name: "nexus-audit.jsonl".to_owned(),
+            event_count: 1,
+            written: true,
+        }),
+        desktop_only_error(),
+        golden!("audit.export"),
+    );
+}
+
+#[test]
+fn diagnostics_report_matches_golden() {
+    check_method(
+        Request::DiagnosticsReport(DiagnosticsReportParams {
+            target_dir: r"D:\Exports".to_owned(),
+            dry_run: false,
+        }),
+        Response::DiagnosticsReport(DiagnosticsReportResult {
+            directory: r"D:\Exports".to_owned(),
+            folder_name: "nexus-report".to_owned(),
+            files: vec![
+                "nexus-report/report.json".to_owned(),
+                "nexus-report/settings.json".to_owned(),
+                "nexus-report/logs/nexusd.log.2026-12-21".to_owned(),
+            ],
+            version: "0.1.0".to_owned(),
+            windows_build: "10.0.22631".to_owned(),
+            written: true,
+        }),
+        desktop_only_error(),
+        golden!("diagnostics.report"),
     );
 }
 

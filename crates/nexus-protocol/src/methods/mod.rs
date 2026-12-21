@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod approvals;
 pub mod audit;
+pub mod diagnostics;
 pub mod files;
 pub mod grants;
 pub mod ops;

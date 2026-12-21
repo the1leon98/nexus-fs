@@ -1,18 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Check, Folder, Lock, Plus, Trash2, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  Download,
+  FileText,
+  Folder,
+  Lock,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import type {
   AgentProfileDto,
   AiProviderDto,
+  DiagnosticsReportResult,
   GrantDto,
   PermissionDto,
   RootDto,
 } from "../generated/protocol";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import {
+  Dialog,
+  dialogPrimaryClass,
+  dialogSecondaryClass,
+} from "../components/Dialog";
 import { useWorkspace } from "../app/workspace";
 import { nexusCall } from "../lib/nexus";
 import { describeError } from "../lib/errors";
+import { pickFolder } from "../lib/pickFolder";
 import {
   ACCESS_LEVELS,
   GRANTABLE_PERMISSIONS,
@@ -115,6 +131,15 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
   const [rootConfirm, setRootConfirm] = useState<RootDto | null>(null);
   const [rootMessage, setRootMessage] = useState<string | null>(null);
   const [rootError, setRootError] = useState<string | null>(null);
+
+  // Local problem report (S8-04).
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportPreview, setReportPreview] = useState<{
+    readonly targetDir: string;
+    readonly result: DiagnosticsReportResult;
+  } | null>(null);
+  const [reportMessage, setReportMessage] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const loadAgents = useCallback(async () => {
     try {
@@ -512,6 +537,50 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
       setRootError(describeError(reason));
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function prepareProblemReport() {
+    setReportBusy(true);
+    setReportMessage(null);
+    setReportError(null);
+    try {
+      const folder = await pickFolder();
+      if (folder === null) {
+        return;
+      }
+      const result = await nexusCall({
+        method: "diagnostics.report",
+        params: { target_dir: folder, dry_run: true },
+      });
+      setReportPreview({ targetDir: folder, result });
+    } catch (reason) {
+      setReportError(describeError(reason));
+    } finally {
+      setReportBusy(false);
+    }
+  }
+
+  async function saveProblemReport() {
+    if (reportPreview === null) {
+      return;
+    }
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      const result = await nexusCall({
+        method: "diagnostics.report",
+        params: { target_dir: reportPreview.targetDir, dry_run: false },
+      });
+      setReportPreview(null);
+      setReportMessage(
+        `Saved the problem report to ${result.directory}\\${result.folder_name}.`,
+      );
+    } catch (reason) {
+      setReportPreview(null);
+      setReportError(describeError(reason));
+    } finally {
+      setReportBusy(false);
     }
   }
 
@@ -1388,9 +1457,99 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
               Snapshots and the protection list are managed by NEXUS. Agents can
               only propose changes and never delete files.
             </p>
+
+            <div className="mt-6 max-w-2xl rounded-xl border border-border-default bg-surface-card p-6">
+              <h3 className="m-0 text-lg font-semibold">Problem report</h3>
+              <p className="mb-0 mt-2 text-base text-text-subtle">
+                Save a local folder with the NEXUS version, Windows build,
+                non-secret settings and the newest logs for a problem report.
+                NEXUS sends nothing. Usernames in log paths are replaced with
+                %USERPROFILE%; file and folder names may still appear in logs.
+              </p>
+              {reportMessage !== null ? (
+                <p role="status" className="mb-0 mt-3 text-sm text-text-subtle">
+                  {reportMessage}
+                </p>
+              ) : null}
+              {reportError !== null ? (
+                <p role="alert" className="mb-0 mt-3 text-sm text-text-danger">
+                  {reportError}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => void prepareProblemReport()}
+                className="mt-4 flex h-9 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-medium text-text-strong hover:brightness-110 disabled:opacity-60"
+              >
+                <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                Create problem report
+              </button>
+            </div>
           </section>
         ) : null}
       </div>
+
+      {reportPreview !== null ? (
+        <Dialog
+          title="Save problem report"
+          description="Review the files before saving. NEXUS sends nothing."
+          onClose={() => setReportPreview(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => setReportPreview(null)}
+                className={dialogSecondaryClass}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => void saveProblemReport()}
+                className={dialogPrimaryClass}
+              >
+                Save report
+              </button>
+            </>
+          }
+        >
+          <p className="m-0 text-base text-text-secondary">
+            Target folder:{" "}
+            <span className="break-all text-text-primary">
+              {reportPreview.result.directory}
+            </span>
+          </p>
+          <p className="mb-1 mt-3 text-sm text-text-faint">Files to save</p>
+          <ul
+            aria-label="Files to save"
+            className="m-0 flex list-none flex-col gap-1 rounded-lg border border-border-default bg-surface-card p-3"
+          >
+            {reportPreview.result.files.map((file) => (
+              <li
+                key={file}
+                className="flex items-center gap-2 break-all font-mono text-sm text-text-primary"
+              >
+                <FileText
+                  size={13}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="flex-none text-text-faint"
+                />
+                {file}
+              </li>
+            ))}
+          </ul>
+          <p className="mb-0 mt-3 text-sm text-text-faint">
+            Version {reportPreview.result.version} · Windows{" "}
+            {reportPreview.result.windows_build}. File and folder names may
+            still appear in logs; usernames in log paths are replaced with
+            %USERPROFILE%. Existing files are never overwritten.
+          </p>
+        </Dialog>
+      ) : null}
 
       {deleteTarget !== null ? (
         <ConfirmDialog

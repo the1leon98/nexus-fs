@@ -96,7 +96,7 @@ async fn main() -> ExitCode {
         }
     };
     let config = match CoreConfig::from_env(env!("CARGO_PKG_VERSION")) {
-        Ok(config) => config,
+        Ok(config) => config.with_windows_build(nexus_ipc::windows_build()),
         Err(error) => {
             eprintln!(
                 "nexusd: cannot determine the data folder: {}",

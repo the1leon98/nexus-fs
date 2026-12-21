@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `diagnostics.report`.",
+  "properties": {
+    "dry_run": {
+      "default": false,
+      "description": "Only compute the file list; write nothing.",
+      "type": "boolean"
+    },
+    "target_dir": {
+      "description": "Existing folder that receives the report folder.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target_dir"
+  ],
+  "title": "DiagnosticsReportParams",
+  "type": "object"
+}

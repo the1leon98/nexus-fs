@@ -10,7 +10,8 @@ use crate::methods::ai::{
     AiProvidersUpdateParams,
 };
 use crate::methods::approvals::{ApprovalDecision, ApprovalsDecideParams, ApprovalsListParams};
-use crate::methods::audit::{AuditEventTypeDto, AuditListParams};
+use crate::methods::audit::{AuditEventTypeDto, AuditExportParams, AuditListParams};
+use crate::methods::diagnostics::DiagnosticsReportParams;
 use crate::methods::files::{
     ConflictPolicy, CreateKind, FileFilter, FileSort, FilesCopyParams, FilesCreateParams,
     FilesDeleteParams, FilesEditParams, FilesGetMetadataParams, FilesListParams, FilesMoveParams,
@@ -385,6 +386,20 @@ define_requests! {
         created_before: Some(1_764_832_900_000),
         limit: Some(2),
         cursor: Some("b3BhcXVl".to_owned()),
+    };
+    /// `audit.export`: audit events filtered like `audit.list`, one JSON line each.
+    AuditExport => "audit.export", AuditExportParams, AuditExportParams {
+        target_dir: r"D:\Exports".to_owned(),
+        principal: Some("agent:sample-agent".to_owned()),
+        event_type: Some(AuditEventTypeDto::ToolCall),
+        created_after: Some(1_764_832_800_000),
+        created_before: Some(1_764_832_900_000),
+        dry_run: false,
+    };
+    /// `diagnostics.report`: save a local problem report folder without secrets or contents.
+    DiagnosticsReport => "diagnostics.report", DiagnosticsReportParams, DiagnosticsReportParams {
+        target_dir: r"D:\Exports".to_owned(),
+        dry_run: false,
     };
     /// `ai.providers.list`: configured model providers.
     AiProvidersList => "ai.providers.list", AiProvidersListParams, AiProvidersListParams {};

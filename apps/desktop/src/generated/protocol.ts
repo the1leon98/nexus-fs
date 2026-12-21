@@ -775,6 +775,58 @@ export type AuditEventTypeDto =
   | "recovery";
 
 /**
+ * Parameters for `audit.export`.
+ */
+export interface AuditExportParams {
+  /**
+   * Only events at or after this time (Unix milliseconds).
+   */
+  created_after?: number | null;
+  /**
+   * Only events at or before this time (Unix milliseconds).
+   */
+  created_before?: number | null;
+  /**
+   * Only compute the file list and event count; write nothing.
+   */
+  dry_run?: boolean;
+  /**
+   * Only events of this type.
+   */
+  event_type?: AuditEventTypeDto | null;
+  /**
+   * Only events of this caller.
+   */
+  principal?: string | null;
+  /**
+   * Existing folder that receives the JSONL file.
+   */
+  target_dir: string;
+}
+
+/**
+ * Result of `audit.export`.
+ */
+export interface AuditExportResult {
+  /**
+   * Canonical folder that receives the file.
+   */
+  directory: string;
+  /**
+   * Number of exported events.
+   */
+  event_count: number;
+  /**
+   * Name of the exported file inside `directory`.
+   */
+  file_name: string;
+  /**
+   * Whether the file was written (`false` for a dry run).
+   */
+  written: boolean;
+}
+
+/**
  * Parameters for `audit.list`.
  */
 export interface AuditListParams {
@@ -883,6 +935,50 @@ export type ContentEncoding = "utf8" | "utf16le" | "utf16be" | "base64";
  * What `files.create` creates.
  */
 export type CreateKind = "file" | "folder";
+
+/**
+ * Parameters for `diagnostics.report`.
+ */
+export interface DiagnosticsReportParams {
+  /**
+   * Only compute the file list; write nothing.
+   */
+  dry_run?: boolean;
+  /**
+   * Existing folder that receives the report folder.
+   */
+  target_dir: string;
+}
+
+/**
+ * Result of `diagnostics.report`.
+ */
+export interface DiagnosticsReportResult {
+  /**
+   * Canonical folder that receives the report folder.
+   */
+  directory: string;
+  /**
+   * Files inside `directory`, relative to it and without secrets or file contents.
+   */
+  files: string[];
+  /**
+   * Name of the report folder inside `directory`.
+   */
+  folder_name: string;
+  /**
+   * Running NEXUS version.
+   */
+  version: string;
+  /**
+   * Windows version as `major.minor.build`.
+   */
+  windows_build: string;
+  /**
+   * Whether the folder was written (`false` for a dry run).
+   */
+  written: boolean;
+}
 
 /**
  * A stable NEXUS error code.
@@ -2938,6 +3034,14 @@ export type Request =
       params: AuditListParams;
     }
   | {
+      method: "audit.export";
+      params: AuditExportParams;
+    }
+  | {
+      method: "diagnostics.report";
+      params: DiagnosticsReportParams;
+    }
+  | {
       method: "ai.providers.list";
       params: AiProvidersListParams;
     }
@@ -3192,6 +3296,14 @@ export type Response =
   | {
       method: "audit.list";
       result: AuditListResult;
+    }
+  | {
+      method: "audit.export";
+      result: AuditExportResult;
+    }
+  | {
+      method: "diagnostics.report";
+      result: DiagnosticsReportResult;
     }
   | {
       method: "ai.providers.list";
@@ -3643,6 +3755,14 @@ export type RpcRequest = {
   | {
       method: "audit.list";
       params: AuditListParams;
+    }
+  | {
+      method: "audit.export";
+      params: AuditExportParams;
+    }
+  | {
+      method: "diagnostics.report";
+      params: DiagnosticsReportParams;
     }
   | {
       method: "ai.providers.list";

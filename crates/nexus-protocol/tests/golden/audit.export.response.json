@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "directory": "D:\\Exports",
+    "file_name": "nexus-audit.jsonl",
+    "event_count": 1,
+    "written": true
+  }
+}

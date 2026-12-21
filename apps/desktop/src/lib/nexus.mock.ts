@@ -2472,6 +2472,48 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
           : null;
       return Promise.resolve(result(envelope.id, { events: page, next_cursor: nextCursor }));
     }
+    case "audit.export": {
+      const filtered = auditEvents.filter(
+        (event) =>
+          (envelope.params.principal === undefined ||
+            envelope.params.principal === null ||
+            event.principal === envelope.params.principal) &&
+          (envelope.params.event_type === undefined ||
+            envelope.params.event_type === null ||
+            event.event_type === envelope.params.event_type) &&
+          (envelope.params.created_after === undefined ||
+            envelope.params.created_after === null ||
+            event.ts >= envelope.params.created_after) &&
+          (envelope.params.created_before === undefined ||
+            envelope.params.created_before === null ||
+            event.ts <= envelope.params.created_before),
+      );
+      return Promise.resolve(
+        result(envelope.id, {
+          directory: envelope.params.target_dir,
+          file_name: "nexus-audit.jsonl",
+          event_count: filtered.length,
+          written: envelope.params.dry_run !== true,
+        }),
+      );
+    }
+    case "diagnostics.report": {
+      const files = [
+        "nexus-report/report.json",
+        "nexus-report/settings.json",
+        "nexus-report/logs/nexusd.log.2026-12-21",
+      ];
+      return Promise.resolve(
+        result(envelope.id, {
+          directory: envelope.params.target_dir,
+          folder_name: "nexus-report",
+          files,
+          version: "0.1.0",
+          windows_build: "10.0.22631",
+          written: envelope.params.dry_run !== true,
+        }),
+      );
+    }
     case "ai.providers.list":
       return Promise.resolve(
         result(envelope.id, { providers: aiProviders.map((provider) => ({ ...provider })) }),

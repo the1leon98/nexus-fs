@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Audit export and local problem reports (S8-04): the desktop-only protocol methods `audit.export`
+  (same filters as `audit.list`, one `nexus-audit.jsonl` JSON line per event with the same fields,
+  never overwriting existing files) and `diagnostics.report` (a `nexus-report` folder, never a ZIP,
+  with `report.json` holding version, Windows build and timestamp, `settings.json` with the
+  non-secret settings and the three newest `nexusd.log.*` files under `logs/`, with the user profile
+  replaced by `%USERPROFILE%`). Both have a `dry_run` preview, return `ALREADY_EXISTS` for an existing
+  target and `IO_ERROR` for an unwritable target, are desktop-only (CLI and agents get
+  `PERMISSION_DENIED` plus audit) and never include keys, file contents or chat text. The Audit tab
+  and Settings → Security & backup show the list of files before saving and never send anything.
+  Golden files, generated schemas/types, protocol docs and tests cover filtering, overwrite and
+  permission errors, log path sanitising and marker scans of export and package.
+
 ### Fixed
 - AI context file blocks carry a fresh random frame token per request in the data hint, start line
   and end line (S8-00), so file content such as `--- Ende Datei ---` cannot close a block.

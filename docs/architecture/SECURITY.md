@@ -233,7 +233,14 @@ Protokolliert wird (DATABASE.md 6.14): jeder Agenten-Werkzeugaufruf (Werkzeug, P
 Ergebnis-Code), jede ausgeführte/fehlgeschlagene Operation, jede Ablehnung wegen Rechten, jede
 Freigabeentscheidung, jede Änderung an Rechten, Einstellungen, Roots, Anbietern, jede KI-Anfrage.
 Nicht protokolliert: Dateiinhalte, Secrets, Prompt-Texte/Chatnachrichten (weder im Log noch im Audit).
-Append-only per Trigger, Aufbewahrung 90 Tage, Export als JSONL aus der Desktop-App (Sprint 8).
+Append-only per Trigger, Aufbewahrung 90 Tage. Die Desktop-App exportiert die nach denselben Filtern wie
+`audit.list` ausgewählten Ereignisse als JSONL (`audit.export`, nur `user:desktop`): eine Zeile je Ereignis mit
+den Feldern aus DATABASE.md 6.14, ohne neue Felder und ohne Dateiinhalte, Chattexte oder Secrets; vorhandene
+Dateien werden nie überschrieben. Das „Problem melden“-Paket (`diagnostics.report`, nur `user:desktop`) ist ein
+lokaler Ordner (kein ZIP) mit Version, Windows-Build, nicht geheimen Einstellungen und den letzten Logs von
+`nexusd`. In Log-Pfaden wird das Benutzerprofil durch `%USERPROFILE%` ersetzt; Datei- und Ordnernamen können in
+Logs vorkommen, Schlüssel, Dateiinhalte und Chattexte nie. Die App zeigt vor dem Speichern die Liste der
+enthaltenen Dateien, und NEXUS versendet nichts.
 
 ## 11. Tauri / WebView
 

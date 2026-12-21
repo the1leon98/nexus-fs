@@ -86,6 +86,8 @@ pub(crate) fn policy(method: &str) -> Option<MethodPolicy> {
         | "approvals.list"
         | "approvals.decide"
         | "audit.list"
+        | "audit.export"
+        | "diagnostics.report"
         | "ai.providers.list"
         | "ai.providers.add"
         | "ai.providers.update"
@@ -423,6 +425,12 @@ async fn dispatch_inner(
         Request::AuditList(params) => audit::list_events(core, context, params)
             .await
             .map(Response::AuditList),
+        Request::AuditExport(params) => audit::export_events(core, context, params)
+            .await
+            .map(Response::AuditExport),
+        Request::DiagnosticsReport(params) => audit::report(core, context, params)
+            .await
+            .map(Response::DiagnosticsReport),
         Request::AiProvidersList(params) => ai::providers_list(core, context, params)
             .await
             .map(Response::AiProvidersList),
@@ -667,6 +675,8 @@ mod tests {
             "approvals.list",
             "approvals.decide",
             "audit.list",
+            "audit.export",
+            "diagnostics.report",
             "ai.providers.list",
             "ai.providers.add",
             "ai.providers.update",

@@ -12,9 +12,11 @@ tokio = { workspace = true, features = ["io-util"] }
 blake3 = { workspace = true }
 tracing = { workspace = true }
 windows = { version = "0.62", features = [
+    "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
 ] }
 

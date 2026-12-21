@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `diagnostics.report`.",
+  "properties": {
+    "directory": {
+      "description": "Canonical folder that receives the report folder.",
+      "type": "string"
+    },
+    "files": {
+      "description": "Files inside `directory`, relative to it and without secrets or file contents.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "folder_name": {
+      "description": "Name of the report folder inside `directory`.",
+      "type": "string"
+    },
+    "version": {
+      "description": "Running NEXUS version.",
+      "type": "string"
+    },
+    "windows_build": {
+      "description": "Windows version as `major.minor.build`.",
+      "type": "string"
+    },
+    "written": {
+      "description": "Whether the folder was written (`false` for a dry run).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "directory",
+    "folder_name",
+    "files",
+    "version",
+    "windows_build",
+    "written"
+  ],
+  "title": "DiagnosticsReportResult",
+  "type": "object"
+}

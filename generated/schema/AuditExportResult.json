@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Result of `audit.export`.",
+  "properties": {
+    "directory": {
+      "description": "Canonical folder that receives the file.",
+      "type": "string"
+    },
+    "event_count": {
+      "description": "Number of exported events.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "file_name": {
+      "description": "Name of the exported file inside `directory`.",
+      "type": "string"
+    },
+    "written": {
+      "description": "Whether the file was written (`false` for a dry run).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "directory",
+    "file_name",
+    "event_count",
+    "written"
+  ],
+  "title": "AuditExportResult",
+  "type": "object"
+}

@@ -1,0 +1,16 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "directory": "D:\\Exports",
+    "folder_name": "nexus-report",
+    "files": [
+      "nexus-report/report.json",
+      "nexus-report/settings.json",
+      "nexus-report/logs/nexusd.log.2026-12-21"
+    ],
+    "version": "0.1.0",
+    "windows_build": "10.0.22631",
+    "written": true
+  }
+}

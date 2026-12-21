@@ -15,6 +15,8 @@ pub struct CoreConfig {
     pub server_version: String,
     /// Absolute path of the folder for the database, backups and other runtime data.
     pub data_dir: PathBuf,
+    /// Windows version as `major.minor.build`; `nexusd` fills it for problem reports.
+    pub windows_build: String,
 }
 
 impl CoreConfig {
@@ -24,7 +26,15 @@ impl CoreConfig {
         Self {
             server_version: server_version.into(),
             data_dir: data_dir.into(),
+            windows_build: String::new(),
         }
+    }
+
+    /// Sets the Windows version reported in a problem report (S8-04).
+    #[must_use]
+    pub fn with_windows_build(mut self, windows_build: impl Into<String>) -> Self {
+        self.windows_build = windows_build.into();
+        self
     }
 
     /// Uses the folder in `NEXUS_DATA_DIR`, or `%LOCALAPPDATA%\NEXUS` if it is not set.

@@ -10,7 +10,8 @@ use crate::methods::ai::{
     AiProvidersTestResult, AiProvidersUpdateResult,
 };
 use crate::methods::approvals::{ApprovalsDecideResult, ApprovalsListResult};
-use crate::methods::audit::AuditListResult;
+use crate::methods::audit::{AuditExportResult, AuditListResult};
+use crate::methods::diagnostics::DiagnosticsReportResult;
 use crate::methods::files::{
     FileMetadataDto, FilesListResult, FilesOpenExternalResult, FilesReadResult, OperationResultDto,
 };
@@ -205,6 +206,12 @@ pub enum Response {
     /// `audit.list`: audit events, newest first.
     #[serde(rename = "audit.list")]
     AuditList(AuditListResult),
+    /// `audit.export`: searchable export result or dry-run preview.
+    #[serde(rename = "audit.export")]
+    AuditExport(AuditExportResult),
+    /// `diagnostics.report`: report folder result or dry-run preview.
+    #[serde(rename = "diagnostics.report")]
+    DiagnosticsReport(DiagnosticsReportResult),
     /// `ai.providers.list`: configured model providers.
     #[serde(rename = "ai.providers.list")]
     AiProvidersList(AiProvidersListResult),

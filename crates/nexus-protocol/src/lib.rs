@@ -38,7 +38,11 @@ pub use methods::approvals::{
     ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
     ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
 };
-pub use methods::audit::{AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult};
+pub use methods::audit::{
+    AuditEventDto, AuditEventTypeDto, AuditExportParams, AuditExportResult, AuditListParams,
+    AuditListResult,
+};
+pub use methods::diagnostics::{DiagnosticsReportParams, DiagnosticsReportResult};
 pub use methods::files::{
     ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
     FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,

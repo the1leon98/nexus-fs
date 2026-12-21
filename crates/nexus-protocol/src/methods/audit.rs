@@ -91,3 +91,39 @@ pub struct AuditListResult {
     /// Cursor for the next page, or `null` on the last page.
     pub next_cursor: Option<String>,
 }
+
+/// Parameters for `audit.export`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuditExportParams {
+    /// Existing folder that receives the JSONL file.
+    pub target_dir: String,
+    /// Only events of this caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal: Option<String>,
+    /// Only events of this type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_type: Option<AuditEventTypeDto>,
+    /// Only events at or after this time (Unix milliseconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_after: Option<i64>,
+    /// Only events at or before this time (Unix milliseconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_before: Option<i64>,
+    /// Only compute the file list and event count; write nothing.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Result of `audit.export`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AuditExportResult {
+    /// Canonical folder that receives the file.
+    pub directory: String,
+    /// Name of the exported file inside `directory`.
+    pub file_name: String,
+    /// Number of exported events.
+    pub event_count: u64,
+    /// Whether the file was written (`false` for a dry run).
+    pub written: bool,
+}

@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuditView } from "./AuditView";
 
-const { nexusCall } = vi.hoisted(() => ({ nexusCall: vi.fn() }));
+const { nexusCall, pickFolder } = vi.hoisted(() => ({
+  nexusCall: vi.fn(),
+  pickFolder: vi.fn(),
+}));
 vi.mock("../lib/nexus", () => ({ nexusCall }));
+vi.mock("../lib/pickFolder", () => ({ pickFolder }));
 
 describe("AuditView", () => {
   beforeEach(() => {
     nexusCall.mockReset();
+    pickFolder.mockReset();
+    pickFolder.mockResolvedValue("D:\\Exports");
   });
 
   it("renders audit targets and details as text, including hostile markup", async () => {
@@ -61,5 +67,85 @@ describe("AuditView", () => {
         params: { principal: "user:desktop", event_type: "tool_call" },
       }),
     );
+  });
+
+  it("lists the export file in a dialog and saves only after confirmation", async () => {
+    nexusCall.mockImplementation(async (request: { method: string; params: Record<string, unknown> }) => {
+      if (request.method === "audit.list") {
+        return { events: [], next_cursor: null };
+      }
+      if (request.method === "audit.export") {
+        return {
+          directory: request.params["target_dir"],
+          file_name: "nexus-audit.jsonl",
+          event_count: 2,
+          written: request.params["dry_run"] !== true,
+        };
+      }
+      throw new Error(`Unexpected call ${request.method}`);
+    });
+    render(<AuditView profiles={[]} />);
+    await waitFor(() => expect(nexusCall).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText("Event type"), {
+      target: { value: "tool_call" },
+    });
+    await screen.findByText("No audit events match these filters.");
+    nexusCall.mockClear();
+
+    const exportButton = screen.getByRole("button", { name: "Export JSONL" });
+    await waitFor(() =>
+      expect((exportButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(exportButton);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save audit export",
+    });
+    expect(within(dialog).getByText("nexus-audit.jsonl")).toBeTruthy();
+    expect(within(dialog).getByText(/2 matching audit events/)).toBeTruthy();
+    expect(nexusCall).toHaveBeenCalledWith({
+      method: "audit.export",
+      params: {
+        target_dir: "D:\\Exports",
+        event_type: "tool_call",
+        dry_run: true,
+      },
+    });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save export" }));
+    await waitFor(() =>
+      expect(nexusCall).toHaveBeenCalledWith({
+        method: "audit.export",
+        params: {
+          target_dir: "D:\\Exports",
+          event_type: "tool_call",
+          dry_run: false,
+        },
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      await screen.findByText("Saved 2 audit events to D:\\Exports\\nexus-audit.jsonl."),
+    ).toBeTruthy();
+  });
+
+  it("shows an error when the export target already exists", async () => {
+    nexusCall.mockImplementation(async (request: { method: string }) => {
+      if (request.method === "audit.list") {
+        return { events: [], next_cursor: null };
+      }
+      throw new Error("nexus-audit.jsonl already exists in the target folder");
+    });
+    render(<AuditView profiles={[]} />);
+    await waitFor(() => expect(nexusCall).toHaveBeenCalled());
+
+    const exportButton = screen.getByRole("button", { name: "Export JSONL" });
+    await waitFor(() =>
+      expect((exportButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(exportButton);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "nexus-audit.jsonl already exists in the target folder",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

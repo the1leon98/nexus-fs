@@ -915,6 +915,36 @@
         }
       ]
     },
+    "AuditExportResult": {
+      "description": "Result of `audit.export`.",
+      "properties": {
+        "directory": {
+          "description": "Canonical folder that receives the file.",
+          "type": "string"
+        },
+        "event_count": {
+          "description": "Number of exported events.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file_name": {
+          "description": "Name of the exported file inside `directory`.",
+          "type": "string"
+        },
+        "written": {
+          "description": "Whether the file was written (`false` for a dry run).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "directory",
+        "file_name",
+        "event_count",
+        "written"
+      ],
+      "type": "object"
+    },
     "AuditListResult": {
       "description": "Result of `audit.list`.",
       "properties": {
@@ -986,6 +1016,47 @@
           "type": "string"
         }
       ]
+    },
+    "DiagnosticsReportResult": {
+      "description": "Result of `diagnostics.report`.",
+      "properties": {
+        "directory": {
+          "description": "Canonical folder that receives the report folder.",
+          "type": "string"
+        },
+        "files": {
+          "description": "Files inside `directory`, relative to it and without secrets or file contents.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "folder_name": {
+          "description": "Name of the report folder inside `directory`.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Running NEXUS version.",
+          "type": "string"
+        },
+        "windows_build": {
+          "description": "Windows version as `major.minor.build`.",
+          "type": "string"
+        },
+        "written": {
+          "description": "Whether the folder was written (`false` for a dry run).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "directory",
+        "folder_name",
+        "files",
+        "version",
+        "windows_build",
+        "written"
+      ],
+      "type": "object"
     },
     "FileEntryDto": {
       "description": "An entry of a folder.",
@@ -4156,6 +4227,40 @@
         },
         "result": {
           "$ref": "#/$defs/AuditListResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`audit.export`: searchable export result or dry-run preview.",
+      "properties": {
+        "method": {
+          "const": "audit.export",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/AuditExportResult"
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "`diagnostics.report`: report folder result or dry-run preview.",
+      "properties": {
+        "method": {
+          "const": "diagnostics.report",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/DiagnosticsReportResult"
         }
       },
       "required": [

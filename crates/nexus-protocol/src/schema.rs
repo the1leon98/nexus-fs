@@ -21,7 +21,11 @@ use crate::methods::approvals::{
     ApprovalReasonDto, ApprovalRiskDto, ApprovalSizesDto, ApprovalStatsDto, ApprovalStatusDto,
     ApprovalsDecideParams, ApprovalsDecideResult, ApprovalsListParams, ApprovalsListResult,
 };
-use crate::methods::audit::{AuditEventDto, AuditEventTypeDto, AuditListParams, AuditListResult};
+use crate::methods::audit::{
+    AuditEventDto, AuditEventTypeDto, AuditExportParams, AuditExportResult, AuditListParams,
+    AuditListResult,
+};
+use crate::methods::diagnostics::{DiagnosticsReportParams, DiagnosticsReportResult};
 use crate::methods::files::{
     ConflictPolicy, ContentEncoding, CreateKind, FileEntryDto, FileFilter, FileKind,
     FileMetadataDto, FileSort, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -290,6 +294,16 @@ pub fn all_schemas() -> Vec<(&'static str, Schema)> {
         ("AuditEventDto", schema_for!(AuditEventDto)),
         ("AuditListParams", schema_for!(AuditListParams)),
         ("AuditListResult", schema_for!(AuditListResult)),
+        ("AuditExportParams", schema_for!(AuditExportParams)),
+        ("AuditExportResult", schema_for!(AuditExportResult)),
+        (
+            "DiagnosticsReportParams",
+            schema_for!(DiagnosticsReportParams),
+        ),
+        (
+            "DiagnosticsReportResult",
+            schema_for!(DiagnosticsReportResult),
+        ),
         ("AiProviderKindDto", schema_for!(AiProviderKindDto)),
         ("AiProviderLocalityDto", schema_for!(AiProviderLocalityDto)),
         ("AiProviderDto", schema_for!(AiProviderDto)),

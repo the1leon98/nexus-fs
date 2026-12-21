@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "AuditEventTypeDto": {
+      "description": "Audit event types of the core (DATABASE.md 6.14).",
+      "oneOf": [
+        {
+          "const": "tool_call",
+          "description": "A tool was called.",
+          "type": "string"
+        },
+        {
+          "const": "op_executed",
+          "description": "An operation was executed.",
+          "type": "string"
+        },
+        {
+          "const": "op_failed",
+          "description": "An operation failed.",
+          "type": "string"
+        },
+        {
+          "const": "permission_denied",
+          "description": "Access was denied.",
+          "type": "string"
+        },
+        {
+          "const": "approval_decided",
+          "description": "An approval was decided.",
+          "type": "string"
+        },
+        {
+          "const": "settings_changed",
+          "description": "Settings were changed.",
+          "type": "string"
+        },
+        {
+          "const": "tags_changed",
+          "description": "Tags or tag assignments were changed.",
+          "type": "string"
+        },
+        {
+          "const": "ui_changed",
+          "description": "Folder colours, pins or recently opened entries were changed.",
+          "type": "string"
+        },
+        {
+          "const": "grant_changed",
+          "description": "A permission grant or profile was changed.",
+          "type": "string"
+        },
+        {
+          "const": "provider_used",
+          "description": "A provider was used.",
+          "type": "string"
+        },
+        {
+          "const": "cloud_transfer",
+          "description": "Data was sent to a cloud provider.",
+          "type": "string"
+        },
+        {
+          "const": "root_changed",
+          "description": "A storage root was added, changed or removed.",
+          "type": "string"
+        },
+        {
+          "const": "recovery",
+          "description": "The database was recovered after a crash.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Parameters for `audit.export`.",
+  "properties": {
+    "created_after": {
+      "description": "Only events at or after this time (Unix milliseconds).",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_before": {
+      "description": "Only events at or before this time (Unix milliseconds).",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "dry_run": {
+      "default": false,
+      "description": "Only compute the file list and event count; write nothing.",
+      "type": "boolean"
+    },
+    "event_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AuditEventTypeDto"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only events of this type."
+    },
+    "principal": {
+      "description": "Only events of this caller.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_dir": {
+      "description": "Existing folder that receives the JSONL file.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target_dir"
+  ],
+  "title": "AuditExportParams",
+  "type": "object"
+}

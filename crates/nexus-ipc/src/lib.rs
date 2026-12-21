@@ -15,6 +15,7 @@ pub mod launcher;
 pub mod logging;
 pub mod pipe_client;
 pub mod pipe_server;
+pub mod platform;
 pub mod security;
 pub mod transport;
 
@@ -27,6 +28,7 @@ pub use pipe_client::PipeClient;
 pub use pipe_server::{
     EventSource, PipeServer, PipeServerConfig, PrincipalResolver, ResolverFuture,
 };
+pub use platform::windows_build;
 pub use security::{PipeSecurity, current_user_sid, pipe_name, pipe_name_for_data_dir};
 pub use transport::{Handler, ResponseFuture, Transport};
 
