@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- End-to-end tests of the built app (S8-02): `scripts/e2e-app.ps1` starts `nexusd.exe` and
+  `nexus-desktop.exe` from the release build with an isolated `NEXUS_DATA_DIR`, a temporary
+  WebView2 profile and a pre-created test storage area, opens the WebView2 debugging port only
+  through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` for the started app and cleans up processes,
+  temporary files and the Recycle Bin entry afterwards. `apps/desktop/e2e/app/real-app.mjs` drives
+  the real UI, host and service over CDP: open the storage area, search, rename with undo, move a
+  file to the Recycle Bin, approve an `nexus-mcp` agent edit and chat with a local AI provider
+  against a mock server on `127.0.0.1`. The script is not part of `check.ps1`; `TESTING.md` section
+  2 and `docs/test-plans/sprint-8-e2e.md` describe the run.
 - Per-user NSIS installer (S8-05): `scripts/build-installer.ps1` builds all release programs,
   stages `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` as Tauri external binaries next to
   `nexus-desktop.exe`, builds only the unsigned NSIS installer for the current user

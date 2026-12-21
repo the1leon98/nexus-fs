@@ -31,7 +31,7 @@ version: 0.1-draft
 | Frontend-Unit | Vitest + Testing Library | `apps/desktop/src/**/*.test.tsx` | jede UI-Änderung |
 | UI (gemockt) | Playwright gegen Vite-Dev-Server mit Mock-Transport | `apps/desktop/e2e/ui/` | jede UI-Änderung |
 | Screenshots | Playwright mit eigener Konfiguration gegen Mock-Transport | `apps/desktop/e2e/screenshots.spec.ts` | Sprint-Ende, README |
-| E2E (echt) | Playwright über CDP an WebView2 der gebauten App | `apps/desktop/e2e/app/` | Sprint-Ende [D-116] |
+| E2E (echt) | Playwright über CDP an WebView2 der gebauten App, `scripts/e2e-app.ps1` | `apps/desktop/e2e/app/` | Sprint-Ende [D-116] |
 | MCP | Test-Client (rmcp) gegen `nexus-mcp` + nexusd | `crates/nexus-mcp/tests/` | ab Sprint 6 |
 | Sicherheit | Rust-Integrationstests, Liste in Abschnitt 4 | `nexus-filesystem/tests/security.rs`, `nexus-core/tests/permissions.rs` | jede Änderung am Zugriffspfad |
 | Benchmark | `nexus-bench` (eigenes Programm) | `tools/nexus-bench` | Sprint-Ende, vor Release |
@@ -44,6 +44,20 @@ Für wenige echte Ende-zu-Ende-Tests wird WebView2 mit
 verbindet sich per `chromium.connectOverCDP` (Machbarkeit in S1-10 geprüft; Alternative `tauri-driver`).
 Die gemockten UI-Tests nutzen den von Playwright mitgelieferten Chromium, nicht das installierte
 Google Chrome: vor dem ersten Lauf einmalig `npm --prefix apps/desktop run test:ui:install`.
+
+Die echten E2E-Tests sind kein Teil von `check.ps1`: `pwsh -NoProfile -File scripts/e2e-app.ps1`
+startet `nexusd.exe` und `nexus-desktop.exe` aus dem Release-Build (`%LOCALAPPDATA%\NEXUS_dev\target\release`
+oder `-AppDir`) mit eigenem `NEXUS_DATA_DIR`, temporärem WebView2-Profil und einem auf der Platte
+angelegten Test-Speicherbereich. Der Windows-Ordnerdialog wird nicht automatisiert. Den
+WebView2-Debug-Port öffnet das Skript ausschließlich über die Umgebungsvariable
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` für den gestarteten App-Prozess; die gebaute App selbst
+öffnet keinen Port und enthält keinen Entwicklungs- oder Testmodus. Der Node-Läufer
+`apps/desktop/e2e/app/real-app.mjs` prüft über CDP das Öffnen des Speicherbereichs, Suche,
+Umbenennen mit Undo, Papierkorb, eine Agenten-Freigabe über `nexus-mcp` und einen lokalen KI-Chat
+gegen einen Mock-Server auf `127.0.0.1`. Danach beendet das Skript beide Programme, stellt die
+Papierkorb-Datei wieder her, löscht das Testverzeichnis und prüft, dass weder Prozesse noch
+Testdateien noch der Debug-Port zurückbleiben. Ein Lauf mit drei grünen Durchläufen steht in
+`docs/test-plans/sprint-8-e2e.md`.
 
 ## 3. Ein Befehl für alles
 
