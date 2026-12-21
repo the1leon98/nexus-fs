@@ -41,6 +41,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Golden files, generated schemas/types, protocol docs and tests cover filtering, overwrite and
   permission errors, log path sanitising and marker scans of export and package.
 
+### Changed
+- Sprint 8 benchmark reports (S8-01): fresh DS-10K, DS-100K, DS-FLAT-100K and MCP runs against
+  commit `df5a958` with 20 runs each in `docs/benchmarks/2026-12-21_S8_df5a958*.md`. All target
+  values of `TESTING.md` 6.1 are met; the summary lists the comparison with Sprint 6 and the cases
+  that cannot be measured in the automated run (USB, cold cache, scroll frame rate, DS-LARGE).
+
 ### Fixed
 - AI context file blocks carry a fresh random frame token per request in the data hint, start line
   and end line (S8-00), so file content such as `--- Ende Datei ---` cannot close a block.
