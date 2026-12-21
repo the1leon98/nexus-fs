@@ -205,7 +205,9 @@ Dateiinhalt, Chattext oder Schlüssel. Das Request-Log schwärzt das Feld `conte
 Lokale Anbieter (`locality=local` **und** Loopback-URL) brauchen nur Schlüssel 1 (`allow_file_content = 1` am
 Anbieter); Schlüssel 2 und 3 entfallen, weil nichts den PC verlässt. Die Vorschau „Before you send“ wird trotzdem
 immer angezeigt. Ein als `local` konfigurierter Anbieter mit Nicht-Loopback-URL wird überall wie `cloud` behandelt
-(`effective_locality = cloud`, D-146). SSE-Zeilen (64 KiB), gestreamte Antworten (4 MiB) und `/v1/models`-Antworten
+(`effective_locality = cloud`, D-146). Jeder Dateiblock im KI-Kontext trägt eine Zufallskennung, die für jede
+Anfrage neu entsteht; Anfangs- und Endzeile sowie der Daten-Hinweis davor nennen sie, damit eine Datei ihre
+Rahmung nicht selbst schließen kann. SSE-Zeilen (64 KiB), gestreamte Antworten (4 MiB) und `/v1/models`-Antworten
 (1 MiB) sind begrenzt und enden bei Überschreitung mit einem Fehler statt unbegrenztem Speicher.
 
 ## 9. Wiederherstellungsstrategie (Undo ist kein Backup)

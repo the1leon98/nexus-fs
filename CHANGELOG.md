@@ -4,7 +4,13 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [0.1.0-dev.7]
+## [Unreleased]
+
+### Fixed
+- AI context file blocks carry a fresh random frame token per request in the data hint, start line
+  and end line (S8-00), so file content such as `--- Ende Datei ---` cannot close a block.
+
+## [0.1.0-dev.7] - 2026-12-21
 
 ### Added
 - AI provider management (S7-01): migration 0006 adds `ai_providers` (with a CHECK that `base_url`

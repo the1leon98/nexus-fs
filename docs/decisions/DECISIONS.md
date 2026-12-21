@@ -61,6 +61,8 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-143 | `windows-core` als direkte Abhängigkeit neben `windows` | accepted |
 | D-146 | Lokale Anbieter und die drei Schlüssel | accepted |
 | D-147 | Umsetzung Secrets und Streaming ohne neue Abhängigkeiten | accepted |
+| D-149 | Installer für 0.1.0 | accepted |
+| D-150 | Keine Code-Signatur in 0.1.0 | accepted |
 
 ---
 
@@ -500,6 +502,27 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** SSE-Parser und Test-Mock-Server werden selbst geschrieben und getestet.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-17 mit der Freigabe von Sprint 7.
 
+### D-149 Installer für 0.1.0 — accepted
+- **Kontext:** NEXUS FS 0.1.0 braucht einen Installer, der die Programme und den Dienst auf einem
+  normalen Windows-11-PC installiert.
+- **Entscheidung:** NSIS über den Tauri-Bundler, Installation pro Benutzer ohne Administratorrechte.
+  Kein MSI in 0.1.0. Nutzerdaten (`%USERPROFILE%\NEXUS`, `%LOCALAPPDATA%\NEXUS`) und Speicherbereiche
+  werden bei Update und Deinstallation nie gelöscht (D-105).
+- **Begründung:** Der Dienst läuft ohnehin im Benutzerkonto, und niemand braucht Adminrechte.
+- **Alternativen:** MSI (nicht in 0.1.0); maschinenweite Installation mit Adminrechten (nicht nötig).
+- **Konsequenzen:** Der Installer muss `nexusd`, `nexus` und `nexus-mcp` neben der Desktop-App ablegen.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-21 mit der Freigabe von Sprint 8.
+
+### D-150 Keine Code-Signatur in 0.1.0 — accepted
+- **Kontext:** Die Frage O-03 war offen, ob der Installer für 0.1.0 code-signiert wird.
+- **Entscheidung:** Der Installer erscheint unsigniert, mit SHA-256-Prüfsumme und einem Hinweis in der
+  Anleitung. O-03 ist damit entschieden.
+- **Begründung:** Ein Zertifikat kostet Geld.
+- **Alternativen:** Code-Signatur mit kostenpflichtigem Zertifikat (später nachrüstbar).
+- **Konsequenzen:** Windows SmartScreen kann bei der Installation warnen. Die Signatur kann in einer
+  späteren Version ergänzt werden.
+- Entschieden von/am: Projektinhaber (Leon), 2026-12-21 mit der Freigabe von Sprint 8.
+
 ---
 
 ## Offene technische Fragen
@@ -508,7 +531,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 |---|---|---|---|
 | O-01 | Akzentfarbe | **entschieden: Rot** (D-119) | – |
 | O-02 | Welche KI-Anbieter in v0.1? | **entschieden: nur „OpenAI-kompatibel“** (deckt Ollama/LM Studio + viele Clouds; Sprint 7, D-147) | – |
-| O-03 | Code-Signing für Installer | ohne Signatur warnt SmartScreen; Zertifikat kostet Geld | Sprint 8 |
+| O-03 | Code-Signing für Installer | **entschieden: keine Code-Signatur in 0.1.0** (D-150) | – |
 | O-05 | nexusd bei Windows-Anmeldung starten? | aus (Start bei Bedarf) / an (Index immer aktuell) | Sprint 6 |
 | O-06 | Netzlaufwerke als Root | Empfehlung: nicht in v0.1 | – |
 | O-07 | **Lizenz** | entschieden: vorerst keine Lizenz (alle Rechte vorbehalten); MIT später möglich – Projektinhaber, 2026-12-05 | – |
