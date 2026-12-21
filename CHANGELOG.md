@@ -4,7 +4,7 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [Unreleased]
+## [0.1.0-dev.7]
 
 ### Added
 - AI provider management (S7-01): migration 0006 adds `ai_providers` (with a CHECK that `base_url`
@@ -64,6 +64,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Vitest coverage for preview, confirmation, missing keys, HTML-as-text, Stop and key handling,
   Playwright UI tests, screenshots `s11-ai-workspace.png` and `s12-settings-providers.png`, and a
   more robust `AppShell` test wait complete the change.
+- The manual test plan for this version is `docs/test-plans/sprint-7-manual.md` (S7-06): provider
+  management and API keys in Windows Credential Manager, a local Ollama provider and a cloud
+  provider, the AI Workspace "Before you send" preview with skipped files and size limit, the three
+  cloud keys and confirmation dialog, streaming and Stop, HTML answers as plain text, a file
+  changed between confirmation and sending, audit and log checks, and restart behavior.
 
 ## [0.1.0-dev.6] - 2026-12-17
 

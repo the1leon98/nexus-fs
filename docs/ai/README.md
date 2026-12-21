@@ -1,6 +1,6 @@
 # AI integration
 
-> Status: design. The MCP server ships in Sprint 6, the AI gateway in Sprint 7.
+> Status: implemented. The MCP server ships since Sprint 6, the outbound AI gateway since Sprint 7.
 > This document is written for **two audiences at once**: people who want to connect an AI agent,
 > and the AI agents themselves. It is intentionally structured, explicit and example-driven.
 

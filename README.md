@@ -174,8 +174,8 @@ nexus-fs/
 NEXUS FS is under active development. [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites,
 the setup steps and the build commands; `./scripts/check.ps1` runs every quality gate in one go.
 The manual test plan for the current development version is in
-[`docs/test-plans/sprint-6-manual.md`](docs/test-plans/sprint-6-manual.md). The plan for the released
-`0.1.0-dev.5` stays in [`docs/test-plans/sprint-5-manual.md`](docs/test-plans/sprint-5-manual.md).
+[`docs/test-plans/sprint-7-manual.md`](docs/test-plans/sprint-7-manual.md). The plan for the released
+`0.1.0-dev.6` stays in [`docs/test-plans/sprint-6-manual.md`](docs/test-plans/sprint-6-manual.md).
 
 ## Managed folder and uninstalling
 
