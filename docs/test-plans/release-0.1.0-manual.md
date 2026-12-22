@@ -260,7 +260,8 @@ Nach dem ersten Durchlauf kamen die Angleichung an das Design, das App-Symbol un
 Deshalb wurde der Installer neu gebaut und geprüft. Dieser Installer wird veröffentlicht.
 
 - Gebaut aus Commit `8a9d46f` („S8-13: show hidden characters, refuse them from agents and block navigation“). Danach
-  änderten sich nur dieser Testplan, das Changelog und die Screenshots.
+  änderten sich nur dieser Testplan, das Changelog, die Screenshots und
+  ein automatischer Test, nicht die Programme.
 - `NEXUS FS_0.1.0_x64-setup.exe`, 10.516.029 Bytes
 - SHA-256: `37ec9d622a415f6458b7c3978509dcbc5b1d50be75cbe128e068f52f8546cd97`
 
