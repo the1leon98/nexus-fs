@@ -60,9 +60,19 @@ impl Drop for ServerProcess {
 }
 
 fn pipe_server_pid(pipe_name: &str) -> u32 {
-    let client = tokio::net::windows::named_pipe::ClientOptions::new()
-        .open(pipe_name)
-        .expect("open pipe to read the server process id");
+    // Right after a connect the daemon may still be creating the next pipe instance. Windows then
+    // reports ERROR_PIPE_BUSY, and a client waits and tries again, like `PipeClient` does.
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let mut attempts = 0;
+    let client = loop {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(pipe_name) {
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 100 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => break result.expect("open pipe to read the server process id"),
+        }
+    };
     let mut process_id = 0_u32;
     // SAFETY: the pipe handle is valid for the lifetime of `client`.
     unsafe {
