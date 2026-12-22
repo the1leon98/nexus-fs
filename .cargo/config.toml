@@ -1,0 +1,4 @@
+# Link the C runtime statically (BUG-015). Otherwise nexusd.exe, nexus.exe and nexus-mcp.exe need
+# VCRUNTIME140.dll, which a fresh Windows 11 does not have, and the installed programs do not start.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

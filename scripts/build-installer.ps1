@@ -61,6 +61,17 @@ function Invoke-Native {
     }
 }
 
+# A fresh Windows 11 has no Visual C++ runtime, so no program may need it (BUG-015).
+# .cargo/config.toml links the runtime statically; this check keeps it that way.
+function Assert-NoVisualCppRuntime {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($Path))
+    if ($text -match '(?i)(vcruntime|msvcp)\d+(_\d+)?\.dll') {
+        throw ("{0} needs {1}, which is missing on a fresh Windows 11." -f $Path, $Matches[0])
+    }
+}
+
 function Resolve-HostTriple {
     $rustc = Get-Command -Name 'rustc' -ErrorAction SilentlyContinue
     if ($null -eq $rustc) {
@@ -119,6 +130,7 @@ try {
         if (-not (Test-Path -LiteralPath $source)) {
             throw ("The release build did not produce {0}." -f $source)
         }
+        Assert-NoVisualCppRuntime -Path $source
         $destination = Join-Path $stagingDir ('{0}-{1}.exe' -f $binary.Name, $triple)
         Copy-Item -LiteralPath $source -Destination $destination -Force
         $staged.Add($destination)
@@ -126,6 +138,8 @@ try {
 
     $installerConfig = Join-Path $root 'apps\desktop\src-tauri\tauri.installer.conf.json'
     Invoke-Native -FilePath $npmCommand -Arguments @('--prefix', 'apps/desktop', 'run', 'tauri', '--', 'build', '--bundles', 'nsis', '--config', $installerConfig)
+
+    Assert-NoVisualCppRuntime -Path (Join-Path $targetDir 'nexus-desktop.exe')
 
     $bundleDir = Join-Path $targetDir 'bundle\nsis'
     if (-not (Test-Path -LiteralPath $bundleDir)) {
