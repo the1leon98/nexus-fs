@@ -36,6 +36,16 @@ export function isLoopbackBaseUrl(rawUrl: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
 }
 
+/** Effective locality of provider values before they are saved (D-146). */
+export function effectiveLocalityOf(provider: {
+  readonly base_url: string;
+  readonly locality: "local" | "cloud";
+}): "local" | "cloud" {
+  return provider.locality === "local" && isLoopbackBaseUrl(provider.base_url)
+    ? "local"
+    : "cloud";
+}
+
 /** True when a provider is configured as local but its URL is not loopback. */
 export function localUrlWarning(provider: {
   readonly base_url: string;

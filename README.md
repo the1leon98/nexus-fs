@@ -4,7 +4,7 @@
 
 **A file manager for Windows 11 that is built for humans and for AI agents – on the same core.**
 
-![Status](https://img.shields.io/badge/status-sprint%207%20done%20·%20v0.1.0--dev.7-d93235?style=flat-square)
+![Status](https://img.shields.io/badge/status-sprint%208%20done%20·%20v0.1.0-d93235?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-1c1d21?style=flat-square)
 ![Core](https://img.shields.io/badge/core-Rust-1c1d21?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20React-1c1d21?style=flat-square)
@@ -38,7 +38,7 @@ permissions, and safety nets on top – it is not a new file system.
 | 🤖 **AI-native, not AI-dependent** | Agents get typed tools (`search_files`, `read_file`, `edit_file`, `preview_operation`, `undo_operation`, …). Everything works without any AI. |
 | 🛡️ **Human in the loop** | Agents can read and search what you allow. Changes by agents wait for your approval in the desktop app – with a diff. Agents cannot delete files. |
 | ↩️ **Every change is reversible** | Write-ahead operation log, snapshots before content changes, Windows Recycle Bin for deletes, one-click undo. |
-| 🔒 **Local first, private by default** | Local and cloud AI models are supported, but file contents never leave your machine without an explicit three-way consent (provider, folder, request). API keys live in Windows Credential Manager. |
+| 🔒 **Local first, private by default** | Local and cloud AI models are supported, but file contents never leave your machine without an explicit three-way consent (provider, folder, request). API keys live in Windows Credential Manager. Cloud providers are experimental in 0.1.0 (see [AI providers](#ai-providers-and-experimental-cloud-support)). |
 | ⚡ **Fast** | SQLite + FTS5 index, incremental updates via file-system notifications, virtualized lists. Targets: folder open < 100 ms, search < 100 ms on 100k files. |
 
 ## Screenshots
@@ -128,6 +128,15 @@ Full documentation:
 > The architecture documents are currently written in German; an English version will follow once the
 > design has stabilized.
 
+## AI providers and experimental cloud support
+
+Local OpenAI-compatible providers on a loopback address (for example Ollama) run on this PC and need
+no API key. **Cloud providers are experimental in 0.1.0** (D-152): sending file contents to a real
+cloud provider has not been fully verified yet. The app therefore labels a cloud provider as
+**Experimental** in the provider form and in the AI Workspace. The technical safeguards are active in
+any case: file contents must be allowed on the provider, cloud AI must be allowed for the storage
+area, and every transfer of file contents needs an explicit confirmation that lists the files.
+
 ## Tech stack
 
 | Area | Technology |
@@ -152,7 +161,7 @@ Full documentation:
 - [x] **Sprint 6 – Service & MCP:** background service, CLI and MCP server over a named pipe; agent
   profiles, per-folder permissions, approvals with diff, audit and rate limits
 - [x] **Sprint 7 – AI gateway:** local & cloud models with controlled context sharing
-- [ ] **Sprint 8 – Quality & release:** benchmarks, security review, installer, v0.1.0
+- [x] **Sprint 8 – Quality & release:** benchmarks, security review, installer, v0.1.0
 
 Progress is documented in the [changelog](CHANGELOG.md).
 
@@ -171,11 +180,13 @@ nexus-fs/
 
 ## Getting started
 
-NEXUS FS is under active development. [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites,
-the setup steps and the build commands; `./scripts/check.ps1` runs every quality gate in one go.
-The manual test plan for the current development version is in
-[`docs/test-plans/sprint-7-manual.md`](docs/test-plans/sprint-7-manual.md). The plan for the released
-`0.1.0-dev.6` stays in [`docs/test-plans/sprint-6-manual.md`](docs/test-plans/sprint-6-manual.md).
+The [quickstart](docs/quickstart.md) installs NEXUS FS 0.1.0 on Windows 11, opens a first storage
+area, connects an agent and uninstalls the program again. The manual test plan for the installed
+app is in [`docs/test-plans/release-0.1.0-manual.md`](docs/test-plans/release-0.1.0-manual.md).
+
+For development, [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the prerequisites, the setup steps and the
+build commands; `./scripts/check.ps1` runs every quality gate in one go. Earlier manual plans stay
+in [`docs/test-plans/`](docs/test-plans/).
 
 ## Installing, updating and uninstalling
 

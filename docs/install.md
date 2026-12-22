@@ -1,7 +1,8 @@
 # Installing, updating and uninstalling NEXUS FS
 
 This guide covers the Windows installer for NEXUS FS 0.1.0 (D-149, D-150). It is written for
-people who use the installed programs without any development tools.
+people who use the installed programs without any development tools. For a short walkthrough see
+the [quickstart](quickstart.md).
 
 ## Installer package
 

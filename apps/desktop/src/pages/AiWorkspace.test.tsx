@@ -213,6 +213,28 @@ describe("AiWorkspacePage", () => {
     expect(preview.textContent).toContain("You will confirm before anything leaves this PC.");
   });
 
+  it("marks a selected cloud provider as experimental and leaves a local provider unmarked", async () => {
+    providersToReturn = [
+      provider(),
+      provider({
+        provider_id: "llama-local",
+        display_name: "Llama 3.1 8B",
+        base_url: "http://127.0.0.1:11434/v1",
+        default_model: "llama3.1:8b",
+        locality: "local",
+        effective_locality: "local",
+        has_secret: false,
+      }),
+    ];
+    renderWorkspace();
+
+    await screen.findByRole("button", { name: /Anthropic Claude/ });
+    expect(screen.getByRole("note").textContent).toContain("Experimental");
+
+    fireEvent.click(screen.getByRole("button", { name: /Llama 3\.1 8B/ }));
+    await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
+  });
+
   it("blocks a cloud send until the confirmation dialog is accepted", async () => {
     renderWorkspace();
     await addFiles(["notes.txt"]);

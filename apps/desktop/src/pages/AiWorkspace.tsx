@@ -650,6 +650,15 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               })}
             </div>
           )}
+          {selectedProvider !== null &&
+          selectedProvider.effective_locality === "cloud" ? (
+            <p
+              role="note"
+              className="mb-0 mt-3 rounded-lg border border-border-default bg-surface-input px-2.5 py-2 text-sm text-status-warning"
+            >
+              <strong>Experimental:</strong> cloud providers are experimental in 0.1.0.
+            </p>
+          ) : null}
         </section>
 
         <section aria-label="Context">

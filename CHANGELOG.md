@@ -4,9 +4,17 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-22
 
 ### Added
+- Quickstart and release documents (S8-07): `docs/quickstart.md` walks through checksum, SmartScreen,
+  installation, first storage area, connecting an agent and uninstalling;
+  `docs/test-plans/release-0.1.0-manual.md` is the manual test plan for the installed app and records
+  the run on 0.1.0. README, status badge, roadmap and screenshots are updated for 0.1.0.
+- Cloud providers are marked as experimental in 0.1.0 (D-152): the provider form under
+  Settings → AI providers and the AI Workspace show an **Experimental** hint whenever the selected
+  provider's `effective_locality` is cloud; README, quickstart and `docs/decisions/DECISIONS.md`
+  document the label. Local providers and all three cloud safeguards are unchanged.
 - End-to-end tests of the built app (S8-02): `scripts/e2e-app.ps1` starts `nexusd.exe` and
   `nexus-desktop.exe` from the release build with an isolated `NEXUS_DATA_DIR`, a temporary
   WebView2 profile and a pre-created test storage area, opens the WebView2 debugging port only

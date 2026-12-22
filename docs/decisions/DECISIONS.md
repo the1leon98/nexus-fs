@@ -63,6 +63,7 @@ Dieses Log enthält die **technischen** Architekturentscheidungen von NEXUS FS.
 | D-147 | Umsetzung Secrets und Streaming ohne neue Abhängigkeiten | accepted |
 | D-149 | Installer für 0.1.0 | accepted |
 | D-150 | Keine Code-Signatur in 0.1.0 | accepted |
+| D-152 | Cloud-Anbieter in 0.1.0 als experimentell | accepted |
 
 ---
 
@@ -522,6 +523,12 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Konsequenzen:** Windows SmartScreen kann bei der Installation warnen. Die Signatur kann in einer
   späteren Version ergänzt werden.
 - Entschieden von/am: Projektinhaber (Leon), 2026-12-21 mit der Freigabe von Sprint 8.
+
+### D-152 Cloud-Anbieter in 0.1.0 als experimentell - accepted
+- **Kontext:** Das Senden an einen echten Cloud-Anbieter (S7-05 Teil 2) wurde nicht geprüft. Die Sperren und der Bestätigungsdialog sind geprüft, lokale Modelle über Ollama auch.
+- **Entscheidung:** 0.1.0 liefert Cloud-Anbieter aus, kennzeichnet sie aber in App, README und Anleitung als experimentell. Technisch ändert sich nichts, alle drei Schlüssel (D-146) gelten weiter. Die Kennzeichnung entfällt, sobald S7-05 Teil 2 bestanden ist.
+- **Begründung:** Ein ungeprüfter Weg soll nicht als fertig gelten. Ein Test durch den Projektinhaber würde das Release sonst aufhalten.
+- Entschieden von/am: Claude (Lead Architect) im Auftrag des Projektinhabers (Leon), 2026-12-22.
 
 ---
 

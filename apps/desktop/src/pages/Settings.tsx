@@ -39,6 +39,7 @@ import {
 } from "../lib/agentText";
 import {
   describeAiError,
+  effectiveLocalityOf,
   localUrlWarning,
   localityLabel,
 } from "../lib/ai";
@@ -385,6 +386,13 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
       null,
     [editingProviderId, providers],
   );
+  const providerFormCloud =
+    providerLocality === "cloud" ||
+    (providerBaseUrl.trim().length > 0 &&
+      effectiveLocalityOf({
+        base_url: providerBaseUrl,
+        locality: providerLocality,
+      }) === "cloud");
 
   function startNewProvider() {
     selectEditingProvider(null);
@@ -1253,6 +1261,23 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                     ? "Add provider"
                     : `Edit ${editingProvider?.display_name ?? editingProviderId}`}
                 </h3>
+                {providerFormCloud ? (
+                  <p
+                    role="note"
+                    className="m-0 flex items-start gap-2 rounded-lg border border-border-default bg-surface-input px-3 py-2 text-sm text-status-warning"
+                  >
+                    <TriangleAlert
+                      size={14}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="mt-0.5 flex-none"
+                    />
+                    <span>
+                      <strong>Experimental:</strong> cloud providers are experimental in 0.1.0.
+                      Sending to a real cloud provider has not been fully verified yet.
+                    </span>
+                  </p>
+                ) : null}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {editingProviderId === null ? (
                     <label className="flex flex-col gap-1 text-sm text-text-secondary">

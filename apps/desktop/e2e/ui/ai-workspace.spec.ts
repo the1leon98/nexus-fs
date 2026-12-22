@@ -39,7 +39,9 @@ test.describe("AI workspace and providers", () => {
     await expect(page.getByText(/1 file · 12 KB will be sent to Llama 3\.1 8B \(Local\)/)).toBeVisible();
 
     // A cloud provider without the root switch blocks sending and links to the setting.
+    await expect(page.getByRole("note")).toHaveCount(0);
     await page.getByRole("button", { name: /Anthropic Claude/ }).click();
+    await expect(page.getByRole("note")).toContainText("Experimental");
     await expect(preview).toContainText("Cloud AI may not read contents of a storage area yet");
     await page.getByLabel("Message").fill("Can you read this?");
     await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -117,8 +119,19 @@ test.describe("AI workspace and providers", () => {
     await expect(page.getByRole("button", { name: /Llama 3\.1 8B/ })).toBeVisible();
     await expect(page.getByText("Configured providers")).toBeVisible();
 
+    await page.getByRole("button", { name: /Anthropic Claude/ }).click();
+    await expect(page.getByRole("form", { name: "Edit provider" }).getByRole("note")).toContainText(
+      "Experimental",
+    );
+    await page.getByRole("button", { name: /Llama 3\.1 8B/ }).click();
+    await expect(page.getByRole("form", { name: "Edit provider" }).getByRole("note")).toHaveCount(0);
+
     await page.getByRole("button", { name: "New provider" }).click();
     const form = page.getByRole("form", { name: "New provider" });
+    await expect(form.getByRole("note")).toHaveCount(0);
+    await form.getByLabel("Locality").selectOption("cloud");
+    await expect(form.getByRole("note")).toContainText("Experimental");
+    await form.getByLabel("Locality").selectOption("local");
     await form.getByLabel("Provider ID").fill("local-test");
     await form.getByLabel("Name").fill("Local Test");
     await form.getByLabel("Base URL").fill("http://127.0.0.1:11434/v1");

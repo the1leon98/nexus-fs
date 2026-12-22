@@ -255,6 +255,31 @@ describe("SettingsPage AI providers", () => {
     ).toBe(true);
   });
 
+  it("marks a cloud provider as experimental in the provider form", async () => {
+    providers = [
+      baseProvider({
+        provider_id: "anthropic-cloud",
+        display_name: "Anthropic Claude",
+        base_url: "https://api.anthropic.example/v1",
+        default_model: "claude-sonnet",
+        locality: "cloud",
+        effective_locality: "cloud",
+      }),
+    ];
+    renderSettings("providers");
+    await screen.findByRole("heading", { name: "AI providers" });
+    const form = await screen.findByRole("form", { name: "Edit provider" });
+    await within(form).findByText(/Experimental:/);
+
+    fireEvent.click(screen.getByRole("button", { name: "New provider" }));
+    const newForm = screen.getByRole("form", { name: "New provider" });
+    expect(within(newForm).queryByText(/Experimental:/)).toBeNull();
+    fireEvent.change(within(newForm).getByLabelText("Locality"), {
+      target: { value: "cloud" },
+    });
+    expect(within(newForm).getByText(/Experimental:/)).toBeTruthy();
+  });
+
   it("warns about a local provider with a non-loopback URL and tests the provider", async () => {
     providers = [
       baseProvider({
