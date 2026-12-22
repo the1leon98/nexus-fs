@@ -9,7 +9,7 @@ use nexus_db::repo::audit::{
 };
 use nexus_filesystem::{
     EntryKind, FsError, Links, NormalizedPath, RootHandle, ScopedPath, canonical_dir, create_dir,
-    read_dir, read_range, stat, write_atomic,
+    read_dir, read_range, stat, write_new,
 };
 use nexus_protocol::{
     AuditEventDto, AuditEventTypeDto, AuditExportParams, AuditExportResult, AuditListParams,
@@ -28,8 +28,10 @@ const MAX_AUDIT_LIMIT: u32 = 1000;
 const AUDIT_CURSOR_VERSION: u8 = 1;
 /// File written by `audit.export` inside the chosen folder.
 pub(crate) const AUDIT_EXPORT_FILE: &str = "nexus-audit.jsonl";
-/// Folder written by `diagnostics.report` inside the chosen folder.
-pub(crate) const REPORT_FOLDER: &str = "nexus-report";
+/// Prefix of the timestamped folder written by `diagnostics.report` inside the chosen folder.
+const REPORT_FOLDER_PREFIX: &str = "nexus-report-";
+/// How many following seconds are tried when a report folder name is already taken.
+const MAX_REPORT_FOLDER_ATTEMPTS: i64 = 3600;
 /// Prefix of the daily log files of `nexusd`.
 const LOG_FILE_PREFIX: &str = "nexusd.log";
 /// At most this many of the newest log files go into a problem report.
@@ -523,9 +525,10 @@ pub(crate) async fn export_events(
     let dry_run = params.dry_run;
     blocking(move || {
         let (root, dir) = open_target_dir(&target_dir)?;
-        ensure_absent(&root, AUDIT_EXPORT_FILE)?;
-        if !dry_run {
-            write_atomic(&dir, AUDIT_EXPORT_FILE, jsonl.as_bytes()).map_err(fs_error)?;
+        if dry_run {
+            ensure_absent(&root, AUDIT_EXPORT_FILE)?;
+        } else {
+            write_new(&dir, AUDIT_EXPORT_FILE, jsonl.as_bytes()).map_err(fs_error)?;
         }
         Ok(AuditExportResult {
             directory: dir.path().as_str().to_owned(),
@@ -539,15 +542,20 @@ pub(crate) async fn export_events(
 
 /// `diagnostics.report` (only `user:desktop`, enforced by the dispatcher).
 ///
-/// Writes a `nexus-report` folder (never a ZIP) with version, Windows build, non-secret settings
-/// and the newest log files. Log paths have the user profile replaced by `%USERPROFILE%`. Existing
-/// files are never overwritten; nothing is sent anywhere.
+/// Writes a timestamped `nexus-report-<YYYYMMDD-HHMMSS>` folder (UTC, never a ZIP) with version,
+/// Windows build, non-secret settings without the display name and the newest log files. Log
+/// paths have the user profile replaced by `%USERPROFILE%`. Files are created only when missing
+/// and never overwritten; nothing is sent anywhere.
 pub(crate) async fn report(
     core: &Core,
     context: &RequestContext,
     params: DiagnosticsReportParams,
 ) -> Result<DiagnosticsReportResult> {
-    let settings = crate::settings::get(core, context, SettingsGetParams { keys: None }).await?;
+    let mut settings =
+        crate::settings::get(core, context, SettingsGetParams { keys: None }).await?;
+    settings
+        .settings
+        .retain(|setting| setting.key != crate::settings::USER_DISPLAY_NAME);
     let settings_json = serde_json::to_vec_pretty(&settings).map_err(|_| serialization_error())?;
     let version = core.config().server_version.clone();
     let windows_build = {
@@ -558,42 +566,39 @@ pub(crate) async fn report(
             configured.to_owned()
         }
     };
+    let generated_at = now_ms();
     let report_json = serde_json::to_vec_pretty(&json!({
         "version": version,
         "windows_build": windows_build,
-        "generated_at": now_ms(),
+        "generated_at": generated_at,
     }))
     .map_err(|_| serialization_error())?;
     let user_profile = std::env::var("USERPROFILE").ok();
     let logs = collect_recent_logs(&core.config().data_dir, user_profile).await?;
-    let mut files = vec![
-        format!("{REPORT_FOLDER}/report.json"),
-        format!("{REPORT_FOLDER}/settings.json"),
-    ];
+    let mut relative_files = vec!["report.json".to_owned(), "settings.json".to_owned()];
     for (name, _) in &logs {
-        files.push(format!("{REPORT_FOLDER}/logs/{name}"));
+        relative_files.push(format!("logs/{name}"));
     }
     let target_dir = params.target_dir;
     let dry_run = params.dry_run;
-    let result_version = version.clone();
-    let result_windows_build = windows_build.clone();
+    let result_version = version;
+    let result_windows_build = windows_build;
     blocking(move || {
-        let (root, dir) = open_target_dir(&target_dir)?;
-        ensure_absent(&root, REPORT_FOLDER)?;
-        if !dry_run {
-            let report_dir = create_dir(&dir, REPORT_FOLDER).map_err(fs_error)?;
-            write_atomic(&report_dir, "report.json", &report_json).map_err(fs_error)?;
-            write_atomic(&report_dir, "settings.json", &settings_json).map_err(fs_error)?;
-            if !logs.is_empty() {
-                let logs_dir = create_dir(&report_dir, "logs").map_err(fs_error)?;
-                for (name, bytes) in &logs {
-                    write_atomic(&logs_dir, name, bytes).map_err(fs_error)?;
-                }
-            }
-        }
+        let (_root, dir) = open_target_dir(&target_dir)?;
+        let folder_name = if dry_run {
+            report_folder_name(generated_at, 0)
+        } else {
+            let (folder_name, report_dir) = create_report_dir(&dir, generated_at)?;
+            write_report_package(&report_dir, &report_json, &settings_json, &logs)?;
+            folder_name
+        };
+        let files = relative_files
+            .iter()
+            .map(|relative| format!("{folder_name}/{relative}"))
+            .collect();
         Ok(DiagnosticsReportResult {
             directory: dir.path().as_str().to_owned(),
-            folder_name: REPORT_FOLDER.to_owned(),
+            folder_name,
             files,
             version: result_version,
             windows_build: result_windows_build,
@@ -601,6 +606,93 @@ pub(crate) async fn report(
         })
     })
     .await
+}
+
+/// Creates the timestamped report folder, trying the next free second when the name is taken.
+fn create_report_dir(dir: &ScopedPath, timestamp_ms: i64) -> Result<(String, ScopedPath)> {
+    for offset in 0..MAX_REPORT_FOLDER_ATTEMPTS {
+        let name = report_folder_name(timestamp_ms, offset);
+        match create_dir(dir, &name) {
+            Ok(created) => return Ok((name, created)),
+            Err(FsError::AlreadyExists) => continue,
+            Err(error) => return Err(fs_error(error)),
+        }
+    }
+    Err(NexusError::new(
+        ErrorCode::AlreadyExists,
+        "No free report folder name was found in the target folder",
+    ))
+}
+
+/// Writes the files of a report package, never overwriting and naming the folder if a write stops.
+fn write_report_package(
+    report_dir: &ScopedPath,
+    report_json: &[u8],
+    settings_json: &[u8],
+    logs: &[(String, Vec<u8>)],
+) -> Result<()> {
+    write_new(report_dir, "report.json", report_json)
+        .map_err(fs_error)
+        .map_err(|error| incomplete_report_error(report_dir, error))?;
+    write_new(report_dir, "settings.json", settings_json)
+        .map_err(fs_error)
+        .map_err(|error| incomplete_report_error(report_dir, error))?;
+    if !logs.is_empty() {
+        let logs_dir = create_dir(report_dir, "logs")
+            .map_err(fs_error)
+            .map_err(|error| incomplete_report_error(report_dir, error))?;
+        for (name, bytes) in logs {
+            write_new(&logs_dir, name, bytes)
+                .map_err(fs_error)
+                .map_err(|error| incomplete_report_error(report_dir, error))?;
+        }
+    }
+    Ok(())
+}
+
+/// Builds the folder name `nexus-report-<YYYYMMDD-HHMMSS>` (UTC), shifted by `offset_seconds`.
+fn report_folder_name(timestamp_ms: i64, offset_seconds: i64) -> String {
+    let seconds = timestamp_ms.div_euclid(1000).saturating_add(offset_seconds);
+    let days = seconds.div_euclid(86_400);
+    let time = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = time / 3_600;
+    let minute = (time % 3_600) / 60;
+    let second = time % 60;
+    format!("{REPORT_FOLDER_PREFIX}{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
+}
+
+/// Converts days since 1970-01-01 to a Gregorian calendar date (UTC).
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_part = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_part + 2) / 5 + 1;
+    let month = if month_part < 10 {
+        month_part + 3
+    } else {
+        month_part - 9
+    };
+    let year = if month <= 2 { year + 1 } else { year };
+    (year, month, day)
+}
+
+/// Adds the incomplete folder to the error message of a failed report write; nothing is deleted.
+fn incomplete_report_error(folder: &ScopedPath, error: NexusError) -> NexusError {
+    let message = format!(
+        "The problem report could not be completed; the incomplete folder {} was left in place: {}",
+        folder.path().as_str(),
+        error.message
+    );
+    let mut wrapped = NexusError::new(error.code, message);
+    wrapped.details = error.details;
+    wrapped.retryable = error.retryable;
+    wrapped
 }
 
 /// Opens a folder that the user chose in the folder dialog, following links in its path and then
@@ -743,4 +835,25 @@ async fn record(
     };
     audit::insert(conn, &event).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_folder_names_use_utc_timestamps() {
+        assert_eq!(
+            report_folder_name(1_797_897_600_000, 0),
+            "nexus-report-20261222-000000"
+        );
+        assert_eq!(
+            report_folder_name(1_709_251_199_000, 0),
+            "nexus-report-20240229-235959"
+        );
+        assert_eq!(
+            report_folder_name(1_797_897_600_000, 1),
+            "nexus-report-20261222-000001"
+        );
+    }
 }

@@ -50,6 +50,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - AI context file blocks carry a fresh random frame token per request in the data hint, start line
   and end line (S8-00), so file content such as `--- Ende Datei ---` cannot close a block.
+- Security review findings part 1 (S8-10): `serde_json` 1.0.157 and `serde`/`serde_core`/`serde_derive`
+  1.0.230 replace the vulnerable and yanked versions, and a deeply nested JSON message over the named
+  pipe is rejected with a regular error while the connection stays usable. `audit.export` and
+  `diagnostics.report` create their files with a non-replacing atomic write (`write_new`), so an existing
+  target yields `ALREADY_EXISTS` and keeps its content. `diagnostics.report` uses a UTC timestamped
+  `nexus-report-<YYYYMMDD-HHMMSS>` folder (next free second on collision), names the incomplete folder if
+  a write stops without deleting anything, leaves `user.display_name` out of `settings.json`, and the app
+  preview shows file names without the folder prefix.
 
 ## [0.1.0-dev.7] - 2026-12-21
 

@@ -47,6 +47,11 @@ import { DISPLAY_NAME_KEY } from "../data/useSettings";
 
 export type SettingsSection = "storage" | "agents" | "providers" | "security";
 
+function fileLabelWithoutFolder(folderName: string, file: string): string {
+  const prefix = `${folderName}/`;
+  return file.startsWith(prefix) ? file.slice(prefix.length) : file;
+}
+
 const sections: readonly {
   readonly id: SettingsSection;
   readonly label: string;
@@ -1538,7 +1543,10 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                   aria-hidden="true"
                   className="flex-none text-text-faint"
                 />
-                {file}
+                {fileLabelWithoutFolder(
+                  reportPreview.result.folder_name,
+                  file,
+                )}
               </li>
             ))}
           </ul>

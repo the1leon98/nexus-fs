@@ -253,6 +253,19 @@ fn spawn_mock_chat() -> String {
     format!("http://{addr}")
 }
 
+fn assert_report_folder_name(name: &str) {
+    let suffix = name
+        .strip_prefix("nexus-report-")
+        .unwrap_or_else(|| panic!("unexpected report folder name {name}"));
+    assert_eq!(suffix.len(), 15, "{name}");
+    assert!(
+        suffix[..8].bytes().all(|byte| byte.is_ascii_digit())
+            && suffix.as_bytes()[8] == b'-'
+            && suffix[9..].bytes().all(|byte| byte.is_ascii_digit()),
+        "{name}"
+    );
+}
+
 fn scan_tree_for_markers(folder: &Path) -> Vec<(PathBuf, &'static str)> {
     let mut hits = Vec::new();
     let mut stack = vec![folder.to_path_buf()];
@@ -499,19 +512,20 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
         panic!("wrong response");
     };
     assert!(!preview.written);
-    assert_eq!(preview.folder_name, "nexus-report");
+    assert_report_folder_name(&preview.folder_name);
+    let preview_folder = preview.folder_name.clone();
     assert_eq!(preview.version, "0.1.0-test");
     assert_eq!(preview.windows_build, "10.0.22631");
     assert_eq!(
         preview.files,
         vec![
-            "nexus-report/report.json".to_owned(),
-            "nexus-report/settings.json".to_owned(),
-            "nexus-report/logs/nexusd.log.2026-12-21".to_owned(),
-            "nexus-report/logs/nexusd.log.2026-12-20".to_owned(),
+            format!("{preview_folder}/report.json"),
+            format!("{preview_folder}/settings.json"),
+            format!("{preview_folder}/logs/nexusd.log.2026-12-21"),
+            format!("{preview_folder}/logs/nexusd.log.2026-12-20"),
         ]
     );
-    assert!(!env.target_dir.join("nexus-report").exists());
+    assert!(!env.target_dir.join(&preview_folder).exists());
 
     let Response::DiagnosticsReport(result) = env
         .core
@@ -528,9 +542,11 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
         panic!("wrong response");
     };
     assert!(result.written);
-    let package = env.target_dir.join("nexus-report");
+    assert_report_folder_name(&result.folder_name);
+    let package = env.target_dir.join(&result.folder_name);
+    let prefix = format!("{}/", result.folder_name);
     for file in &result.files {
-        let relative = file.strip_prefix("nexus-report/").unwrap();
+        let relative = file.strip_prefix(&prefix).unwrap();
         let path = package.join(relative.replace('/', "\\"));
         assert!(path.is_file(), "missing {}", path.display());
     }
@@ -545,11 +561,14 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
     let settings_text = fs::read_to_string(package.join("settings.json")).unwrap();
     let settings: serde_json::Value = serde_json::from_str(&settings_text).unwrap();
     let settings = settings["settings"].as_array().unwrap();
+    assert!(!settings.is_empty());
     assert!(
-        settings.iter().any(|entry| {
-            entry["key"] == "user.display_name" && entry["value"] == "Test Person"
-        })
+        settings
+            .iter()
+            .all(|entry| entry["key"] != "user.display_name"),
+        "the display name must not be part of the report package"
     );
+    assert!(!settings_text.contains("Test Person"));
     assert!(
         settings
             .iter()
@@ -568,9 +587,10 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
     let hits = scan_tree_for_markers(&env.target_dir);
     assert!(hits.is_empty(), "report package leaked data: {hits:?}");
 
-    // Existing report folder: ALREADY_EXISTS and existing files stay untouched.
+    // Two packages one after another in the same target folder both succeed, have different
+    // timestamped folders, and never touch the first package.
     fs::write(package.join("sentinel.txt"), "keep me").unwrap();
-    let error = env
+    let Response::DiagnosticsReport(second) = env
         .core
         .handle(
             &desktop(),
@@ -580,8 +600,20 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
             }),
         )
         .await
-        .unwrap_err();
-    assert_eq!(error.code, ErrorCode::AlreadyExists);
+        .unwrap()
+    else {
+        panic!("wrong response");
+    };
+    assert!(second.written);
+    assert_report_folder_name(&second.folder_name);
+    assert_ne!(second.folder_name, result.folder_name);
+    let second_package = env.target_dir.join(&second.folder_name);
+    let second_prefix = format!("{}/", second.folder_name);
+    for file in &second.files {
+        let relative = file.strip_prefix(&second_prefix).unwrap();
+        let path = second_package.join(relative.replace('/', "\\"));
+        assert!(path.is_file(), "missing {}", path.display());
+    }
     assert_eq!(
         fs::read_to_string(package.join("sentinel.txt")).unwrap(),
         "keep me"
@@ -603,8 +635,18 @@ async fn report_package_has_metadata_settings_sanitized_logs_and_no_markers() {
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::IoError);
-    assert!(!locked.join("nexus-report").exists());
     drop(deny);
+    let leftover = fs::read_dir(&locked)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("nexus-report-")
+        })
+        .count();
+    assert_eq!(leftover, 0);
 
     env.close().await;
 }
@@ -654,7 +696,7 @@ async fn audit_export_and_report_are_desktop_only_and_audit_denials() {
         }
     }
     assert!(!env.target_dir.join("nexus-audit.jsonl").exists());
-    assert!(!env.target_dir.join("nexus-report").exists());
+    assert_eq!(fs::read_dir(&env.target_dir).unwrap().count(), 0);
     env.close().await;
 }
 

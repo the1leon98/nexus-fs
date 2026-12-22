@@ -306,9 +306,10 @@ Audit und Rate-Limits (S6-08, `audit.list` nur `user:desktop`):
   (nur `user:desktop`) exportiert dieselben gefilterten Ereignisse wie `audit.list` (ohne `limit` und
   `cursor`) als JSONL-Datei `nexus-audit.jsonl` in den vom Menschen gewählten Ordner. Jede Zeile ist ein
   `AuditEventDto` mit denselben Feldern wie in `audit.list`, ohne neue Felder. `dry_run = true` liefert
-  nur die Dateiliste und die Anzahl. Vorhandene Dateien werden nie überschrieben (`ALREADY_EXISTS`), ein
-  nicht beschreibbares Ziel ergibt `IO_ERROR`. Antwort: `{ directory, file_name, event_count, written }`.
-  `user:cli` und Agenten erhalten `PERMISSION_DENIED` mit Audit.
+  nur die Dateiliste und die Anzahl. Vorhandene Dateien werden nie überschrieben (atomare Neu-Anlage per
+  Temp-Datei und Umbenennen ohne Ersetzen; ein vorhandenes oder während des Schreibens entstandenes Ziel ergibt
+  `ALREADY_EXISTS` und behält seinen Inhalt), ein nicht beschreibbares Ziel ergibt `IO_ERROR`. Antwort:
+  `{ directory, file_name, event_count, written }`. `user:cli` und Agenten erhalten `PERMISSION_DENIED` mit Audit.
 - Rate-Limit je Agentenprofil: Der Core zählt die angenommenen Aufrufe eines Agenten in einem gleitenden
   60-Sekunden-Fenster im Speicher. `user:*` sind ausgenommen. Über `agent_profiles.rate_limit_per_min` antwortet
   der Core mit `RATE_LIMITED` (`retryable: true`) und `details.retry_after_ms`; abgelaufene Einträge geben den
@@ -316,15 +317,19 @@ Audit und Rate-Limits (S6-08, `audit.list` nur `user:desktop`):
   Audit-Ereignis mit `result_code: "RATE_LIMITED"` festgehalten, weitere Ablehnungen desselben Sturms nicht.
 
 Diagnose- und Fehlerpaket (S8-04, nur `user:desktop`):
-- `diagnostics.report { target_dir, dry_run? }` schreibt einen Ordner `nexus-report` (kein ZIP) in den vom
-  Menschen gewählten Ordner. Er enthält `report.json` (`version`, `windows_build`, `generated_at`),
-  `settings.json` (alle nicht geheimen Einstellungen aus `settings.get`) und bis zu drei der neuesten
-  `nexusd.log.*`-Dateien unter `logs/` (je höchstens 1 MiB). In Log-Pfaden wird das Benutzerprofil durch
-  `%USERPROFILE%` ersetzt; Datei- und Ordnernamen können in Logs enthalten sein, Schlüssel, Dateiinhalte und
-  Chattexte nie. Vorhandene Dateien werden nie überschrieben (`ALREADY_EXISTS`), ein nicht beschreibbares Ziel
-  ergibt `IO_ERROR`. Antwort: `{ directory, folder_name, files[], version, windows_build, written }`; `files[]`
-  nennt die enthaltenen Dateien relativ zum Zielordner. `dry_run = true` schreibt nichts. `user:cli` und Agenten
-  erhalten `PERMISSION_DENIED` mit Audit. NEXUS versendet nichts.
+- `diagnostics.report { target_dir, dry_run? }` schreibt einen Ordner `nexus-report-<JJJJMMTT-HHMMSS>` (UTC, kein
+  ZIP) in den vom Menschen gewählten Ordner; ist der Name belegt, wird der nächste freie Zeitstempel gewählt. Er
+  enthält `report.json` (`version`, `windows_build`, `generated_at`), `settings.json` (alle nicht geheimen
+  Einstellungen aus `settings.get`, ohne `user.display_name`) und bis zu drei der neuesten `nexusd.log.*`-Dateien
+  unter `logs/` (je höchstens 1 MiB). In Log-Pfaden wird das Benutzerprofil durch `%USERPROFILE%` ersetzt; Datei-
+  und Ordnernamen können in Logs enthalten sein, Schlüssel, Dateiinhalte und Chattexte nie. Vorhandene Dateien
+  werden nie überschrieben (`ALREADY_EXISTS`; angelegt per Temp-Datei und Umbenennen ohne Ersetzen), ein nicht
+  beschreibbares Ziel ergibt `IO_ERROR`. Bricht das Schreiben nach dem Anlegen des Ordners ab, nennt die
+  Fehlermeldung den unvollständigen Ordner; NEXUS löscht dort nichts. Antwort:
+  `{ directory, folder_name, files[], version, windows_build, written }`; `files[]` nennt die enthaltenen Dateien
+  relativ zum Zielordner (`folder_name/...`), die App zeigt in der Vorschau die Dateinamen ohne Ordnerpräfix.
+  `dry_run = true` schreibt nichts. `user:cli` und Agenten erhalten `PERMISSION_DENIED` mit Audit. NEXUS versendet
+  nichts.
 
 KI-Anbieter (S7-01/S7-02, nur `user:desktop`, alle Aufrufe schreiben Audit `settings_changed` bzw. `provider_used`):
 - `ai.providers.list {}` liefert `providers[]` mit `provider_id`, `kind` (`openai_compatible`), `display_name`,

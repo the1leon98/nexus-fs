@@ -27,7 +27,7 @@ pub const TEMP_MARKER: &str = ".nexus-tmp-";
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
-/// Result of [`write_atomic`].
+/// Result of [`write_atomic`] and [`write_new`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteOutcome {
     /// Whether the target already existed.
@@ -48,7 +48,22 @@ pub struct WriteOutcome {
 /// [`FsError::NotAFile`] when the target is a folder, and [`FsError::AlreadyExists`] through the
 /// operating system when a temp file cannot be created.
 pub fn write_atomic(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<WriteOutcome, FsError> {
-    write_atomic_inner(dir, name, bytes, false)
+    write_atomic_inner(dir, name, bytes, true, false)
+}
+
+/// Creates `name` in `dir` atomically and never replaces an existing entry.
+///
+/// Content is written to a temp file and renamed into place through handles, like
+/// [`write_atomic`], but the rename never replaces an existing target. A target that exists
+/// before the write, or appears before the rename, yields [`FsError::AlreadyExists`] and keeps
+/// its content.
+///
+/// # Errors
+/// Returns [`FsError::AlreadyExists`] when `name` is already taken by a file or folder,
+/// [`FsError::ReparsePointDenied`] for a link in the folder or as the target, and path errors
+/// for an invalid name.
+pub fn write_new(dir: &ScopedPath, name: &str, bytes: &[u8]) -> Result<WriteOutcome, FsError> {
+    write_atomic_inner(dir, name, bytes, false, false)
 }
 
 /// Writes like [`write_atomic`] but stops after the temp file and before the rename.
@@ -64,19 +79,27 @@ pub fn write_atomic_with_crash(
     name: &str,
     bytes: &[u8],
 ) -> Result<WriteOutcome, FsError> {
-    write_atomic_inner(dir, name, bytes, true)
+    write_atomic_inner(dir, name, bytes, true, true)
 }
 
 fn write_atomic_inner(
     dir: &ScopedPath,
     name: &str,
     bytes: &[u8],
+    allow_replace: bool,
     #[cfg(feature = "fault-injection")] crash: bool,
     #[cfg(not(feature = "fault-injection"))] _crash: bool,
 ) -> Result<WriteOutcome, FsError> {
     ensure_dir(dir)?;
     validate_new_name(name)?;
-    let replaced = existing_target(dir, name)?.is_some();
+    let replaced = match existing_target(dir, name) {
+        Ok(None) => false,
+        Ok(Some(())) if allow_replace => true,
+        Ok(Some(())) => return Err(FsError::AlreadyExists),
+        Err(FsError::NotAFile) if allow_replace => return Err(FsError::NotAFile),
+        Err(FsError::NotAFile) => return Err(FsError::AlreadyExists),
+        Err(error) => return Err(error),
+    };
     let parent = writable_dir(dir)?;
     let (temp, _) = write_temp(dir, name, bytes)?;
     #[cfg(feature = "fault-injection")]
@@ -321,6 +344,41 @@ mod tests {
         assert_eq!(cleanup_temp(&dir, Duration::ZERO).unwrap(), 1);
         assert!(!folder.join(&temp_name).exists());
         assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"NEW");
+    }
+
+    /// `write_new` creates a file once and keeps any existing file, folder or link untouched.
+    #[test]
+    fn write_new_creates_once_and_never_replaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let base =
+            canonical_dir(&crate::NormalizedPath::parse(temp.path().to_str().unwrap()).unwrap())
+                .unwrap();
+        let folder = PathBuf::from(base.as_str());
+        let root = RootHandle::open(&base).unwrap();
+        let dir = root.scope("", Links::Deny).unwrap();
+
+        let created = write_new(&dir, "new.txt", b"FIRST").unwrap();
+        assert!(!created.replaced);
+        assert_eq!(created.hash, crate::hash_bytes(b"FIRST"));
+        assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"FIRST");
+
+        let error = write_new(&dir, "new.txt", b"SECOND").unwrap_err();
+        assert!(matches!(error, FsError::AlreadyExists), "{error:?}");
+        assert_eq!(std::fs::read(folder.join("new.txt")).unwrap(), b"FIRST");
+
+        std::fs::create_dir(folder.join("sub")).unwrap();
+        let error = write_new(&dir, "sub", b"X").unwrap_err();
+        assert!(matches!(error, FsError::AlreadyExists), "{error:?}");
+        assert!(folder.join("sub").is_dir());
+
+        let names: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            names.iter().all(|name| !name.contains(TEMP_MARKER)),
+            "{names:?}"
+        );
     }
 
     /// A user file that only contains the marker in its name is not a NEXUS temp file and must

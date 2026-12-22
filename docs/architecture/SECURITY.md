@@ -236,11 +236,14 @@ Nicht protokolliert: Dateiinhalte, Secrets, Prompt-Texte/Chatnachrichten (weder 
 Append-only per Trigger, Aufbewahrung 90 Tage. Die Desktop-App exportiert die nach denselben Filtern wie
 `audit.list` ausgewählten Ereignisse als JSONL (`audit.export`, nur `user:desktop`): eine Zeile je Ereignis mit
 den Feldern aus DATABASE.md 6.14, ohne neue Felder und ohne Dateiinhalte, Chattexte oder Secrets; vorhandene
-Dateien werden nie überschrieben. Das „Problem melden“-Paket (`diagnostics.report`, nur `user:desktop`) ist ein
-lokaler Ordner (kein ZIP) mit Version, Windows-Build, nicht geheimen Einstellungen und den letzten Logs von
-`nexusd`. In Log-Pfaden wird das Benutzerprofil durch `%USERPROFILE%` ersetzt; Datei- und Ordnernamen können in
-Logs vorkommen, Schlüssel, Dateiinhalte und Chattexte nie. Die App zeigt vor dem Speichern die Liste der
-enthaltenen Dateien, und NEXUS versendet nichts.
+Dateien werden nie überschrieben (Neu-Anlage per Temp-Datei und Umbenennen ohne Ersetzen, vorhandenes Ziel ergibt
+`ALREADY_EXISTS`). Das „Problem melden“-Paket (`diagnostics.report`, nur `user:desktop`) ist ein lokaler Ordner
+`nexus-report-<JJJJMMTT-HHMMSS>` (UTC, kein ZIP) mit Version, Windows-Build, nicht geheimen Einstellungen ohne
+`user.display_name` und den letzten Logs von `nexusd`. In Log-Pfaden wird das Benutzerprofil durch `%USERPROFILE%`
+ersetzt; Datei- und Ordnernamen können in Logs vorkommen, Schlüssel, Dateiinhalte und Chattexte nie. Die App zeigt
+vor dem Speichern die Liste der enthaltenen Dateien ohne Ordnerpräfix, und NEXUS versendet nichts. Bricht das
+Schreiben nach dem Anlegen des Ordners ab, nennt die Fehlermeldung den unvollständigen Ordner; NEXUS löscht dort
+nichts.
 
 ## 11. Tauri / WebView
 

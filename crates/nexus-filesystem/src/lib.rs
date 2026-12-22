@@ -47,4 +47,4 @@ pub use volume::{FsType, VolumeInfo, list_volumes, volume_by_id, volume_for_path
 pub use watch::{DEBOUNCE, FsEvent, Watcher};
 #[cfg(feature = "fault-injection")]
 pub use write::write_atomic_with_crash;
-pub use write::{TEMP_MARKER, WriteOutcome, cleanup_temp, write_atomic};
+pub use write::{TEMP_MARKER, WriteOutcome, cleanup_temp, write_atomic, write_new};

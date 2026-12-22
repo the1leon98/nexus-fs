@@ -515,6 +515,79 @@ async fn mcp_hello_resolves_agent_principal_and_never_a_user() {
     server.shutdown().await;
 }
 
+#[tokio::test]
+async fn deeply_nested_json_is_rejected_and_the_connection_stays_usable() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (server, _handler, _event_tx) =
+        start_server(config(temp.path(), Duration::from_secs(2))).await;
+    let mut raw = raw_client(server.pipe_name()).await;
+
+    let hello = serde_json::to_vec(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "session.hello",
+        "params": {
+            "protocol_version": "1.0",
+            "client": {
+                "kind": "desktop",
+                "name": "nested-json-test",
+                "version": "0.1.0"
+            }
+        }
+    }))
+    .expect("serialize hello");
+    framing::write_frame(&mut raw, &hello)
+        .await
+        .expect("write hello");
+    let response = timeout(Duration::from_secs(2), framing::read_frame(&mut raw))
+        .await
+        .expect("hello response timeout")
+        .expect("hello frame read")
+        .expect("hello frame present");
+    let value: Value = serde_json::from_slice(&response).expect("parse hello response");
+    assert_eq!(value["id"], 1);
+    assert!(value.get("result").is_some(), "{value}");
+
+    let depth = 50_000;
+    let mut nested = Vec::with_capacity(64 + depth * 2);
+    nested.extend_from_slice(br#"{"jsonrpc":"2.0","id":9,"method":"system.status","params":"#);
+    nested.extend(std::iter::repeat_n(b'[', depth));
+    nested.extend(std::iter::repeat_n(b']', depth));
+    nested.push(b'}');
+    framing::write_frame(&mut raw, &nested)
+        .await
+        .expect("write nested request");
+    let response = timeout(Duration::from_secs(2), framing::read_frame(&mut raw))
+        .await
+        .expect("error response timeout")
+        .expect("error frame read")
+        .expect("error frame present");
+    let value: Value = serde_json::from_slice(&response).expect("parse error response");
+    assert_eq!(value["error"]["data"]["nexus_code"], "INVALID_ARGUMENT");
+
+    let request = serde_json::to_vec(&json!({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "system.status",
+        "params": {}
+    }))
+    .expect("serialize status request");
+    framing::write_frame(&mut raw, &request)
+        .await
+        .expect("write status request");
+    let response = timeout(Duration::from_secs(2), framing::read_frame(&mut raw))
+        .await
+        .expect("status response timeout")
+        .expect("status frame read")
+        .expect("status frame present");
+    let value: Value = serde_json::from_slice(&response).expect("parse status response");
+    assert_eq!(value["id"], 10);
+    assert_eq!(value["result"]["server_version"], "test-handler");
+
+    drop(raw);
+    server.shutdown().await;
+}
+
 struct EnvGuard {
     previous: Option<std::ffi::OsString>,
 }

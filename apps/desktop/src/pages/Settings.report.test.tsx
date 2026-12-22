@@ -17,6 +17,8 @@ vi.mock("../lib/events", () => ({
   listenNexusEvents: vi.fn(async () => () => {}),
 }));
 
+const REPORT_FOLDER = "nexus-report-20261222-120000";
+
 function renderSecurity() {
   return render(
     <WorkspaceProvider>
@@ -52,17 +54,17 @@ beforeEach(() => {
 });
 
 describe("SettingsPage problem report", () => {
-  it("lists the report files and saves only after confirmation", async () => {
+  it("lists the report files without the folder prefix and saves only after confirmation", async () => {
     vi.mocked(nexusCall).mockImplementation(async (request) => {
       switch (request.method) {
         case "diagnostics.report":
           return {
             directory: request.params.target_dir,
-            folder_name: "nexus-report",
+            folder_name: REPORT_FOLDER,
             files: [
-              "nexus-report/report.json",
-              "nexus-report/settings.json",
-              "nexus-report/logs/nexusd.log.2026-12-21",
+              `${REPORT_FOLDER}/report.json`,
+              `${REPORT_FOLDER}/settings.json`,
+              `${REPORT_FOLDER}/logs/nexusd.log.2026-12-21`,
             ],
             version: "0.1.0",
             windows_build: "10.0.22631",
@@ -97,11 +99,10 @@ describe("SettingsPage problem report", () => {
       name: "Save problem report",
     });
     const list = within(dialog).getByLabelText("Files to save");
-    expect(list.textContent).toContain("nexus-report/report.json");
-    expect(list.textContent).toContain("nexus-report/settings.json");
-    expect(list.textContent).toContain(
-      "nexus-report/logs/nexusd.log.2026-12-21",
-    );
+    expect(list.textContent).toContain("report.json");
+    expect(list.textContent).toContain("settings.json");
+    expect(list.textContent).toContain("logs/nexusd.log.2026-12-21");
+    expect(list.textContent).not.toContain(`${REPORT_FOLDER}/`);
     expect(dialog.textContent).toContain("%USERPROFILE%");
     expect(nexusCall).toHaveBeenCalledWith({
       method: "diagnostics.report",
@@ -118,15 +119,16 @@ describe("SettingsPage problem report", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       await screen.findByText(
-        "Saved the problem report to D:\\Exports\\nexus-report.",
+        `Saved the problem report to D:\\Exports\\${REPORT_FOLDER}.`,
       ),
     ).toBeTruthy();
   });
 
-  it("shows an error when the report folder already exists", async () => {
+  it("shows an error when the report cannot be written", async () => {
+    const message = `The problem report could not be completed; the incomplete folder D:\\Exports\\${REPORT_FOLDER} was left in place: Windows reported an error`;
     vi.mocked(nexusCall).mockImplementation(async (request) => {
       if (request.method === "diagnostics.report") {
-        throw new Error("nexus-report already exists in the target folder");
+        throw new Error(message);
       }
       switch (request.method) {
         case "roots.list":
@@ -149,9 +151,7 @@ describe("SettingsPage problem report", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Create problem report" }),
     );
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "nexus-report already exists in the target folder",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
