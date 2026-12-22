@@ -503,6 +503,56 @@ fn restored_size(geometry: &WindowGeometry) -> tauri::PhysicalSize<u32> {
     tauri::PhysicalSize::new(geometry.width, geometry.height)
 }
 
+/// Shrinks and moves a visible window rectangle so that it lies inside the work area.
+fn fit_to_work_area(window: MonitorRect, area: MonitorRect) -> MonitorRect {
+    let (x, y, width, height) = window;
+    let (area_x, area_y, area_width, area_height) = area;
+    let width = width.min(area_width);
+    let height = height.min(area_height);
+    let free_x = i32::try_from(area_width - width).unwrap_or(i32::MAX);
+    let free_y = i32::try_from(area_height - height).unwrap_or(i32::MAX);
+    (
+        x.clamp(area_x, area_x.saturating_add(free_x)),
+        y.clamp(area_y, area_y.saturating_add(free_y)),
+        width,
+        height,
+    )
+}
+
+/// Keeps the window above the taskbar of its monitor.
+///
+/// A window that the user placed partly outside the screen stays there with `only_oversized`;
+/// it changes only when it is larger than the work area.
+fn keep_in_work_area(window: &tauri::WebviewWindow, only_oversized: bool) {
+    let (Ok(Some(monitor)), Ok(position), Ok(inner), Ok(outer)) = (
+        window.current_monitor(),
+        window.outer_position(),
+        window.inner_size(),
+        window.outer_size(),
+    ) else {
+        return;
+    };
+    let area = monitor.work_area();
+    let area = (
+        area.position.x,
+        area.position.y,
+        area.size.width,
+        area.size.height,
+    );
+    if only_oversized && inner.width <= area.2 && inner.height <= area.3 {
+        return;
+    }
+    // Windows adds an invisible resize border on the left and right of the visible window.
+    let border = i32::try_from(outer.width.saturating_sub(inner.width) / 2).unwrap_or(0);
+    let visible = (position.x + border, position.y, inner.width, inner.height);
+    let fitted = fit_to_work_area(visible, area);
+    if fitted == visible {
+        return;
+    }
+    let _ = window.set_size(tauri::PhysicalSize::new(fitted.2, fitted.3));
+    let _ = window.set_position(tauri::PhysicalPosition::new(fitted.0 - border, fitted.1));
+}
+
 /// Applies a stored state, or centers the window when it would not appear on any monitor.
 fn apply_window_state(window: &tauri::WebviewWindow, geometry: Option<WindowGeometry>) {
     let monitors: Vec<MonitorRect> = window
@@ -517,14 +567,17 @@ fn apply_window_state(window: &tauri::WebviewWindow, geometry: Option<WindowGeom
         .collect();
 
     let Some(geometry) = geometry else {
+        keep_in_work_area(window, false);
         return;
     };
     if !visible_on_a_monitor(&geometry, &monitors) {
         let _ = window.center();
+        keep_in_work_area(window, false);
         return;
     }
     let _ = window.set_size(restored_size(&geometry));
     let _ = window.set_position(tauri::PhysicalPosition::new(geometry.x, geometry.y));
+    keep_in_work_area(window, true);
     if geometry.maximized {
         let _ = window.maximize();
     }
@@ -727,6 +780,27 @@ mod tests {
                 height: 909,
                 maximized: false,
             })
+        );
+    }
+
+    #[test]
+    fn the_window_fits_above_the_taskbar() {
+        // Full HD with 125 % scaling: 1440 x 900 becomes 1800 x 1125 physical pixels.
+        let full_hd = (0, 0, 1920, 1020);
+        assert_eq!(
+            fit_to_work_area((60, 60, 1800, 1125), full_hd),
+            (60, 0, 1800, 1020)
+        );
+        // A window that fits stays where it is, also exactly at the edges.
+        assert_eq!(
+            fit_to_work_area((60, 60, 1440, 900), full_hd),
+            (60, 60, 1440, 900)
+        );
+        assert_eq!(fit_to_work_area(full_hd, full_hd), full_hd);
+        // Second monitor on the left, taskbar at the top.
+        assert_eq!(
+            fit_to_work_area((-1300, 0, 1440, 900), (-1280, 48, 1280, 976)),
+            (-1280, 48, 1280, 900)
         );
     }
 

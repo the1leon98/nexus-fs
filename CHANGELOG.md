@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   no type filter is set; the first click narrows the results to that type. The status bar starts next to the sidebar.
 - The card "Waiting for approval" on Home shows the real number of pending approvals and the agents. Before, it always
   showed 0. **Review changes** opens Activity.
+- NEXUS FS has its own app icon in the taskbar, the Start menu and the installer. The source is `design/icons/app-icon.png`.
+- The window fits above the taskbar at the first start, also on small screens and with display scaling. Before, the lower edge
+  could be hidden.
 - The programs no longer need the Visual C++ runtime (BUG-015): `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` did not start on
   a fresh Windows 11 without `VCRUNTIME140.dll`. The runtime is linked statically and `scripts/build-installer.ps1` checks it.
 - Quickstart and release documents (S8-07): `docs/quickstart.md` walks through checksum, SmartScreen,
