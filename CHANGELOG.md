@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Settings → AI providers and the AI Workspace show an **Experimental** hint whenever the selected
   provider's `effective_locality` is cloud; README, quickstart and `docs/decisions/DECISIONS.md`
   document the label. Local providers and all three cloud safeguards are unchanged.
+- `THIRD-PARTY-NOTICES.txt` with the license texts of all bundled packages is part of the repository and the installer.
+  `scripts/third-party-notices.mjs` generates it; `scripts/build-installer.ps1` stops when it is out of date.
 - The protection list covers every name of a file (SEC-25): a hard link such as `public.txt` to `.env` is refused when an
   agent reads, edits or copies it, returns no hash, is skipped in the AI context (also in the check right before sending) and
   is not part of the content index. The quickstart and `docs/ai/connect-an-agent.md` state clearly that the permissions

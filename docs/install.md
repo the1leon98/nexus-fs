@@ -47,6 +47,7 @@ The installer places the programs in `%LOCALAPPDATA%\NEXUS FS`:
 | `nexus.exe` | Command-line client |
 | `nexus-mcp.exe` | MCP server for AI agents |
 | `uninstall.exe` | Uninstaller |
+| `THIRD-PARTY-NOTICES.txt` | License texts of the bundled third-party packages |
 
 The installer also creates Start menu and desktop shortcuts and an entry for the current user in
 **Installed apps** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS FS`).

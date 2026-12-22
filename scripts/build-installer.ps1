@@ -103,6 +103,9 @@ Push-Location -LiteralPath $root
 try {
     $triple = Resolve-HostTriple
 
+    # The installer contains the license texts of all bundled packages; they must be up to date.
+    Invoke-Native -FilePath 'node' -Arguments @('scripts/third-party-notices.mjs', '--check')
+
     Invoke-Native -FilePath 'cargo' -Arguments @('build', '--release', '-p', 'nexusd', '-p', 'nexus-cli', '-p', 'nexus-mcp')
 
     New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null

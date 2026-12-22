@@ -5,6 +5,9 @@
       "binaries/nexusd",
       "binaries/nexus",
       "binaries/nexus-mcp"
-    ]
+    ],
+    "resources": {
+      "../../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    }
   }
 }
