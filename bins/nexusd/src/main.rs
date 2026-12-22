@@ -176,9 +176,9 @@ async fn run(config: CoreConfig, idle_seconds: Option<u64>) -> ExitCode {
         loop {
             match receiver.recv().await {
                 Ok(event) => {
-                    if event_target.send(event).is_err() {
-                        break;
-                    }
+                    // No subscriber right now is a normal state; drop the event and keep
+                    // forwarding for the next client.
+                    let _ = event_target.send(event);
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => break,

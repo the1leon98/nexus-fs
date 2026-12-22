@@ -51,6 +51,7 @@ fn principal_context(principal: Principal) -> RequestContext {
 enum MockMode {
     Immediate,
     Slow,
+    HangFirst,
 }
 
 #[derive(Debug, Clone)]
@@ -70,12 +71,17 @@ impl Recorded {
 struct MockServer {
     url: String,
     connections: Arc<AtomicUsize>,
+    closed_connections: Arc<AtomicUsize>,
     requests: Arc<Mutex<Vec<Recorded>>>,
 }
 
 impl MockServer {
     fn connection_count(&self) -> usize {
         self.connections.load(Ordering::SeqCst)
+    }
+
+    fn closed_connection_count(&self) -> usize {
+        self.closed_connections.load(Ordering::SeqCst)
     }
 
     fn requests(&self) -> Vec<Recorded> {
@@ -87,8 +93,12 @@ fn spawn_mock(mode: MockMode) -> MockServer {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
     let connections = Arc::new(AtomicUsize::new(0));
+    let closed_connections = Arc::new(AtomicUsize::new(0));
+    let chat_requests = Arc::new(AtomicUsize::new(0));
     let requests = Arc::new(Mutex::new(Vec::new()));
     let thread_connections = Arc::clone(&connections);
+    let thread_closed = Arc::clone(&closed_connections);
+    let thread_chat_requests = Arc::clone(&chat_requests);
     let thread_requests = Arc::clone(&requests);
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -97,6 +107,8 @@ fn spawn_mock(mode: MockMode) -> MockServer {
             };
             thread_connections.fetch_add(1, Ordering::SeqCst);
             let requests = Arc::clone(&thread_requests);
+            let closed_connections = Arc::clone(&thread_closed);
+            let chat_requests = Arc::clone(&thread_chat_requests);
             std::thread::spawn(move || {
                 let Some(request) = read_request(&mut stream) else {
                     return;
@@ -117,11 +129,24 @@ fn spawn_mock(mode: MockMode) -> MockServer {
                     );
                     return;
                 }
+                let chat_index = chat_requests.fetch_add(1, Ordering::SeqCst);
+                if matches!(mode, MockMode::HangFirst) && chat_index == 0 {
+                    let mut buffer = [0_u8; 64];
+                    loop {
+                        match stream.read(&mut buffer) {
+                            Ok(0) | Err(_) => {
+                                closed_connections.fetch_add(1, Ordering::SeqCst);
+                                return;
+                            }
+                            Ok(_) => {}
+                        }
+                    }
+                }
                 let _ = stream.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
                 );
                 match mode {
-                    MockMode::Immediate => {
+                    MockMode::Immediate | MockMode::HangFirst => {
                         let _ = stream.write_all(
                             b"data: {\"choices\":[{\"delta\":{\"content\":\"answer-ok\"}}]}\n\n",
                         );
@@ -147,6 +172,7 @@ fn spawn_mock(mode: MockMode) -> MockServer {
     MockServer {
         url: format!("http://{addr}"),
         connections,
+        closed_connections,
         requests,
     }
 }
@@ -1218,5 +1244,208 @@ async fn streaming_can_be_cancelled_and_only_one_request_runs_per_client() {
         panic!("wrong response: {cancel:?}");
     };
     assert!(result.cancelled);
+    env.close().await;
+}
+
+fn chat_params(request_id: &str, provider_id: &str) -> AiChatParams {
+    AiChatParams {
+        request_id: request_id.to_owned(),
+        provider_id: provider_id.to_owned(),
+        model: "llama3".to_owned(),
+        messages: vec![AiChatMessageDto {
+            role: "user".to_owned(),
+            content: "cancel test".to_owned(),
+        }],
+        context_id: None,
+        confirmed: false,
+    }
+}
+
+#[tokio::test]
+async fn cancel_while_waiting_for_the_provider_closes_the_connection_and_frees_the_slot() {
+    let env = Env::new().await;
+    let server = spawn_mock(MockMode::HangFirst);
+    env.add_provider(
+        "local-mock",
+        &server.url,
+        AiProviderLocalityDto::Local,
+        true,
+    )
+    .await;
+    let context = desktop();
+    let mut events = env.core.subscribe();
+
+    let chat = env.core.handle(
+        &context,
+        Request::AiChat(chat_params("req-hang", "local-mock")),
+    );
+    let cancel = async {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while server.requests().is_empty() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the provider did not receive the request"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        env.core
+            .handle(
+                &context,
+                Request::AiCancel(AiCancelParams {
+                    request_id: "req-hang".to_owned(),
+                }),
+            )
+            .await
+            .unwrap()
+    };
+    let (chat_response, cancel_response) = tokio::join!(chat, cancel);
+    assert!(matches!(chat_response.unwrap(), Response::AiChat(_)));
+    let Response::AiCancel(cancel_result) = cancel_response else {
+        panic!("wrong cancel response");
+    };
+    assert!(cancel_result.cancelled);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while server.closed_connection_count() == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the provider connection was not closed"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    // A new request on the same client succeeds after the cancelled slot was released.
+    let next = env
+        .core
+        .handle(
+            &context,
+            Request::AiChat(chat_params("req-after-cancel", "local-mock")),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(next, Response::AiChat(_)));
+
+    let mut hang_errors = 0_usize;
+    let mut next_done = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !next_done {
+        let event = tokio::time::timeout_at(deadline, events.recv())
+            .await
+            .expect("completion event within timeout")
+            .expect("event channel open");
+        match event {
+            Event::AiError {
+                request_id, code, ..
+            } if request_id == "req-hang" => {
+                assert_eq!(code, "CANCELLED");
+                hang_errors += 1;
+            }
+            Event::AiChunk { request_id, .. } | Event::AiDone { request_id, .. }
+                if request_id == "req-hang" =>
+            {
+                panic!("a cancelled request must not stream chunks or done");
+            }
+            Event::AiDone { request_id, .. } if request_id == "req-after-cancel" => {
+                next_done = true;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(hang_errors, 1, "exactly one CANCELLED error event");
+    env.close().await;
+}
+
+#[tokio::test]
+async fn cancel_before_sending_reaches_no_provider_and_writes_no_cloud_transfer() {
+    let env = Env::new().await;
+    env.write_file("notes.txt", b"hello from the file");
+    let server = spawn_mock(MockMode::Immediate);
+    env.add_provider(
+        "cloud-mock",
+        &server.url,
+        AiProviderLocalityDto::Cloud,
+        true,
+    )
+    .await;
+    env.set_cloud_allowed(true).await;
+    let preview = env.prepare("cloud-mock", &["notes.txt"]).await.unwrap();
+    let context = desktop();
+    let mut events = env.core.subscribe();
+
+    let mut params = chat_params("req-early", "cloud-mock");
+    params.context_id = Some(preview.context_id.clone());
+    params.confirmed = true;
+    let chat = env.core.handle(&context, Request::AiChat(params));
+    let cancel = async {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let response = env
+                .core
+                .handle(
+                    &context,
+                    Request::AiCancel(AiCancelParams {
+                        request_id: "req-early".to_owned(),
+                    }),
+                )
+                .await
+                .unwrap();
+            let Response::AiCancel(result) = response else {
+                panic!("wrong cancel response");
+            };
+            if result.cancelled {
+                return result;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the request was never reserved"
+            );
+            tokio::task::yield_now().await;
+        }
+    };
+    let (chat_response, cancel_result) = tokio::join!(chat, cancel);
+    assert!(matches!(chat_response.unwrap(), Response::AiChat(_)));
+    assert!(cancel_result.cancelled);
+
+    let mut cancelled_events = 0_usize;
+    loop {
+        match events.try_recv() {
+            Ok(Event::AiError {
+                request_id, code, ..
+            }) if request_id == "req-early" => {
+                assert_eq!(code, "CANCELLED");
+                cancelled_events += 1;
+            }
+            Ok(Event::AiError {
+                request_id, code, ..
+            }) => {
+                assert!(request_id != "req-early");
+                assert!(code != "CANCELLED");
+            }
+            Ok(Event::AiChunk { request_id, .. } | Event::AiDone { request_id, .. })
+                if request_id == "req-early" =>
+            {
+                panic!("a cancelled request must not stream chunks or done");
+            }
+            Ok(_) => {}
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty) => break,
+            Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+            Err(tokio::sync::broadcast::error::TryRecvError::Closed) => {
+                panic!("event channel closed")
+            }
+        }
+    }
+    assert_eq!(cancelled_events, 1, "exactly one CANCELLED error event");
+    assert!(
+        server.requests().is_empty(),
+        "the provider must not receive a request before sending was cancelled"
+    );
+    let db = Db::open(database_path(&env.data_dir)).await.unwrap();
+    let cloud_transfers: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE event_type = 'cloud_transfer'")
+            .fetch_one(&mut *db.read().await.unwrap())
+            .await
+            .unwrap();
+    db.close().await;
+    assert_eq!(cloud_transfers, 0, "no cloud_transfer audit before sending");
     env.close().await;
 }

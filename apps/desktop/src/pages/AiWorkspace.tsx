@@ -16,7 +16,7 @@ import type {
 import { useWorkspace } from "../app/workspace";
 import { FilePickerDialog } from "../components/FilePickerDialog";
 import { Dialog, dialogPrimaryClass, dialogSecondaryClass } from "../components/Dialog";
-import { nexusCall } from "../lib/nexus";
+import { NexusCallError, nexusCall } from "../lib/nexus";
 import { listenNexusEvents } from "../lib/events";
 import { formatBytes } from "../lib/fileList";
 import {
@@ -323,6 +323,20 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
         activeRequestRef.current = null;
         setActiveRequestId(null);
         setSending(false);
+        if (reason instanceof NexusCallError && reason.code === "CANCELLED") {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    status: "cancelled",
+                    errorText: undefined,
+                  }
+                : message,
+            ),
+          );
+          return;
+        }
         setMessages((current) =>
           current.filter(
             (message) => message.id !== userId && message.id !== assistantId,

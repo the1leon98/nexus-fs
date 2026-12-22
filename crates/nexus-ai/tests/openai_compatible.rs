@@ -257,6 +257,63 @@ async fn streams_deltas_and_sends_the_secret_as_bearer_header() {
 }
 
 #[tokio::test]
+async fn base_urls_with_or_without_v1_reach_models_and_chat() {
+    let server = spawn_mock(|request, mut stream| async move {
+        match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/v1/models") => {
+                respond_json(
+                    &mut stream,
+                    200,
+                    "OK",
+                    r#"{"object":"list","data":[{"id":"llama3"}]}"#,
+                )
+                .await;
+            }
+            ("POST", "/v1/chat/completions") => {
+                respond_sse_head(&mut stream).await;
+                stream
+                    .write_all(
+                        b"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n",
+                    )
+                    .await
+                    .unwrap();
+                stream.flush().await.unwrap();
+            }
+            other => panic!("unexpected request: {other:?}"),
+        }
+    });
+    for base_url in [
+        server.url(),
+        format!("{}/v1", server.url()),
+        format!("{}/v1/", server.url()),
+    ] {
+        let provider =
+            OpenAiCompatibleProvider::new("local-ollama", base_url, store_with_secret()).unwrap();
+        let models = provider.list_models().await.unwrap();
+        assert_eq!(models, vec!["llama3".to_owned()]);
+        let receiver = provider.chat(chat_request()).await.unwrap();
+        let chunks = collect_chunks(receiver).await;
+        assert_eq!(
+            chunks,
+            vec![
+                ChatChunk::Delta {
+                    delta: "ok".to_owned()
+                },
+                ChatChunk::Done { usage: None },
+            ]
+        );
+    }
+    let requests = server.requests();
+    assert_eq!(requests.len(), 6);
+    for pair in requests.chunks(2) {
+        assert_eq!(pair[0].method, "GET");
+        assert_eq!(pair[0].path, "/v1/models");
+        assert_eq!(pair[1].method, "POST");
+        assert_eq!(pair[1].path, "/v1/chat/completions");
+    }
+}
+
+#[tokio::test]
 async fn lists_models_and_reports_health() {
     let server = spawn_mock(|request, mut stream| async move {
         assert_eq!(request.method, "GET");

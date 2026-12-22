@@ -9,7 +9,7 @@ import type {
 } from "../generated/protocol";
 import { WorkspaceProvider } from "../app/workspace";
 import { AiWorkspacePage } from "./AiWorkspace";
-import { nexusCall } from "../lib/nexus";
+import { NexusCallError, nexusCall } from "../lib/nexus";
 import { listenNexusEvents } from "../lib/events";
 
 vi.mock("../lib/nexus", async (importOriginal) => {
@@ -89,6 +89,7 @@ let previewMissingKeys: AiPrepareContextResult["missing_keys"] = [
   "user_confirmation",
 ];
 let chatCalls: Array<Record<string, unknown>> = [];
+let chatFailure: Error | null = null;
 
 function installNexusMock() {
   const mocked = vi.mocked(nexusCall);
@@ -138,6 +139,9 @@ function installNexusMock() {
       }
       case "ai.chat":
         chatCalls = [...chatCalls, request.params as unknown as Record<string, unknown>];
+        if (chatFailure !== null) {
+          throw chatFailure;
+        }
         return { request_id: request.params.request_id } as never;
       case "ai.cancel":
         return { request_id: request.params.request_id, cancelled: true } as never;
@@ -182,6 +186,7 @@ beforeEach(() => {
   providersToReturn = [provider()];
   previewMissingKeys = ["user_confirmation"];
   chatCalls = [];
+  chatFailure = null;
   installNexusMock();
   vi.mocked(listenNexusEvents).mockImplementation(async (handler) => {
     eventHandlers.push(handler);
@@ -315,5 +320,58 @@ describe("AiWorkspacePage", () => {
         params: { request_id: requestId },
       }),
     );
+  });
+
+  it("shows Stopped by you. when Stop is pressed before the first text", async () => {
+    previewMissingKeys = [];
+    renderWorkspace();
+
+    await screen.findByRole("button", { name: /Anthropic Claude/ });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "Wait for the first token" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(chatCalls).toHaveLength(1));
+    const requestId = chatCalls[0]?.["request_id"] as string;
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() =>
+      expect(vi.mocked(nexusCall)).toHaveBeenCalledWith({
+        method: "ai.cancel",
+        params: { request_id: requestId },
+      }),
+    );
+    act(() => {
+      emitEvent({
+        event: "ai.error",
+        request_id: requestId,
+        code: "CANCELLED",
+        message: "The AI request was cancelled",
+      });
+    });
+
+    const conversation = screen.getByRole("log", { name: "Conversation" });
+    await within(conversation).findByText("Stopped by you.");
+    expect(within(conversation).getByText("Wait for the first token")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(conversation.textContent).not.toContain("The AI request was cancelled");
+  });
+
+  it("shows Stopped by you. without an error when ai.chat itself answers CANCELLED", async () => {
+    previewMissingKeys = [];
+    chatFailure = new NexusCallError("CANCELLED", "The AI request was cancelled");
+    renderWorkspace();
+
+    await screen.findByRole("button", { name: /Anthropic Claude/ });
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "Stop right away" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const conversation = await screen.findByRole("log", { name: "Conversation" });
+    await within(conversation).findByText("Stopped by you.");
+    expect(within(conversation).getByText("Stop right away")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(conversation.textContent).not.toContain("The AI request was cancelled");
   });
 });

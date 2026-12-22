@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Check,
@@ -112,6 +112,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [providerMessage, setProviderMessage] = useState<string | null>(null);
   const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
+  const editingProviderIdRef = useRef<string | null>(null);
   const [providerFormOpen, setProviderFormOpen] = useState(true);
   const [providerId, setProviderId] = useState("");
   const [providerName, setProviderName] = useState("");
@@ -327,20 +328,40 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
     }
   }
 
+  const selectEditingProvider = useCallback((providerId: string | null) => {
+    editingProviderIdRef.current = providerId;
+    setEditingProviderId(providerId);
+  }, []);
+
+  const applyProviderForm = useCallback((provider: AiProviderDto) => {
+    setProviderId(provider.provider_id);
+    setProviderName(provider.display_name);
+    setProviderBaseUrl(provider.base_url);
+    setProviderModel(provider.default_model);
+    setProviderLocality(provider.locality);
+    setProviderAllowContent(provider.allow_file_content);
+    setProviderEnabled(provider.enabled);
+    setProviderSecret("");
+    setProviderTestResult(null);
+    setProviderTestError(null);
+  }, []);
+
   const loadProviders = useCallback(async () => {
     try {
       const result = await nexusCall({ method: "ai.providers.list", params: {} });
       setProviders(result.providers);
       setProvidersError(null);
-      setEditingProviderId((current) => {
-        if (
-          current !== null &&
-          result.providers.some((provider) => provider.provider_id === current)
-        ) {
-          return current;
+      const current = editingProviderIdRef.current;
+      const stillExists =
+        current !== null &&
+        result.providers.some((provider) => provider.provider_id === current);
+      if (!stillExists) {
+        const next = result.providers[0] ?? null;
+        selectEditingProvider(next?.provider_id ?? null);
+        if (next !== null) {
+          applyProviderForm(next);
         }
-        return result.providers[0]?.provider_id ?? null;
-      });
+      }
       if (result.providers.length === 0) {
         setProviderFormOpen(true);
       }
@@ -349,7 +370,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
     } finally {
       setProvidersLoading(false);
     }
-  }, []);
+  }, [applyProviderForm, selectEditingProvider]);
 
   useEffect(() => {
     if (section !== "providers") {
@@ -365,24 +386,8 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
     [editingProviderId, providers],
   );
 
-  useEffect(() => {
-    if (editingProvider === null) {
-      return;
-    }
-    setProviderId(editingProvider.provider_id);
-    setProviderName(editingProvider.display_name);
-    setProviderBaseUrl(editingProvider.base_url);
-    setProviderModel(editingProvider.default_model);
-    setProviderLocality(editingProvider.locality);
-    setProviderAllowContent(editingProvider.allow_file_content);
-    setProviderEnabled(editingProvider.enabled);
-    setProviderSecret("");
-    setProviderTestResult(null);
-    setProviderTestError(null);
-  }, [editingProvider]);
-
   function startNewProvider() {
-    setEditingProviderId(null);
+    selectEditingProvider(null);
     setProviderFormOpen(true);
     setProviderId("");
     setProviderName("");
@@ -423,7 +428,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
         });
         saved = result.provider;
         setProviders((current) => [...current, saved]);
-        setEditingProviderId(saved.provider_id);
+        selectEditingProvider(saved.provider_id);
       } else {
         const result = await nexusCall({
           method: "ai.providers.update",
@@ -457,7 +462,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
           ),
         );
       }
-      setProviderSecret("");
+      applyProviderForm(saved);
       setProviderMessage(`Saved provider "${saved.display_name}".`);
     } catch (reason) {
       setProvidersError(describeAiError(reason));
@@ -507,9 +512,12 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
       );
       setProviders(remaining);
       if (editingProviderId === target.provider_id) {
-        setEditingProviderId(remaining[0]?.provider_id ?? null);
-        if (remaining.length === 0) {
+        const next = remaining[0];
+        if (next === undefined) {
           startNewProvider();
+        } else {
+          selectEditingProvider(next.provider_id);
+          applyProviderForm(next);
         }
       }
       setProviderMessage(`Removed provider "${target.display_name}".`);
@@ -1171,7 +1179,10 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => {
-                        setEditingProviderId(provider.provider_id);
+                        if (editingProviderId !== provider.provider_id) {
+                          selectEditingProvider(provider.provider_id);
+                          applyProviderForm(provider);
+                        }
                         setProviderFormOpen(true);
                         setProviderMessage(null);
                         setProvidersError(null);

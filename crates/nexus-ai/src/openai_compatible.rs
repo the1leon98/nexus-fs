@@ -1,6 +1,8 @@
 //! OpenAI-compatible provider adapter (API.md 7, D-147, S7-02).
 //!
 //! `POST {base_url}/v1/chat/completions` with `stream: true` and `GET {base_url}/v1/models`.
+//! A base URL that already ends in `/v1` (with or without a trailing slash) is used as is, so no
+//! second `/v1` is appended (API.md 7).
 //! The API key is read from the [`SecretStore`] on every call and never cached. Redirects are
 //! disabled and error responses never include the provider's response text (it could echo the
 //! key).
@@ -93,12 +95,27 @@ impl OpenAiCompatibleProvider {
         &self.provider_id
     }
 
+    fn api_url(&self, endpoint: &str) -> String {
+        let after_scheme = self
+            .base_url
+            .split_once("://")
+            .map_or(self.base_url.as_str(), |(_, rest)| rest);
+        let has_v1_path = after_scheme
+            .find('/')
+            .is_some_and(|slash| after_scheme[slash..].ends_with("/v1"));
+        if has_v1_path {
+            format!("{}{endpoint}", self.base_url)
+        } else {
+            format!("{}/v1{endpoint}", self.base_url)
+        }
+    }
+
     fn models_url(&self) -> String {
-        format!("{}/v1/models", self.base_url)
+        self.api_url("/models")
     }
 
     fn chat_url(&self) -> String {
-        format!("{}/v1/chat/completions", self.base_url)
+        self.api_url("/chat/completions")
     }
 
     fn authorization(&self) -> Result<Option<String>, NexusError> {

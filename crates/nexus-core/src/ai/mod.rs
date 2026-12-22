@@ -12,6 +12,7 @@ pub(crate) use context::prepare_context;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use nexus_ai::Provider as _;
@@ -77,6 +78,7 @@ pub(crate) enum TakeContext {
 #[derive(Debug)]
 struct ActiveChat {
     owner: SessionId,
+    cancel: watch::Sender<bool>,
     abort: Option<AbortHandle>,
 }
 
@@ -161,10 +163,12 @@ impl AiState {
             )
             .with_details(json!({ "reason": "request_id_in_use" })));
         }
+        let (cancel, cancel_rx) = watch::channel(false);
         chats.active.insert(
             request_id.to_owned(),
             ActiveChat {
                 owner: session,
+                cancel,
                 abort: None,
             },
         );
@@ -173,6 +177,7 @@ impl AiState {
             state: Arc::clone(self),
             session,
             request_id: request_id.to_owned(),
+            cancel: cancel_rx,
             committed: false,
         })
     }
@@ -196,13 +201,16 @@ impl AiState {
     }
 
     /// Removes the active entry when a stream task ends normally.
-    pub(crate) fn finish_chat(&self, session: SessionId, request_id: &str) {
+    ///
+    /// Returns `false` when the request was already cancelled and is no longer active; the caller
+    /// must then not send a final `ai.done` or `ai.error` event.
+    pub(crate) fn finish_chat(&self, session: SessionId, request_id: &str) -> bool {
         let mut chats = lock(&self.chats);
-        if chats
+        let owns_request = chats
             .active
             .get(request_id)
-            .is_some_and(|active| active.owner == session)
-        {
+            .is_some_and(|active| active.owner == session);
+        if owns_request {
             chats.active.remove(request_id);
         }
         if chats
@@ -212,19 +220,28 @@ impl AiState {
         {
             chats.by_session.remove(&session);
         }
+        owns_request
     }
 
-    /// Cancels a running chat request of this session and returns its abort handle.
-    pub(crate) fn cancel_chat(&self, session: SessionId, request_id: &str) -> Option<AbortHandle> {
+    /// Cancels an active chat request of this session, from the reservation on.
+    ///
+    /// Returns `true` when this session owned the request and it was marked for cancellation.
+    pub(crate) fn cancel_chat(&self, session: SessionId, request_id: &str) -> bool {
         let mut chats = lock(&self.chats);
         let owns_request = chats
             .active
             .get(request_id)
             .is_some_and(|active| active.owner == session);
         if !owns_request {
-            return None;
+            return false;
         }
-        let abort = chats.active.remove(request_id)?.abort;
+        let Some(active) = chats.active.remove(request_id) else {
+            return false;
+        };
+        let _ = active.cancel.send(true);
+        if let Some(abort) = active.abort {
+            abort.abort();
+        }
         if chats
             .by_session
             .get(&session)
@@ -232,7 +249,7 @@ impl AiState {
         {
             chats.by_session.remove(&session);
         }
-        abort
+        true
     }
 }
 
@@ -241,10 +258,15 @@ pub(crate) struct ChatReservation {
     state: Arc<AiState>,
     session: SessionId,
     request_id: String,
+    cancel: watch::Receiver<bool>,
     committed: bool,
 }
 
 impl ChatReservation {
+    pub(crate) fn cancel_receiver(&self) -> watch::Receiver<bool> {
+        self.cancel.clone()
+    }
+
     pub(crate) fn commit(mut self, abort: AbortHandle) {
         self.committed = true;
         let mut chats = lock(&self.state.chats);

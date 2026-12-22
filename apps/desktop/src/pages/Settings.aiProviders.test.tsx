@@ -217,11 +217,42 @@ describe("SettingsPage AI providers", () => {
 
     await screen.findByText('Saved provider "Local Test".');
     expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
+    expect(
+      (screen.getByLabelText("Allow file contents") as HTMLInputElement).checked,
+    ).toBe(true);
     expect(screen.getAllByText("Key stored").length).toBeGreaterThan(0);
     expect(secretCalls).toEqual([
       { provider_id: "ollama-test", secret: TEST_KEY },
     ]);
     expect(document.body.textContent ?? "").not.toContain(TEST_KEY);
+  });
+
+  it("keeps unsaved provider inputs when the provider list is loaded again", async () => {
+    providers = [baseProvider({ allow_file_content: false })];
+    renderSettings("providers");
+    await screen.findByRole("heading", { name: "AI providers" });
+    const nameField = (await screen.findByLabelText("Name")) as HTMLInputElement;
+    expect(nameField.value).toBe("Llama 3.1 8B");
+    fireEvent.change(nameField, { target: { value: "Unsaved name" } });
+    const allowField = screen.getByLabelText(
+      "Allow file contents",
+    ) as HTMLInputElement;
+    expect(allowField.checked).toBe(false);
+    fireEvent.click(allowField);
+    expect(allowField.checked).toBe(true);
+
+    providers = [baseProvider({ display_name: "Server name" })];
+    fireEvent.click(screen.getByRole("button", { name: "Storage areas" }));
+    await screen.findByRole("heading", { name: "Storage areas" });
+    fireEvent.click(screen.getByRole("button", { name: "AI providers" }));
+    await screen.findByRole("button", { name: /Server name/ });
+
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      "Unsaved name",
+    );
+    expect(
+      (screen.getByLabelText("Allow file contents") as HTMLInputElement).checked,
+    ).toBe(true);
   });
 
   it("warns about a local provider with a non-loopback URL and tests the provider", async () => {

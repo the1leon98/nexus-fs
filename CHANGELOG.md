@@ -58,6 +58,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `nexus-report-<YYYYMMDD-HHMMSS>` folder (next free second on collision), names the incomplete folder if
   a write stops without deleting anything, leaves `user.display_name` out of `settings.json`, and the app
   preview shows file names without the folder prefix.
+- Security review findings part 2 (S8-11): `nexusd` keeps forwarding core events when no client is
+  subscribed (events without a receiver are dropped, not a reason to stop), so `index.*`,
+  `approval.*` and `ai.*` events arrive again after the app was closed. `ai.cancel` works from the
+  moment a chat slot is reserved: cancelling during preparation or while waiting for the first
+  provider bytes returns `cancelled: true`, emits exactly one `ai.error` with `CANCELLED`, closes
+  the provider connection (or never opens it), frees the slot, and writes no `cloud_transfer` audit
+  when nothing was sent; the AI Workspace shows "Stopped by you." without an error. The saved window
+  size uses the inner size, the same measure `set_size` restores, so restarts no longer grow the
+  window; existing stored values stay readable. A provider base URL ending in `/v1` (with or without
+  a trailing slash) no longer gets a second `/v1` appended, and reloading the provider list keeps
+  unsaved inputs in the open AI provider form.
 
 ## [0.1.0-dev.7] - 2026-12-21
 

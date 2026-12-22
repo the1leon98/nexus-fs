@@ -32,6 +32,18 @@ use crate::{Core, roots};
 const MAX_REQUEST_ID_CHARS: usize = 100;
 const MAX_MESSAGE_ROLE_CHARS: usize = 32;
 
+/// Resolves as soon as the chat request has been marked as cancelled.
+async fn wait_cancelled(receiver: &mut tokio::sync::watch::Receiver<bool>) {
+    if *receiver.borrow() {
+        return;
+    }
+    while receiver.changed().await.is_ok() {
+        if *receiver.borrow() {
+            return;
+        }
+    }
+}
+
 /// `ai.chat` (only `user:desktop`, enforced by the dispatcher).
 pub(crate) async fn chat(
     core: &Core,
@@ -45,9 +57,23 @@ pub(crate) async fn chat(
 
     let request_id = params.request_id.clone();
     let reservation = core.ai.reserve_chat(context.session_id, &request_id)?;
-    let abort = start_chat(core, context, params, model).await?;
-    reservation.commit(abort);
-    Ok(AiChatResult { request_id })
+    let mut cancel_wait = reservation.cancel_receiver();
+    let stream_cancel = reservation.cancel_receiver();
+    // Cancellation works from the moment the slot is reserved, including preparation and
+    // waiting for the provider's first bytes. Dropping `start_chat` closes an open connection.
+    let started = tokio::select! {
+        biased;
+        () = wait_cancelled(&mut cancel_wait) => None,
+        result = start_chat(core, context, params, model, stream_cancel) => Some(result),
+    };
+    match started {
+        None => Ok(AiChatResult { request_id }),
+        Some(Ok(abort)) => {
+            reservation.commit(abort);
+            Ok(AiChatResult { request_id })
+        }
+        Some(Err(error)) => Err(error),
+    }
 }
 
 async fn start_chat(
@@ -55,6 +81,7 @@ async fn start_chat(
     context: &RequestContext,
     params: AiChatParams,
     model: String,
+    mut cancel_rx: tokio::sync::watch::Receiver<bool>,
 ) -> Result<tokio::task::AbortHandle> {
     let provider_row = load_provider(core, &params.provider_id).await?;
     if !provider_row.enabled {
@@ -181,8 +208,16 @@ async fn start_chat(
     let task = tokio::spawn(async move {
         let mut receiver = receiver;
         let final_event = loop {
-            match receiver.recv().await {
+            let chunk = tokio::select! {
+                biased;
+                () = wait_cancelled(&mut cancel_rx) => break None,
+                chunk = receiver.recv() => chunk,
+            };
+            match chunk {
                 Some(ChatChunk::Delta { delta }) => {
+                    if *cancel_rx.borrow() {
+                        break None;
+                    }
                     events.send(Event::AiChunk {
                         request_id: request_id.clone(),
                         delta,
@@ -210,8 +245,8 @@ async fn start_chat(
                 }
             }
         };
-        state.finish_chat(owner, &cleanup_id);
-        if let Some(event) = final_event {
+        let still_active = state.finish_chat(owner, &cleanup_id);
+        if still_active && let Some(event) = final_event {
             events.send(event);
         }
     });
@@ -225,8 +260,7 @@ pub(crate) async fn cancel(
     params: AiCancelParams,
 ) -> Result<AiCancelResult> {
     validate_request_id(&params.request_id)?;
-    if let Some(abort) = core.ai.cancel_chat(context.session_id, &params.request_id) {
-        abort.abort();
+    if core.ai.cancel_chat(context.session_id, &params.request_id) {
         core.events.send(Event::AiError {
             request_id: params.request_id.clone(),
             code: "CANCELLED".to_owned(),

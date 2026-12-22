@@ -459,18 +459,34 @@ async fn save_window_state(client: Arc<HostClient>, geometry: &WindowGeometry) {
     }
 }
 
+/// Builds the saved geometry from the outer position and the inner (client) size.
+///
+/// `set_size` sets the inner size, so saved and restored values use the same measure (BUG-011).
+fn geometry_from_measurements(
+    position: tauri::PhysicalPosition<i32>,
+    inner_size: tauri::PhysicalSize<u32>,
+    maximized: bool,
+) -> WindowGeometry {
+    WindowGeometry {
+        x: position.x,
+        y: position.y,
+        width: inner_size.width,
+        height: inner_size.height,
+        maximized,
+    }
+}
+
 /// Reads the geometry of a live window, without trusting a maximized window to be restorable.
 fn geometry_of(window: &tauri::WebviewWindow) -> Option<WindowGeometry> {
     let position = window.outer_position().ok()?;
-    let size = window.outer_size().ok()?;
+    let size = window.inner_size().ok()?;
     let maximized = window.is_maximized().unwrap_or(false);
-    Some(WindowGeometry {
-        x: position.x,
-        y: position.y,
-        width: size.width,
-        height: size.height,
-        maximized,
-    })
+    Some(geometry_from_measurements(position, size, maximized))
+}
+
+/// The window size that `apply_window_state` sets for a stored geometry.
+fn restored_size(geometry: &WindowGeometry) -> tauri::PhysicalSize<u32> {
+    tauri::PhysicalSize::new(geometry.width, geometry.height)
 }
 
 /// Applies a stored state, or centers the window when it would not appear on any monitor.
@@ -493,7 +509,7 @@ fn apply_window_state(window: &tauri::WebviewWindow, geometry: Option<WindowGeom
         let _ = window.center();
         return;
     }
-    let _ = window.set_size(tauri::PhysicalSize::new(geometry.width, geometry.height));
+    let _ = window.set_size(restored_size(&geometry));
     let _ = window.set_position(tauri::PhysicalPosition::new(geometry.x, geometry.y));
     if geometry.maximized {
         let _ = window.maximize();
@@ -653,6 +669,49 @@ mod tests {
         assert_eq!(
             parse_window_state(&window_state_text(&maximized)),
             Some(maximized)
+        );
+    }
+
+    #[test]
+    fn saved_and_restored_window_size_use_the_inner_size() {
+        let position = tauri::PhysicalPosition::new(120, 64);
+        let inner_size = tauri::PhysicalSize::new(1440, 900);
+        let saved = geometry_from_measurements(position, inner_size, false);
+        let restored = parse_window_state(&window_state_text(&saved)).expect("stored state");
+
+        assert_eq!((restored.width, restored.height), (1440, 900));
+        assert_eq!(
+            (
+                restored_size(&restored).width,
+                restored_size(&restored).height
+            ),
+            (1440, 900)
+        );
+        assert_eq!((saved.x, saved.y), (120, 64));
+
+        let maximized = geometry_from_measurements(position, inner_size, true);
+        let restored_maximized =
+            parse_window_state(&window_state_text(&maximized)).expect("stored maximized state");
+        assert!(restored_maximized.maximized);
+        assert_eq!(
+            (
+                restored_maximized.width,
+                restored_maximized.height,
+                restored_size(&restored_maximized).width,
+                restored_size(&restored_maximized).height
+            ),
+            (1440, 900, 1440, 900)
+        );
+        // Older values with the same JSON shape stay readable without a migration.
+        assert_eq!(
+            parse_window_state(r#"{"x":120,"y":64,"width":1456,"height":909,"maximized":false}"#),
+            Some(WindowGeometry {
+                x: 120,
+                y: 64,
+                width: 1456,
+                height: 909,
+                maximized: false,
+            })
         );
     }
 

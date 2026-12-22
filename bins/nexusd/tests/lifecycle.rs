@@ -16,15 +16,18 @@ use std::time::Duration;
 
 use common::{Daemon, nexusd_executable, read_logs, session_hello, system_status};
 use nexus_ipc::nexus_protocol::{
-    ClientKind, ConflictPolicy, CreateKind, ErrorCode, FilesCreateParams, FilesReadParams,
-    GrantsSetParams, OperationStatusDto, PathRef, ProfilesCreateParams, Request, Response,
-    RootsAddParams, SettingValue, SettingsGetParams, SettingsSetParams,
+    ClientKind, ConflictPolicy, CreateKind, ErrorCode, Event, FileFilter, FileSort,
+    FilesCreateParams, FilesListParams, FilesReadParams, GrantsSetParams, OperationStatusDto,
+    PathRef, ProfilesCreateParams, Request, Response, RootId, RootsAddParams, SettingValue,
+    SettingsGetParams, SettingsSetParams, SortOrder,
 };
 use nexus_ipc::{PipeClient, Transport};
 use sqlx::Connection;
 use sqlx::sqlite::SqliteConnectOptions;
+use tokio::sync::broadcast;
 
 const EXIT_TIMEOUT: Duration = Duration::from_secs(20);
+const INDEX_TIMEOUT: Duration = Duration::from_secs(20);
 
 async fn open_database(data_dir: &Path) -> sqlx::SqliteConnection {
     let options = SqliteConnectOptions::new()
@@ -90,7 +93,7 @@ async fn running_operation_keeps_daemon_alive() {
     open_operation_keeps_daemon_alive("running", "0190f7a0-0000-7000-8000-000000000002").await;
 }
 
-async fn add_root(client: &PipeClient, path: &Path) -> nexus_ipc::nexus_protocol::RootId {
+async fn add_root(client: &PipeClient, path: &Path) -> RootId {
     let response = client
         .call(Request::RootsAdd(RootsAddParams {
             path: path.to_string_lossy().into_owned(),
@@ -101,6 +104,71 @@ async fn add_root(client: &PipeClient, path: &Path) -> nexus_ipc::nexus_protocol
     match response {
         Response::RootsAdd(root) => root.root_id,
         other => panic!("wrong response: {other:?}"),
+    }
+}
+
+async fn wait_until_index_ready(client: &PipeClient) {
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        let response = system_status(client).await.expect("system.status succeeds");
+        let Response::SystemStatus(status) = response else {
+            panic!("wrong response: {response:?}");
+        };
+        if status
+            .index
+            .as_ref()
+            .is_some_and(|index| !index.scanning && index.last_finished_at.is_some())
+        {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the initial index scan did not finish: {status:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+async fn wait_until_listed(client: &PipeClient, root_id: RootId, name: &str) {
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        let response = client
+            .call(Request::FilesList(FilesListParams {
+                root_id,
+                rel_path: String::new(),
+                sort: FileSort::Name,
+                order: SortOrder::Asc,
+                filter: FileFilter::default(),
+                limit: None,
+                cursor: None,
+            }))
+            .await
+            .expect("files.list succeeds");
+        let Response::FilesList(list) = response else {
+            panic!("wrong response: {response:?}");
+        };
+        if list.index_fresh_at.is_some() && list.items.iter().any(|item| item.name == name) {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the index did not pick up {name}: {list:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+async fn wait_for_index_changed(events: &mut broadcast::Receiver<Event>, root_id: RootId) {
+    let deadline = tokio::time::Instant::now() + INDEX_TIMEOUT;
+    loop {
+        let event = tokio::time::timeout_at(deadline, events.recv())
+            .await
+            .expect("no index.changed event arrived");
+        match event {
+            Ok(Event::IndexChanged { root_id: id, .. }) if id == root_id => return,
+            Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Err(broadcast::error::RecvError::Closed) => panic!("event stream closed"),
+        }
     }
 }
 
@@ -387,4 +455,71 @@ async fn ctrl_break_shuts_the_daemon_down_cleanly() {
     let logs = read_logs(&data_dir);
     assert!(logs.contains("ctrl_break"), "{logs}");
     assert!(logs.contains("nexusd stopped"), "{logs}");
+}
+
+#[tokio::test]
+async fn events_are_delivered_after_a_change_without_any_subscriber() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let root_dir = temp.path().join("root");
+    fs::create_dir_all(&root_dir).unwrap();
+    fs::write(root_dir.join("initial.txt"), "initial").unwrap();
+
+    let mut daemon = Daemon::spawn(&data_dir, 30);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let root_id = add_root(&desktop, &root_dir).await;
+    wait_until_index_ready(&desktop).await;
+    wait_until_listed(&desktop, root_id, "initial.txt").await;
+
+    // Nobody subscribed to events yet. The change must still be indexed and the forwarder must
+    // keep running.
+    fs::write(root_dir.join("before-subscribe.txt"), "before").unwrap();
+    wait_until_listed(&desktop, root_id, "before-subscribe.txt").await;
+
+    let mut events = desktop.events();
+    desktop
+        .subscribe_events()
+        .await
+        .expect("events.subscribe succeeds");
+    fs::write(root_dir.join("after-subscribe.txt"), "after").unwrap();
+    wait_for_index_changed(&mut events, root_id).await;
+}
+
+#[tokio::test]
+async fn events_continue_after_a_subscriber_leaves() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let root_dir = temp.path().join("root");
+    fs::create_dir_all(&root_dir).unwrap();
+    fs::write(root_dir.join("initial.txt"), "initial").unwrap();
+
+    let mut daemon = Daemon::spawn(&data_dir, 30);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let root_id = add_root(&desktop, &root_dir).await;
+    wait_until_index_ready(&desktop).await;
+    wait_until_listed(&desktop, root_id, "initial.txt").await;
+
+    let (first_subscriber, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let mut first_events = first_subscriber.events();
+    first_subscriber
+        .subscribe_events()
+        .await
+        .expect("first subscription succeeds");
+    fs::write(root_dir.join("first-subscriber.txt"), "one").unwrap();
+    wait_for_index_changed(&mut first_events, root_id).await;
+    drop(first_subscriber);
+    drop(first_events);
+
+    // With the subscriber gone a change must not stop the forwarder.
+    fs::write(root_dir.join("no-subscriber.txt"), "two").unwrap();
+    wait_until_listed(&desktop, root_id, "no-subscriber.txt").await;
+
+    let (second_subscriber, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let mut second_events = second_subscriber.events();
+    second_subscriber
+        .subscribe_events()
+        .await
+        .expect("second subscription succeeds");
+    fs::write(root_dir.join("second-subscriber.txt"), "three").unwrap();
+    wait_for_index_changed(&mut second_events, root_id).await;
 }

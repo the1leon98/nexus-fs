@@ -338,8 +338,10 @@ KI-Anbieter (S7-01/S7-02, nur `user:desktop`, alle Aufrufe schreiben Audit `sett
   selbst wird nie zurückgegeben.
 - `ai.providers.add { provider_id, kind, display_name, base_url, default_model, locality, allow_file_content?,
   enabled? }` legt einen Anbieter an; `provider_id` ist ein Slug `[a-z0-9-]{2,40}`. `base_url` muss mit `https://`
-  beginnen oder eine Loopback-URL (`http://127.0.0.1`, `http://localhost`, `http://[::1]`) sein. `update` ändert
-  nur die genannten Felder, `remove` löscht den Anbieter samt Credential-Eintrag.
+  beginnen oder eine Loopback-URL (`http://127.0.0.1`, `http://localhost`, `http://[::1]`) sein. Endet die
+  Basis-URL auf `/v1` (mit oder ohne Schrägstrich am Ende), hängt der Adapter kein zweites `/v1` an; ohne `/v1`
+  bleibt `/v1/models` und `/v1/chat/completions` wie bisher. Die gespeicherte URL bleibt unverändert.
+  `update` ändert nur die genannten Felder, `remove` löscht den Anbieter samt Credential-Eintrag.
 - `ai.providers.set_secret { provider_id, secret }` legt den Schlüssel im Windows Credential Manager ab
   (`NEXUS/ai-provider/<provider_id>`) und antwortet nur `{ provider_id, has_secret: true }`. Das Feld `secret`
   wird im Parameter-Logging zentral durch `"[redacted]"` ersetzt.
@@ -470,6 +472,8 @@ Der Agent fragt mit `get_operation` nach (empfohlen: nicht öfter als alle 5 s).
 
 - Trait `Provider` in `nexus-ai`: `info()`, `list_models()`, `chat(ChatRequest) -> Stream<ChatChunk>`, `health()`.
 - v0.1-Adapter: `openai_compatible` (`POST {base_url}/v1/chat/completions`, `stream: true`).
+  Endet `base_url` bereits auf `/v1` (mit oder ohne Schrägstrich am Ende), wird kein zweites `/v1`
+  angehängt: daraus wird `POST {base_url}/chat/completions`; ohne `/v1` bleibt es wie oben.
 - Authentifizierung: `Authorization: Bearer <secret>`; Secret wird beim Aufruf aus dem Credential Manager
   gelesen und nie zwischengespeichert, geloggt oder an den Client zurückgegeben.
 - Timeouts: Verbinden 10 s, gesamt 300 s, abbrechbar.
