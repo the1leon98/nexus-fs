@@ -240,7 +240,7 @@ export function FileTable({
       >
         <div role="gridcell" className="flex items-center justify-center">
           <label
-            className="flex h-4 w-4 cursor-pointer items-center justify-center"
+            className="relative flex h-4 w-4 cursor-pointer items-center justify-center"
             onClick={(event) => event.stopPropagation()}
           >
             <input

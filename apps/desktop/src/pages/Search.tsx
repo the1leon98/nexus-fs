@@ -633,7 +633,7 @@ function FilterCheckbox({
   onChange: () => void;
 }) {
   return (
-    <label className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
+    <label className="relative flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
       <input
         type="checkbox"
         checked={checked}
@@ -662,7 +662,7 @@ function RadioRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
+    <label className="relative flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
       <input
         type="radio"
         checked={checked}

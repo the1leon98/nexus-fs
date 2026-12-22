@@ -114,3 +114,22 @@ test.describe("application shell", () => {
     });
   });
 });
+
+test("only the content areas scroll in a low window, never the whole page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+
+  await page.goto("/");
+  await expect(page.getByRole("checkbox", { name: /^Select / }).first()).toBeAttached();
+  expect(await overflow()).toBe(0);
+
+  await page.getByRole("button", { name: "Grid" }).click();
+  expect(await overflow()).toBe(0);
+
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("radio").first()).toBeAttached();
+  expect(await overflow()).toBe(0);
+});
