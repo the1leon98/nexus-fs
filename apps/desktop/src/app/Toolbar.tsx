@@ -63,7 +63,7 @@ export function Toolbar({
         aria-label="Back"
         onClick={onBack}
         disabled={!canGoBack}
-        className={`${iconButton} disabled:cursor-default disabled:text-text-faint disabled:opacity-50 disabled:hover:bg-transparent`}
+        className={`${iconButton} disabled:cursor-default disabled:text-text-inactive disabled:hover:bg-transparent`}
       >
         <ChevronLeft size={17} strokeWidth={1.75} aria-hidden="true" />
       </button>
@@ -73,7 +73,7 @@ export function Toolbar({
         aria-label="Forward"
         onClick={onForward}
         disabled={!canGoForward}
-        className={`${iconButton} disabled:cursor-default disabled:text-text-faint disabled:opacity-50 disabled:hover:bg-transparent`}
+        className={`${iconButton} disabled:cursor-default disabled:text-text-inactive disabled:hover:bg-transparent`}
       >
         <ChevronRight size={17} strokeWidth={1.75} aria-hidden="true" />
       </button>
@@ -86,7 +86,7 @@ export function Toolbar({
                 size={14}
                 strokeWidth={2}
                 aria-hidden="true"
-                className="flex-none text-text-placeholder"
+                className="flex-none text-text-inactive"
               />
             ) : null}
             <button
@@ -95,8 +95,8 @@ export function Toolbar({
               aria-current={item.current ? "page" : undefined}
               className={`max-w-48 truncate rounded-xs px-1.5 py-1 hover:bg-surface-menu-hover ${
                 item.current
-                  ? "font-medium text-text-strong"
-                  : "text-text-tertiary hover:text-text-primary"
+                  ? "font-medium text-text-primary"
+                  : "text-text-faint hover:text-text-primary"
               }`}
             >
               {item.label}
@@ -120,13 +120,13 @@ export function Toolbar({
               onSearchSubmit();
             }
           }}
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 text-md text-text-primary outline-none placeholder:text-text-placeholder"
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 text-body text-text-primary outline-none placeholder:text-text-placeholder"
         />
         <span aria-hidden="true" className="flex flex-none gap-[3px]">
-          <kbd className="flex h-5 items-center rounded-xs border border-border-strong bg-surface-hover-strong px-1.5 text-xs leading-5 text-text-muted">
+          <kbd className="flex h-5 items-center rounded-xs border border-border-strong bg-surface-hover-strong px-1.5 font-sans text-xs leading-5 text-text-muted">
             Ctrl
           </kbd>
-          <kbd className="flex h-5 items-center rounded-xs border border-border-strong bg-surface-hover-strong px-1.5 text-xs leading-5 text-text-muted">
+          <kbd className="flex h-5 items-center rounded-xs border border-border-strong bg-surface-hover-strong px-1.5 font-sans text-xs leading-5 text-text-muted">
             K
           </kbd>
         </span>

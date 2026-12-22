@@ -21,6 +21,7 @@
   --nx-color-surface-badge: #1C1C1C;
   --nx-color-surface-code: #0C0C0C;
   --nx-color-surface-diff-add: rgba(60,200,180,.08);
+  --nx-color-surface-highlight: rgba(255,255,255,.10);
   --nx-color-border-subtle: #1C1C1C;
   --nx-color-border-default: #1E1E1E;
   --nx-color-border-strong: #2A2A2A;
@@ -157,6 +158,7 @@
   --color-surface-badge: var(--nx-color-surface-badge);
   --color-surface-code: var(--nx-color-surface-code);
   --color-surface-diff-add: var(--nx-color-surface-diff-add);
+  --color-surface-highlight: var(--nx-color-surface-highlight);
   --color-border-subtle: var(--nx-color-border-subtle);
   --color-border-default: var(--nx-color-border-default);
   --color-border-strong: var(--nx-color-border-strong);

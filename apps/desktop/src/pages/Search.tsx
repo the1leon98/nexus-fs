@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  Check,
   FileQuestion,
   Folder,
   Search as SearchIcon,
@@ -27,7 +26,9 @@ import {
   type SnippetParts,
   type TypeGroup,
 } from "../lib/search";
+import { CheckMark } from "../components/CheckMark";
 import { FileIcon } from "../components/FileIcon";
+import { fileTypeTextClass, splitFileName } from "../lib/fileList";
 
 /** A search request that the shell hands to the page (Ctrl+K, toolbar field, tag click). */
 export interface SearchSeed {
@@ -203,7 +204,16 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
     [state.items],
   );
 
+  /**
+   * Without a restriction every type is ticked. The first click narrows the results to that type,
+   * further clicks add or remove types; removing the last one shows all types again.
+   */
   function toggleGroup(group: TypeGroup) {
+    if (group.extensions.length === 0) {
+      // "Other" has no extensions to filter by, so it only leads back to all types.
+      setExtensions([]);
+      return;
+    }
     const allSelected = group.extensions.every((extension) =>
       extensions.includes(extension),
     );
@@ -231,7 +241,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
       <h1 className="sr-only">Search</h1>
       <aside
         aria-label="Search filters"
-        className="flex w-64 flex-none flex-col gap-6 overflow-y-auto border-r border-border-subtle px-4 py-5"
+        className="flex w-[232px] flex-none flex-col gap-4 overflow-y-auto border-r border-border-subtle px-4 py-[22px]"
       >
         <FilterSection title="Type">
           {groups.map(({ group, count }) => (
@@ -240,9 +250,11 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
               label={group.label}
               count={count}
               tone={TYPE_GROUP_TONE[group.id]}
-              checked={group.extensions.every((extension) =>
-                extensions.includes(extension),
-              )}
+              checked={
+                extensions.length === 0 ||
+                (group.extensions.length > 0 &&
+                  group.extensions.every((extension) => extensions.includes(extension)))
+              }
               onChange={() => toggleGroup(group)}
             />
           ))}
@@ -292,10 +304,10 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
         </FilterSection>
       </aside>
 
-      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
-        <div className="flex h-12 items-center gap-3 rounded-xl border border-border-strong bg-surface-input pl-4 pr-2 focus-within:border-focus-ring">
+      <div className="min-w-0 flex-1 overflow-y-auto px-7 pb-8 pt-[22px]">
+        <div className="flex h-12 items-center gap-2.5 rounded-xl border-[1.5px] border-border-strong bg-surface-input pl-4 pr-2 focus-within:border-focus-ring focus-within:shadow-[0_0_0_4px_var(--nx-color-accent-tint)]">
           <SearchIcon
-            size={19}
+            size={18}
             strokeWidth={1.75}
             aria-hidden="true"
             className="flex-none text-text-muted"
@@ -307,12 +319,12 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
             placeholder="Search files and content…"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-lg text-text-primary outline-none placeholder:text-text-placeholder focus-visible:outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-text-primary outline-none placeholder:text-text-placeholder focus-visible:outline-none"
           />
           <div
             role="group"
             aria-label="Search mode"
-            className="flex flex-none items-center gap-0.5 rounded-lg border border-border-default bg-surface-panel p-0.5"
+            className="flex flex-none items-center gap-0.5 rounded-lg border border-border-default bg-surface-code p-[3px]"
           >
             {MODES.map((item) => (
               <button
@@ -320,7 +332,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
                 type="button"
                 aria-pressed={mode === item.id}
                 onClick={() => setMode(item.id)}
-                className={`h-7 rounded-md px-2.5 text-base ${
+                className={`h-7 rounded-sm px-3 text-md ${
                   mode === item.id
                     ? "bg-surface-hover-strong text-text-primary"
                     : "text-text-faint hover:text-text-secondary"
@@ -350,7 +362,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
           </div>
         ) : null}
 
-        <div className="mb-3 mt-5 flex items-baseline gap-2">
+        <div className="mb-2.5 mt-[18px] flex items-baseline gap-2">
           <span className="text-base text-text-subtle">
             {noRootSelected
               ? "Select at least one storage area."
@@ -370,7 +382,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
           ) : null}
           <span className="flex-1" />
           {state.searched ? (
-            <span className="text-base text-text-faint">
+            <span className="text-base text-text-subtle">
               Sorted by relevance
             </span>
           ) : null}
@@ -406,7 +418,7 @@ export function SearchPage({ seed, onOpenHit }: SearchPageProps) {
           <div
             role="list"
             aria-label="Search results"
-            className="flex flex-col gap-3 pb-8"
+            className="flex flex-col gap-2"
           >
             {state.items.map((hit) => (
               <SearchResultRow
@@ -452,6 +464,7 @@ function SearchResultRow({
   onOpen: () => void;
 }) {
   const type = hit.kind === "folder" ? null : fileTypeInfo(hit.name);
+  const { base, extension } = splitFileName(hit.name);
   const sizeLabel =
     hit.size === null || hit.size === undefined ? "—" : formatBytes(hit.size);
 
@@ -460,37 +473,38 @@ function SearchResultRow({
       type="button"
       title={hit.name}
       onClick={onOpen}
-      className="flex w-full flex-col gap-2 rounded-xl border border-border-default bg-surface-card px-4 py-3 text-left hover:border-border-strong hover:bg-surface-hover"
+      className="flex w-full items-start gap-3.5 rounded-xl border border-border-default bg-surface-card px-4 py-3.5 text-left hover:border-border-strong hover:bg-surface-hover"
     >
-      <span className="flex items-center gap-3">
-        {type === null ? (
-          <Folder
-            size={30}
-            strokeWidth={1.5}
-            aria-hidden="true"
-            className="flex-none text-folder-grey-tab brightness-200"
-          />
-        ) : (
-          <FileIcon icon={type.icon} size={30} />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate text-lg font-medium text-text-primary">
-              <Highlighted text={hit.name} query={query} />
-            </span>
-            {hit.nameMatch ? <Badge label="Name" /> : null}
-            {hit.contentMatch ? <Badge label="Content" /> : null}
+      {type === null ? (
+        <Folder
+          size={30}
+          strokeWidth={1.5}
+          aria-hidden="true"
+          className="flex-none text-folder-grey-tab brightness-200"
+        />
+      ) : (
+        <FileIcon icon={type.icon} size={30} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[13.5px] text-text-secondary">
+            <Highlighted text={type === null ? hit.name : base} query={query} />
+            {type === null ? null : (
+              <span className={fileTypeTextClass[type.kind]}>
+                <Highlighted text={extension} query={query} />
+              </span>
+            )}
           </span>
-          <span className="mt-0.5 block truncate text-base text-text-faint">
-            {path}
-          </span>
+          {hit.nameMatch ? <Badge label="Name" /> : null}
+          {hit.contentMatch ? <Badge label="Content" /> : null}
         </span>
-        <span className="flex flex-none flex-col items-end gap-0.5 text-base text-text-muted">
-          <span>{formatModified(hit.modified_at)}</span>
-          <span>{sizeLabel}</span>
-        </span>
+        <span className="mt-[3px] block truncate text-sm text-text-placeholder">{path}</span>
+        {hit.contentMatch ? <ContentSnippet hit={hit} query={query} /> : null}
       </span>
-      {hit.contentMatch ? <ContentSnippet hit={hit} query={query} /> : null}
+      <span className="flex flex-none flex-col items-end text-md leading-[1.6] text-text-subtle">
+        <span>{formatModified(hit.modified_at)}</span>
+        <span>{sizeLabel}</span>
+      </span>
     </button>
   );
 }
@@ -544,13 +558,13 @@ export function ContentSnippet({
     <span
       ref={ref}
       data-snippet={hit.rel_path}
-      className="block min-w-0 truncate rounded-lg border border-border-subtle bg-surface-inset px-3 py-2 text-base text-text-tertiary"
+      className="mt-2 block min-w-0 truncate rounded-md border border-border-subtle bg-surface-code px-2.5 py-2 text-md text-text-muted"
     >
       {snippet === undefined ? null : (
         <>
           {snippet.leadingEllipsis ? "…" : ""}
           {snippet.before}
-          <mark className="rounded-2xs bg-accent-tint text-text-primary">
+          <mark className="rounded-2xs bg-surface-highlight font-semibold text-text-strong">
             {snippet.match}
           </mark>
           {snippet.after}
@@ -568,7 +582,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
         part.match ? (
           <mark
             key={index}
-            className="rounded-2xs bg-accent-tint text-text-primary"
+            className="rounded-2xs bg-surface-highlight font-semibold text-text-strong"
           >
             {part.text}
           </mark>
@@ -582,7 +596,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 
 function Badge({ label }: { label: string }) {
   return (
-    <span className="flex h-5 flex-none items-center rounded-xs border border-border-default bg-surface-input px-1.5 text-sm text-text-muted">
+    <span className="flex h-5 flex-none items-center rounded-[6px] bg-surface-badge px-[7px] text-xs text-text-muted">
       {label}
     </span>
   );
@@ -596,8 +610,8 @@ function FilterSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-1.5">
-      <h2 className="m-0 px-1 text-base font-medium text-text-placeholder">
+    <section aria-label={title} className="flex flex-col border-b border-border-subtle pb-4 last:border-b-0 last:pb-0">
+      <h2 className="m-0 mb-2 text-md font-medium text-text-placeholder">
         {title}
       </h2>
       {children}
@@ -619,20 +633,20 @@ function FilterCheckbox({
   onChange: () => void;
 }) {
   return (
-    <label className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-1 text-base text-text-tertiary hover:bg-surface-hover">
+    <label className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
       <input
         type="checkbox"
         checked={checked}
         onChange={onChange}
         className="sr-only"
       />
-      <Box checked={checked} />
+      <CheckMark state={checked ? "on" : "off"} />
       {tone === undefined ? null : (
         <span aria-hidden="true" className={`h-2 w-2 flex-none rounded-2xs ${tone}`} />
       )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count === undefined ? null : (
-        <span className="text-sm text-text-placeholder">{count}</span>
+        <span className="text-sm tabular-nums text-text-placeholder">{count}</span>
       )}
     </label>
   );
@@ -648,7 +662,7 @@ function RadioRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-1 text-base text-text-tertiary hover:bg-surface-hover">
+    <label className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body text-text-secondary hover:bg-surface-hover">
       <input
         type="radio"
         checked={checked}
@@ -657,31 +671,16 @@ function RadioRow({
       />
       <span
         aria-hidden="true"
-        className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${
-          checked ? "border-text-subtle" : "border-border-strong"
+        className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border-[1.5px] ${
+          checked ? "border-text-primary" : "border-border-checkbox"
         }`}
       >
         {checked ? (
-          <span className="h-2 w-2 rounded-full bg-text-primary" />
+          <span className="h-1.5 w-1.5 rounded-full bg-text-primary" />
         ) : null}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </label>
-  );
-}
-
-function Box({ checked }: { checked: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex h-4 w-4 flex-none items-center justify-center rounded-[4px] border ${
-        checked
-          ? "border-text-subtle bg-surface-hover-strong text-text-primary"
-          : "border-border-strong bg-transparent"
-      }`}
-    >
-      {checked ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : null}
-    </span>
   );
 }
 

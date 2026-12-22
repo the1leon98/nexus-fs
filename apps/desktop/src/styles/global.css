@@ -48,6 +48,16 @@ input[type="search"]:focus-visible {
   outline: none;
 }
 
+/* The design has no clear button inside search fields. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* Native checkboxes in forms follow the neutral look instead of the blue system colour. */
+input[type="checkbox"] {
+  accent-color: var(--nx-color-text-primary);
+}
+
 * {
   scrollbar-color: var(--nx-color-border-strong) transparent;
   scrollbar-width: thin;

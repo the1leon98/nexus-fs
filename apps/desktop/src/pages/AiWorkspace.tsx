@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, Lock, Plus, Sparkle, Square, X } from "lucide-react";
+import { ArrowUp, Cloud, Cpu, Plus, Sparkle, Square, X } from "lucide-react";
 import type {
   AiChatMessageDto,
   AiContextFileRef,
@@ -14,7 +14,10 @@ import type {
   AiProviderDto,
 } from "../generated/protocol";
 import { useWorkspace } from "../app/workspace";
+import { FileIcon } from "../components/FileIcon";
+import { FileName } from "../components/FileName";
 import { FilePickerDialog } from "../components/FilePickerDialog";
+import { fileTypeInfo } from "../lib/fileRows";
 import { Dialog, dialogPrimaryClass, dialogSecondaryClass } from "../components/Dialog";
 import { NexusCallError, nexusCall } from "../lib/nexus";
 import { listenNexusEvents } from "../lib/events";
@@ -437,11 +440,11 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
   return (
     <div className="flex min-h-0 flex-1">
       <h1 className="sr-only">AI Workspace</h1>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 py-5">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div
           role="log"
           aria-label="Conversation"
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+          className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-10 pb-5 pt-7 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[720px]"
         >
           {messages.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
@@ -461,28 +464,28 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               message.role === "user" ? (
                 <div
                   key={message.id}
-                  className="ml-auto max-w-[75%] rounded-xl border border-border-default bg-surface-card px-4 py-3"
+                  className="flex justify-end"
                 >
-                  <p className="m-0 whitespace-pre-wrap break-words text-base text-text-primary">
+                  <p className="m-0 max-w-[78%] whitespace-pre-wrap break-words rounded-[14px] rounded-br-[4px] border border-border-strong bg-surface-hover-strong px-3.5 py-3 text-[13.5px] leading-[1.55] text-text-primary">
                     {message.content}
                   </p>
                 </div>
               ) : (
-                <div key={message.id} className="flex max-w-[85%] items-start gap-3">
-                  <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-border-strong bg-surface-card text-text-faint">
+                <div key={message.id} className="flex items-start gap-3">
+                  <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-border-strong bg-surface-badge text-text-secondary">
                     <Sparkle size={14} strokeWidth={1.75} aria-hidden="true" />
                   </span>
-                  <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {message.providerLabel !== undefined ? (
-                      <span className="text-sm text-text-faint">
+                      <span className="text-sm text-text-placeholder">
                         {message.providerLabel}
                       </span>
                     ) : null}
-                    <div className="rounded-xl border border-border-subtle bg-surface-panel px-4 py-3">
+                    <div>
                       {message.status === "streaming" && message.content.length === 0 ? (
                         <p className="m-0 text-base text-text-faint">Thinking…</p>
                       ) : (
-                        <p className="m-0 whitespace-pre-wrap break-words text-base text-text-secondary">
+                        <p className="m-0 whitespace-pre-wrap break-words text-[13.5px] leading-[1.6] text-text-secondary">
                           {message.content}
                         </p>
                       )}
@@ -504,7 +507,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
           )}
         </div>
 
-        <form onSubmit={onSubmit} className="mt-4 flex-none">
+        <form onSubmit={onSubmit} className="mx-auto w-full max-w-[800px] flex-none px-10 pb-5">
           {sendError !== null ? (
             <p
               role="alert"
@@ -513,23 +516,27 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               {sendError}
             </p>
           ) : null}
-          <div className="rounded-xl border border-border-default bg-surface-panel">
-            <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-2 text-sm text-text-subtle">
-              <Lock size={13} strokeWidth={1.75} aria-hidden="true" className="flex-none" />
-              <span>{notice}</span>
+          <div className="overflow-hidden rounded-xl border border-border-strong bg-surface-inset focus-within:border-text-placeholder">
+            <div className="flex items-center gap-2 border-b border-border-strong bg-surface-header px-3 py-[9px] text-md text-text-tertiary">
+              {selectedProvider?.effective_locality === "cloud" ? (
+                <Cloud size={15} strokeWidth={1.75} aria-hidden="true" className="flex-none" />
+              ) : (
+                <Cpu size={15} strokeWidth={1.75} aria-hidden="true" className="flex-none" />
+              )}
+              <span className={preview === null ? "" : "font-medium text-text-primary"}>{notice}</span>
             </div>
             <textarea
               aria-label="Message"
-              rows={3}
+              rows={2}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={onKeyDown}
               placeholder="Ask about the selected files…"
-              className="w-full resize-none border-0 bg-transparent px-4 py-3 text-base text-text-primary outline-none placeholder:text-text-placeholder"
+              className="w-full resize-none border-0 bg-transparent px-3.5 pb-0 pt-3 text-[13.5px] leading-normal text-text-primary outline-none placeholder:text-text-placeholder"
             />
-            <div className="flex items-center gap-3 px-4 pb-3">
-              <span className="flex-1 text-sm text-text-faint">
-                Enter to send · Shift+Enter for new line
+            <div className="flex items-center gap-2 pb-2.5 pl-3.5 pr-3 pt-1.5">
+              <span className="flex-1 text-sm text-text-placeholder">
+                Enter to send · Shift Enter for new line
               </span>
               {activeRequestId !== null ? (
                 <button
@@ -550,7 +557,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
                   hasBlockingKey ||
                   (contextFiles.length > 0 && !contextReady)
                 }
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-medium text-text-strong hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-semibold text-text-strong hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Send
                 <ArrowUp size={14} strokeWidth={2} aria-hidden="true" />
@@ -562,10 +569,10 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
 
       <aside
         aria-label="AI settings"
-        className="flex w-72 flex-none flex-col gap-5 overflow-y-auto border-l border-border-subtle bg-surface-panel px-4 py-5"
+        className="flex w-[320px] flex-none flex-col gap-5 overflow-y-auto border-l border-border-subtle bg-surface-panel px-[18px] py-5"
       >
         <section aria-label="Model">
-          <h2 className="m-0 text-lg font-semibold text-text-primary">Model</h2>
+          <h2 className="m-0 text-body font-semibold text-text-primary">Model</h2>
           {providersLoading ? (
             <p className="mb-0 mt-2 text-base text-text-placeholder">
               Loading providers…
@@ -590,7 +597,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               ) : null}
             </div>
           ) : (
-            <div className="mt-2 flex flex-col gap-2">
+            <div className="mt-3 flex flex-col gap-2">
               {providers.map((provider) => {
                 const active = provider.provider_id === selectedProvider?.provider_id;
                 return (
@@ -605,31 +612,31 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
                     }}
                     className={`flex flex-col gap-1 rounded-xl border p-3 text-left ${
                       active
-                        ? "border-accent-tint-border bg-surface-card"
-                        : "border-border-default bg-surface-card hover:border-border-strong"
+                        ? "border-border-card-selected bg-surface-menu-hover"
+                        : "border-border-default bg-surface-card hover:border-border-selected"
                     } disabled:cursor-not-allowed disabled:opacity-50`}
                   >
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-1.5">
                       <span
                         aria-hidden="true"
-                        className={`flex h-4 w-4 flex-none items-center justify-center rounded-full border ${
+                        className={`mr-1 flex h-4 w-4 flex-none items-center justify-center rounded-full border-[1.5px] ${
                           active
                             ? "border-accent-default"
-                            : "border-border-strong"
+                            : "border-border-checkbox"
                         }`}
                       >
                         {active ? (
-                          <span className="h-2 w-2 rounded-full bg-accent-default" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-accent-default" />
                         ) : null}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-base font-semibold text-text-primary">
+                      <span className="min-w-0 truncate text-body font-semibold text-text-primary">
                         {provider.display_name}
                       </span>
-                      <span className="rounded-xs border border-border-strong bg-surface-input px-1.5 py-0.5 text-xs text-text-faint">
+                      <span className="flex h-[18px] flex-none items-center rounded-xs bg-surface-row-selected px-1.5 text-2xs text-text-tertiary">
                         {localityLabel(provider)}
                       </span>
                     </span>
-                    <span className="pl-6 text-sm text-text-faint">
+                    <span className="pl-7 text-sm text-text-faint">
                       {localityExplanation(provider)}
                     </span>
                   </button>
@@ -650,16 +657,16 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
 
         <section aria-label="Context">
           <div className="flex items-center gap-2">
-            <h2 className="m-0 flex-1 text-lg font-semibold text-text-primary">
+            <h2 className="m-0 flex-1 text-body font-semibold text-text-primary">
               Context
-              <span className="ml-1.5 text-sm font-normal text-text-faint">
+              <span className="ml-1 font-medium text-text-placeholder">
                 {contextFiles.length}
               </span>
             </h2>
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              className="flex h-7 items-center gap-1 text-sm text-text-faint hover:text-text-primary"
+              className="flex h-7 items-center gap-1 text-md text-text-muted hover:text-text-primary"
             >
               <Plus size={13} strokeWidth={2} aria-hidden="true" />
               Add files
@@ -684,19 +691,24 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
                 return (
                   <li
                     key={key}
-                    className="flex items-center gap-2 rounded-lg border border-border-default bg-surface-card px-2.5 py-2"
+                    className="flex h-10 items-center gap-2.5 rounded-lg border border-border-default bg-surface-inset pl-2.5 pr-1.5"
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-text-secondary">
-                        {fileNameOf(file.path)}
-                      </span>
-                      <span className="block truncate text-xs text-text-faint">
-                        {detail !== undefined
-                          ? formatBytes(detail.bytes)
-                          : skipped !== undefined
-                            ? skipReasonLabel(skipped.reason)
-                            : "—"}
-                      </span>
+                    <FileIcon icon={fileTypeInfo(fileNameOf(file.path)).icon} size={22} />
+                    <span
+                      className="min-w-0 flex-1 truncate text-base text-text-primary"
+                      title={fileNameOf(file.path)}
+                    >
+                      <FileName
+                        name={fileNameOf(file.path)}
+                        kind={fileTypeInfo(fileNameOf(file.path)).kind}
+                      />
+                    </span>
+                    <span className="flex-none text-sm text-text-faint">
+                      {detail !== undefined
+                        ? formatBytes(detail.bytes)
+                        : skipped !== undefined
+                          ? skipReasonLabel(skipped.reason)
+                          : "—"}
                     </span>
                     <button
                       type="button"
@@ -715,9 +727,9 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
 
         <section
           aria-label="Before you send"
-          className="rounded-xl border border-border-default bg-surface-card p-3"
+          className="rounded-xl border border-border-chip bg-surface-input p-3.5"
         >
-          <h2 className="m-0 text-sm font-semibold text-text-secondary">
+          <h2 className="m-0 text-md font-normal text-text-muted">
             Before you send
           </h2>
           {contextFiles.length === 0 ? (
@@ -734,8 +746,8 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               {previewError}
             </p>
           ) : preview !== null ? (
-            <div className="mt-2 flex flex-col gap-2 text-sm">
-              <dl className="m-0 flex flex-col gap-1.5">
+            <div className="mt-2.5 flex flex-col gap-2.5 text-sm">
+              <dl className="m-0 flex flex-col gap-2 text-base">
                 <div className="flex items-center gap-2">
                   <dt className="flex-1 text-text-faint">Files</dt>
                   <dd className="m-0 text-text-secondary">{preview.files.length}</dd>
@@ -756,7 +768,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
                 <div className="flex items-center gap-2">
                   <dt className="flex-1 text-text-faint">Leaves this PC</dt>
                   <dd
-                    className={`m-0 text-right ${
+                    className={`m-0 text-right font-semibold ${
                       preview.leaves_device
                         ? "text-text-primary"
                         : "text-status-success"
@@ -790,7 +802,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               ) : null}
               {preview.skipped.length > 0 ? (
                 <div className="border-t border-border-subtle pt-2">
-                  <span className="block text-xs font-semibold uppercase tracking-wide text-text-faint">
+                  <span className="block text-sm text-text-faint">
                     Skipped
                   </span>
                   <ul

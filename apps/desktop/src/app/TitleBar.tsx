@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X } from "lucide-react";
 
 /**
  * Own title bar (UI_SPEC.md 2, D-126).
@@ -44,6 +43,23 @@ function WindowButton({
   );
 }
 
+/** Window symbols drawn on a 12 px grid, so their lines are exactly one pixel wide. */
+function WindowGlyph({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
 export function TitleBar() {
   return (
     <header
@@ -55,22 +71,28 @@ export function TitleBar() {
           aria-hidden="true"
           className="relative block h-[18px] w-[18px] rounded-xs border-[1.5px] border-text-primary"
         >
-          <span className="absolute bottom-[3px] right-[3px] block h-[5px] w-[5px] rounded-2xs bg-accent-default shadow-[0_0_6px_var(--nx-color-accent-glow)]" />
+          <span className="absolute bottom-[3px] right-[3px] block h-[5px] w-[5px] rounded-2xs bg-accent-default shadow-accent-dot" />
         </span>
         <span className="text-md font-semibold tracking-[0.06em]">NEXUS FS</span>
       </div>
       <div className="flex h-full">
         <WindowButton label="Minimize" onClick={() => void currentWindow()?.minimize()}>
-          <Minus size={12} strokeWidth={1} aria-hidden="true" />
+          <WindowGlyph>
+            <path d="M1 6h10" />
+          </WindowGlyph>
         </WindowButton>
         <WindowButton
           label="Maximize or restore"
           onClick={() => void currentWindow()?.toggleMaximize()}
         >
-          <Square size={12} strokeWidth={1} aria-hidden="true" />
+          <WindowGlyph>
+            <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" />
+          </WindowGlyph>
         </WindowButton>
         <WindowButton label="Close" danger onClick={() => void currentWindow()?.close()}>
-          <X size={12} strokeWidth={1} aria-hidden="true" />
+          <WindowGlyph>
+            <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" />
+          </WindowGlyph>
         </WindowButton>
       </div>
     </header>

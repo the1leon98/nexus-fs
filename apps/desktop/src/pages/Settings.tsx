@@ -655,9 +655,9 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
       <h1 className="sr-only">Settings</h1>
       <nav
         aria-label="Settings sections"
-        className="flex w-56 flex-none flex-col gap-1 border-r border-border-subtle bg-bg-window px-4 py-6"
+        className="flex w-[220px] flex-none flex-col gap-0.5 border-r border-border-subtle bg-bg-window px-2.5 py-[22px]"
       >
-        <span className="mb-3 px-2 text-sm text-text-faint">Settings</span>
+        <span className="px-2.5 pb-2 text-md font-medium text-text-placeholder">Settings</span>
         {sections.map((entry) => {
           const active = section === entry.id;
           return (
@@ -666,7 +666,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => setSection(entry.id)}
-              className={`relative flex h-10 items-center rounded-lg px-3 text-left text-base ${
+              className={`relative flex h-[34px] items-center rounded-md px-2.5 text-left text-body ${
                 active
                   ? "bg-surface-selected text-text-primary"
                   : "text-text-tertiary hover:bg-surface-hover hover:text-text-primary"
@@ -675,7 +675,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
               {active ? (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-2 h-6 w-[3px] rounded-r-2xs bg-accent-default shadow-[0_0_10px_1px_var(--nx-color-accent-glow)]"
+                  className="absolute -left-2.5 top-[9px] h-4 w-[3px] rounded-r-2xs bg-accent-default shadow-accent-bar"
                 />
               ) : null}
               {entry.label}
@@ -684,10 +684,10 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
         })}
       </nav>
 
-      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+      <div className="min-w-0 flex-1 overflow-y-auto px-8 pb-8 pt-6 [&>section]:max-w-[820px]">
         {section === "agents" ? (
           <section aria-label="AI agents">
-            <h2 className="m-0 text-2xl font-semibold tracking-[-0.01em] text-text-primary">
+            <h2 className="m-0 text-xl font-semibold text-text-primary">
               AI agents
             </h2>
             <p className="mb-0 mt-1 text-base text-text-subtle">
@@ -794,16 +794,16 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                         setMessage(null);
                         setAgentsError(null);
                       }}
-                      className={`flex flex-col gap-2 rounded-xl border p-4 text-left ${
+                      className={`flex flex-col gap-2 rounded-xl border p-3.5 text-left ${
                         active
-                          ? "border-accent-tint-border bg-surface-card"
-                          : "border-border-default bg-surface-card hover:border-border-strong"
+                          ? "border-border-card-selected bg-surface-menu-hover"
+                          : "border-border-default bg-surface-card hover:border-border-selected"
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
                         <Avatar initial={initial} label={profile.display_name} />
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-base font-semibold text-text-primary">
+                          <span className="truncate text-body font-semibold text-text-primary">
                             {profile.display_name}
                           </span>
                           <span className="truncate text-sm text-text-faint">
@@ -907,7 +907,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                 </div>
 
                 <div className="mt-3 overflow-hidden rounded-xl border border-border-default bg-surface-panel">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 border-b border-border-subtle px-4 py-2 text-sm text-text-faint">
+                  <div className="grid h-9 grid-cols-[minmax(0,1fr)_340px] items-center gap-4 border-b border-border-default bg-surface-header px-4 text-md text-text-faint">
                     <span>Folder</span>
                     <span>Access</span>
                   </div>
@@ -926,12 +926,14 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                       return (
                         <div
                           key={root.root_id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border-subtle px-4 py-3 last:border-b-0"
+                          className="grid min-h-[50px] grid-cols-[minmax(0,1fr)_340px] items-center gap-4 border-b border-border-subtle px-4 last:border-b-0"
                         >
-                          <span className="flex min-w-0 items-center gap-2 text-base text-text-secondary">
+                          <span className="flex min-w-0 items-center gap-2.5 text-body text-text-primary">
                             <Folder
                               size={16}
-                              strokeWidth={1.75}
+                              strokeWidth={1.6}
+                              fill="currentColor"
+                              fillOpacity={0.35}
                               aria-hidden="true"
                               className="flex-none text-text-faint"
                             />
@@ -940,7 +942,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                           <div
                             role="group"
                             aria-label={`Access for ${root.display_name}`}
-                            className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+                            className="flex w-max items-center rounded-lg border border-border-default bg-surface-code p-[3px]"
                           >
                             {ACCESS_LEVELS.map((option) => (
                               <button
@@ -955,7 +957,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                                     option.id,
                                   )
                                 }
-                                className={`h-7 rounded-md px-2.5 text-sm ${
+                                className={`h-[26px] whitespace-nowrap rounded-sm px-[11px] text-md ${
                                   level === option.id
                                     ? "bg-surface-hover-strong text-text-primary"
                                     : "text-text-faint hover:text-text-secondary"
@@ -971,7 +973,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                   )}
                 </div>
 
-                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-border-default bg-surface-card px-4 py-3 text-base text-text-secondary">
+                <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-border-default bg-surface-header px-3.5 py-3 text-base leading-normal text-text-tertiary">
                   <Lock
                     size={16}
                     strokeWidth={1.75}
@@ -991,7 +993,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
 
         {section === "storage" ? (
           <section aria-label="Storage areas">
-            <h2 className="m-0 text-2xl font-semibold tracking-[-0.01em]">
+            <h2 className="m-0 text-xl font-semibold">
               Storage areas
             </h2>
             <p className="mb-0 mt-1 text-base text-text-subtle">
@@ -1132,7 +1134,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
 
         {section === "providers" ? (
           <section aria-label="AI providers">
-            <h2 className="m-0 text-2xl font-semibold tracking-[-0.01em]">
+            <h2 className="m-0 text-xl font-semibold">
               AI providers
             </h2>
             <p className="mb-0 mt-1 text-base text-text-subtle">
@@ -1195,10 +1197,10 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                         setProviderMessage(null);
                         setProvidersError(null);
                       }}
-                      className={`flex flex-col gap-2 rounded-xl border p-4 text-left ${
+                      className={`flex flex-col gap-2 rounded-xl border p-3.5 text-left ${
                         active
-                          ? "border-accent-tint-border bg-surface-card"
-                          : "border-border-default bg-surface-card hover:border-border-strong"
+                          ? "border-border-card-selected bg-surface-menu-hover"
+                          : "border-border-default bg-surface-card hover:border-border-selected"
                       }`}
                     >
                       <span className="flex items-center gap-2">
@@ -1491,7 +1493,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
 
         {section === "security" ? (
           <section aria-label="Security and backup">
-            <h2 className="m-0 text-2xl font-semibold tracking-[-0.01em]">
+            <h2 className="m-0 text-xl font-semibold">
               Security &amp; backup
             </h2>
             <p className="mb-0 mt-2 text-base text-text-subtle">

@@ -285,7 +285,7 @@ export function Sidebar({
               >
                 <span
                   aria-hidden="true"
-                  className={`mx-1 block h-2 w-2 rounded-2xs ${tag.color ? "" : "bg-tag-gray"}`}
+                  className={`mx-1 block h-2 w-2 rounded-full ${tag.color ? "" : "bg-tag-gray"}`}
                   style={tag.color ? { backgroundColor: tag.color } : undefined}
                 />
                 <span className="min-w-0 flex-1 truncate">{tag.name}</span>
@@ -456,7 +456,7 @@ function TreeRow({
         {current ? (
           <span
             aria-hidden="true"
-            className="absolute -left-2.5 top-2 h-4 w-[3px] rounded-r-2xs bg-accent-default shadow-[0_0_10px_1px_var(--nx-color-accent-glow)]"
+            className="absolute -left-2.5 top-2 h-4 w-[3px] rounded-r-2xs bg-accent-default shadow-accent-bar"
           />
         ) : null}
         <button

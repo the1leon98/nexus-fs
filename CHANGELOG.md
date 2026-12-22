@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Explorer table, the grid, the details panel and Activity follow the design as well (S8-13). The details panel lists the
   enabled agents with their real rights in the storage area, **Manage** opens Settings → AI agents, and a file that an
   agent wants to change is marked with "needs approval" until you decide.
+- Search, AI Workspace, Settings, toolbar and window frame follow the design (S8-13). In Search every type is ticked while
+  no type filter is set; the first click narrows the results to that type. The status bar starts next to the sidebar.
 - The card "Waiting for approval" on Home shows the real number of pending approvals and the agents. Before, it always
   showed 0. **Review changes** opens Activity.
 - The programs no longer need the Visual C++ runtime (BUG-015): `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` did not start on

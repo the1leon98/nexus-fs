@@ -349,10 +349,10 @@ function ShellLayout() {
                   />
                 </main>
               </div>
+              {reachable ? null : <ServiceBanner onRetry={retryService} />}
+              <StatusBar onOpenActivity={() => navigate("activity")} />
             </div>
           </div>
-          {reachable ? null : <ServiceBanner onRetry={retryService} />}
-          <StatusBar onOpenActivity={() => navigate("activity")} />
         </div>
       </div>
     </div>
