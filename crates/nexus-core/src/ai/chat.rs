@@ -215,13 +215,15 @@ async fn start_chat(
             };
             match chunk {
                 Some(ChatChunk::Delta { delta }) => {
-                    if *cancel_rx.borrow() {
+                    let emitted = state.emit_if_active(owner, &cleanup_id, || {
+                        events.send(Event::AiChunk {
+                            request_id: request_id.clone(),
+                            delta,
+                        });
+                    });
+                    if !emitted {
                         break None;
                     }
-                    events.send(Event::AiChunk {
-                        request_id: request_id.clone(),
-                        delta,
-                    });
                 }
                 Some(ChatChunk::Done { usage }) => {
                     break Some(Event::AiDone {

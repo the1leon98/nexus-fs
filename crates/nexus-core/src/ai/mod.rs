@@ -223,6 +223,27 @@ impl AiState {
         owns_request
     }
 
+    /// Runs `emit` while holding the chat lock, only when the request is still active.
+    ///
+    /// `cancel_chat` removes the entry under the same lock before `ai.cancel` sends `CANCELLED`, so
+    /// no `ai.chunk` can follow the cancellation. Returns `false` when nothing was emitted.
+    pub(crate) fn emit_if_active(
+        &self,
+        session: SessionId,
+        request_id: &str,
+        emit: impl FnOnce(),
+    ) -> bool {
+        let chats = lock(&self.chats);
+        let active = chats
+            .active
+            .get(request_id)
+            .is_some_and(|active| active.owner == session);
+        if active {
+            emit();
+        }
+        active
+    }
+
     /// Cancels an active chat request of this session, from the reservation on.
     ///
     /// Returns `true` when this session owned the request and it was marked for cancellation.
@@ -847,6 +868,19 @@ mod tests {
         assert!(is_loopback_url("https://localhost"));
         assert!(is_loopback_url("http://[::1]"));
         assert!(!is_loopback_url("https://api.example.com"));
+    }
+
+    #[test]
+    fn no_chunk_is_emitted_once_the_request_is_cancelled() {
+        let state = Arc::new(AiState::new());
+        let session = SessionId::new();
+        let reservation = state.reserve_chat(session, "r1").expect("reserved");
+        let mut emitted = 0;
+        assert!(state.emit_if_active(session, "r1", || emitted += 1));
+        assert!(state.cancel_chat(session, "r1"));
+        assert!(!state.emit_if_active(session, "r1", || emitted += 1));
+        assert_eq!(emitted, 1);
+        drop(reservation);
     }
 
     #[test]
