@@ -541,7 +541,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 | O-03 | Code-Signing für Installer | **entschieden: keine Code-Signatur in 0.1.0** (D-150) | – |
 | O-05 | nexusd bei Windows-Anmeldung starten? | aus (Start bei Bedarf) / an (Index immer aktuell) | Sprint 6 |
 | O-06 | Netzlaufwerke als Root | Empfehlung: nicht in v0.1 | – |
-| O-07 | **Lizenz** | entschieden: vorerst keine Lizenz (alle Rechte vorbehalten); MIT später möglich – Projektinhaber, 2026-12-05 | – |
+| O-07 | **Lizenz** | entschieden: eigene Lizenz (`LICENSE`), kostenlose private und kommerzielle Nutzung, keine Weitergabe, übrige Rechte vorbehalten; eine offene Lizenz bleibt später möglich – Projektinhaber, 2026-12-22 | – |
 | O-08 | Telemetrie | Empfehlung: keine | – |
 | O-10 | Name/Branding (Logo, Icon) | — | Sprint 8 |
 | O-11 | Sprache der öffentlichen Doku | README englisch (umgesetzt); Architektur-Docs vorerst deutsch, Übersetzung empfohlen, sobald sie stabil sind (nach Sprint 2) | nach Sprint 2 |

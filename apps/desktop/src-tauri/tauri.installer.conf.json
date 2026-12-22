@@ -6,7 +6,9 @@
       "binaries/nexus",
       "binaries/nexus-mcp"
     ],
+    "licenseFile": "../../../LICENSE",
     "resources": {
+      "../../../LICENSE": "LICENSE.txt",
       "../../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     }
   }

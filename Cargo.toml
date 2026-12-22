@@ -25,7 +25,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-# No license for now (O-07); all rights reserved. See docs/decisions/DECISIONS.md.
+# Free to use, all other rights reserved (O-07). See LICENSE.
 license = "UNLICENSED"
 
 [workspace.dependencies]

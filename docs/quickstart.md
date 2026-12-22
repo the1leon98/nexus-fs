@@ -29,7 +29,7 @@ as "Windows protected your PC" or "Microsoft Defender SmartScreen prevented an u
 from starting". Confirm the checksum first, then choose **More info → Run anyway** if you trust the
 package.
 
-1. Double-click `NEXUS-FS_0.1.0_x64-setup.exe` and follow the wizard. No administrator prompt
+1. Double-click `NEXUS-FS_0.1.0_x64-setup.exe` and follow the wizard. It shows the license first. No administrator prompt
    appears: the installer always installs for the current Windows user in
    `%LOCALAPPDATA%\NEXUS FS`.
 2. Start **NEXUS FS** from the Start menu or the desktop shortcut.

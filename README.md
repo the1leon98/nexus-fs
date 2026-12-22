@@ -208,7 +208,10 @@ the program files, shortcuts and its **Installed apps** entry; it keeps `%USERPR
 
 ## License
 
-To be decided before the first release. Until a license file is added, all rights are reserved.
+NEXUS FS is free to use, privately and commercially. Distributing it or modified versions of it is not permitted
+without permission; all other rights are reserved. The full terms are in [`LICENSE`](LICENSE). This is not an
+open-source license. The bundled third-party packages keep their own licenses, see
+[`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
 
 ## Author
 
