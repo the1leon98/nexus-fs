@@ -253,3 +253,29 @@ entfernt (siehe [Installieren](../install.md#credential-manager-entries)).
   **erfüllt** mit den Einschränkungen in R-03 (SmartScreen-Warnung nicht auslösbar) und R-04
   (nativer Ordnerdialog nicht automatisiert, Speicherbereich über den App-Host angelegt).
 - `scripts/check.ps1` auf dem Stand dieses Durchlaufs: alle Schritte grün.
+
+## 10. Durchlauf 2026-12-22, zweiter Lauf (nach S8-13)
+
+Nach dem ersten Durchlauf kamen die Angleichung an das Design, das App-Symbol und die Korrekturen BUG-015 bis BUG-017 hinzu.
+Deshalb wurde der Installer neu gebaut und geprüft. Dieser Installer wird veröffentlicht.
+
+- Gebaut aus Commit `8a9d46f` („S8-13: show hidden characters, refuse them from agents and block navigation“). Danach
+  änderten sich nur dieser Testplan, das Changelog und die Screenshots.
+- `NEXUS FS_0.1.0_x64-setup.exe`, 10.516.029 Bytes
+- SHA-256: `37ec9d622a415f6458b7c3978509dcbc5b1d50be75cbe128e068f52f8546cd97`
+
+| Prüfung | Umgebung | Ergebnis |
+|---|---|---|
+| Installation und Start ohne Visual-C++-Laufzeit (BUG-015) | frische Windows Sandbox ohne Netz | bestanden |
+| Schutzliste, Verknüpfungen, Pfade außerhalb des Bereichs | Sandbox | 11 von 11 |
+| Freigabe nach Änderung von außen, Aufruflimit | Sandbox | bestanden |
+| Rückgängig durch Agenten (Freigabe, Ablehnung, Rechteentzug, fremder Agent, doppelt) | Sandbox | 12 von 12 |
+| Laufende Oberfläche: Markup als Text, gesperrte Host-Befehle, CSP, Navigation (BUG-016, BUG-017) | Sandbox | bestanden |
+| Fenster bleibt über der Taskleiste, auch nach Neustart | Sandbox, 1520×919 | bestanden |
+| Testplan Sprint 6 | installierte App, Windows 11 | 15 von 15 |
+| Testplan Sprint 7 mit lokalem Modell | installierte App, Windows 11 | 18 von 18 |
+| Markdown-Vorschau zeigt Markup als Text | installierte App | bestanden |
+| R-01, R-02, R-03 (Signatur), R-11 (`status`), R-12, R-13, R-14 | installierte App | bestanden |
+
+Nicht geprüft: Versand an einen echten Cloud-Anbieter (als experimentell gekennzeichnet), Abmelden von Windows bei laufendem
+Dienst, Wechseldatenträger, Tausende gleichzeitige Verbindungen, Speichermangel und kurze 8.3-Namen.

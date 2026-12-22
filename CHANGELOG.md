@@ -4,7 +4,7 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
-## [0.1.0] - 2026-12-22
+## [0.1.0] - 2026-12-23
 
 ### Added
 - Closer to the approved design (S8-13): folder cards, icon rail, section counters, status bar and Home use the measures and
