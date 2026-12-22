@@ -381,6 +381,31 @@ mod tests {
         );
     }
 
+    /// A target that appears between the check and the rename of `write_new` is never replaced:
+    /// the rename without the replace flag fails with `AlreadyExists` and the content stays.
+    #[test]
+    fn rename_without_replace_keeps_a_target_that_appeared_after_the_check() {
+        let temp = tempfile::tempdir().unwrap();
+        let base =
+            canonical_dir(&crate::NormalizedPath::parse(temp.path().to_str().unwrap()).unwrap())
+                .unwrap();
+        let folder = PathBuf::from(base.as_str());
+        let root = RootHandle::open(&base).unwrap();
+        let dir = root.scope("", Links::Deny).unwrap();
+
+        assert!(existing_target(&dir, "late.txt").unwrap().is_none());
+        let parent = writable_dir(&dir).unwrap();
+        let (temp_file, _) = write_temp(&dir, "late.txt", b"NEXUS").unwrap();
+        std::fs::write(folder.join("late.txt"), b"USER").unwrap();
+
+        let error: FsError = handle::rename_entry(&temp_file, &parent, "late.txt", false)
+            .unwrap_err()
+            .into();
+        assert!(matches!(error, FsError::AlreadyExists), "{error:?}");
+        assert_eq!(std::fs::read(folder.join("late.txt")).unwrap(), b"USER");
+        handle::delete_entry(&temp_file).unwrap();
+    }
+
     /// A user file that only contains the marker in its name is not a NEXUS temp file and must
     /// never be deleted by the cleanup (D-142).
     #[test]
