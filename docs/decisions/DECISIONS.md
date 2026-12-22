@@ -528,7 +528,7 @@ Siehe TESTING.md 2. Playwright gegen Vite mit Mock-Transport; wenige E2E per CDP
 - **Kontext:** Das Senden an einen echten Cloud-Anbieter (S7-05 Teil 2) wurde nicht geprüft. Die Sperren und der Bestätigungsdialog sind geprüft, lokale Modelle über Ollama auch.
 - **Entscheidung:** 0.1.0 liefert Cloud-Anbieter aus, kennzeichnet sie aber in App, README und Anleitung als experimentell. Technisch ändert sich nichts, alle drei Schlüssel (D-146) gelten weiter. Die Kennzeichnung entfällt, sobald S7-05 Teil 2 bestanden ist.
 - **Begründung:** Ein ungeprüfter Weg soll nicht als fertig gelten. Ein Test durch den Projektinhaber würde das Release sonst aufhalten.
-- Entschieden von/am: Claude (Lead Architect) im Auftrag des Projektinhabers (Leon), 2026-12-22.
+- Entschieden am 2026-12-22 im Auftrag des Projektinhabers (Leon).
 
 ---
 

@@ -37,12 +37,12 @@ Durchlauf für 0.1.0 ist unten in Abschnitt 9 festgehalten.
 
 ### R-01 – Prüfsumme prüfen
 
-1. Öffnen Sie PowerShell im Ordner mit `NEXUS FS_0.1.0_x64-setup.exe` und der `.sha256`-Datei.
+1. Öffnen Sie PowerShell im Ordner mit `NEXUS-FS_0.1.0_x64-setup.exe` und der `.sha256`-Datei.
 2. Führen Sie aus:
 
    ```powershell
-   (Get-FileHash '.\NEXUS FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
-   Get-Content '.\NEXUS FS_0.1.0_x64-setup.exe.sha256'
+   (Get-FileHash '.\NEXUS-FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
+   Get-Content '.\NEXUS-FS_0.1.0_x64-setup.exe.sha256'
    ```
 
 **Erwartet:** Der Hash von `Get-FileHash` ist gleich dem ersten Wert in der `.sha256`-Datei

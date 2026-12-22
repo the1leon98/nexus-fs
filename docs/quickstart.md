@@ -9,14 +9,14 @@ and removes the program again. It needs no development tools. The detailed refer
 
 The release package contains two files:
 
-- `NEXUS FS_0.1.0_x64-setup.exe`
-- `NEXUS FS_0.1.0_x64-setup.exe.sha256`
+- `NEXUS-FS_0.1.0_x64-setup.exe`
+- `NEXUS-FS_0.1.0_x64-setup.exe.sha256`
 
 Open PowerShell in the folder that contains both files and compare the checksums:
 
 ```powershell
-(Get-FileHash '.\NEXUS FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
-Get-Content '.\NEXUS FS_0.1.0_x64-setup.exe.sha256'
+(Get-FileHash '.\NEXUS-FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
+Get-Content '.\NEXUS-FS_0.1.0_x64-setup.exe.sha256'
 ```
 
 The hash from `Get-FileHash` must match the first value in the `.sha256` file (the file contains
@@ -29,7 +29,7 @@ as "Windows protected your PC" or "Microsoft Defender SmartScreen prevented an u
 from starting". Confirm the checksum first, then choose **More info → Run anyway** if you trust the
 package.
 
-1. Double-click `NEXUS FS_0.1.0_x64-setup.exe` and follow the wizard. No administrator prompt
+1. Double-click `NEXUS-FS_0.1.0_x64-setup.exe` and follow the wizard. No administrator prompt
    appears: the installer always installs for the current Windows user in
    `%LOCALAPPDATA%\NEXUS FS`.
 2. Start **NEXUS FS** from the Start menu or the desktop shortcut.
