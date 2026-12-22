@@ -10,7 +10,7 @@ import {
   Info,
   Pencil,
   Pin,
-  Sparkles,
+  Sparkle,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -53,7 +53,7 @@ interface MenuItem {
 const fileItems: readonly MenuItem[] = [
   { label: "Open", icon: FolderOpen, shortcut: "Enter" },
   { label: "Open with…", icon: AppWindow },
-  { label: "Add to AI context", icon: Sparkles },
+  { label: "Add to AI context", icon: Sparkle },
   { label: "Share with agent…", icon: Bot },
   { label: "Rename", icon: Pencil, shortcut: "F2" },
   { label: "Copy", icon: Copy, shortcut: "Ctrl C" },

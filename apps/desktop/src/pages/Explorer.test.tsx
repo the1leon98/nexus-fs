@@ -69,7 +69,7 @@ describe("ExplorerPage", () => {
     expect(details.textContent).toContain("Select a file to see its details.");
 
     fireEvent.click(rowFor("Brand Guidelines v4.docx"));
-    expect(within(details).getByText("Brand Guidelines v4.docx")).toBeTruthy();
+    expect(within(details).getByRole("heading", { name: "Brand Guidelines v4.docx" })).toBeTruthy();
     expect(
       await within(details).findByText(
         "D:\\NEXUS Demo\\Projects\\Brand Guidelines v4.docx",
@@ -111,7 +111,7 @@ describe("ExplorerPage", () => {
     expect(rowFor("Campaign Brief Q1.pdf").getAttribute("aria-selected")).toBe(
       "true",
     );
-    expect(within(details).getByText("Campaign Brief Q1.pdf")).toBeTruthy();
+    expect(within(details).getByRole("heading", { name: "Campaign Brief Q1.pdf" })).toBeTruthy();
 
     fireEvent.click(rowFor("color-tokens.json"), { ctrlKey: true });
     expect(within(details).getByText(/2 files selected/)).toBeTruthy();

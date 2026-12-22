@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.1.0] - 2026-12-22
 
 ### Added
+- Closer to the approved design (S8-13): folder cards, icon rail, section counters, status bar and Home use the measures and
+  colours of the design; file names in the details panel show the extension in the colour of the type.
+- The card "Waiting for approval" on Home shows the real number of pending approvals and the agents. Before, it always
+  showed 0. **Review changes** opens Activity.
+- The programs no longer need the Visual C++ runtime (BUG-015): `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` did not start on
+  a fresh Windows 11 without `VCRUNTIME140.dll`. The runtime is linked statically and `scripts/build-installer.ps1` checks it.
 - Quickstart and release documents (S8-07): `docs/quickstart.md` walks through checksum, SmartScreen,
   installation, first storage area, connecting an agent and uninstalling;
   `docs/test-plans/release-0.1.0-manual.md` is the manual test plan for the installed app and records

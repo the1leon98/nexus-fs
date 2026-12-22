@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import type { MouseEvent } from "react";
-import { FolderPlus } from "lucide-react";
+import { ChevronRight, FolderPlus } from "lucide-react";
 import type { FolderCardData, FolderColor } from "../demo/demoData";
 import type { UiColor } from "../generated/protocol";
+import { Avatar } from "../components/Avatar";
 import { ContextMenu } from "../components/ContextMenu";
 import { FolderCard } from "../components/FolderCard";
 import { Toast } from "../components/Toast";
 import { useUiData } from "../app/uiData";
+import { useApprovals } from "../data/useApprovals";
 import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
 import { useFolderSummaries, summaryKey } from "../data/useFolderSummaries";
@@ -14,7 +16,7 @@ import { useDisplayName } from "../data/useSettings";
 import { recoveryHasActivity, recoverySummary, useRecoveryNotice } from "../data/useRecoveryNotice";
 import { describeError } from "../lib/errors";
 import { operationStatusLabel } from "../lib/operationText";
-import { operationTimeLabel } from "../lib/operations";
+import { operationClockLabel, operationTimeLabel } from "../lib/operations";
 
 /** Greeting depends on the local hour (UI_SPEC.md 4.1). */
 export function greetingForHour(hour: number): string {
@@ -66,8 +68,22 @@ export function formatOpenedAgo(unixMs: number, now = Date.now()): string {
   return `${days} days ago`;
 }
 
+/** "You" for the person, otherwise the identifier of the agent. */
+export function actorName(principal: string): string {
+  return principal.startsWith("user:") ? "You" : principal.replace(/^agent:/, "");
+}
+
+/** Clock time for today, otherwise the short date, so the column stays narrow. */
+export function shortTimeLabel(createdAt: number, now: Date): string {
+  const date = new Date(createdAt);
+  return date.toDateString() === now.toDateString()
+    ? operationClockLabel(createdAt)
+    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
+}
+
 interface HomePageProps {
   readonly onOpenFolder: () => void;
+  readonly onOpenActivity: () => void;
 }
 
 interface HomeMenu {
@@ -87,10 +103,11 @@ interface HomeToast {
 }
 
 /** Home with pinned folders, recently opened folders and the activity overview (UI_SPEC.md 4.1). */
-export function HomePage({ onOpenFolder }: HomePageProps) {
+export function HomePage({ onOpenFolder, onOpenActivity }: HomePageProps) {
   const workspace = useWorkspace();
   const ui = useUiData();
   const operations = useOperations();
+  const { approvals, pendingCount } = useApprovals();
   const now = new Date();
   const displayName = useDisplayName();
   const recovery = useRecoveryNotice();
@@ -203,13 +220,14 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
 
   const pinnedCards = cardsFor(pinned, "pinned");
   const recentCards = cardsFor(recent, "recent");
-  const recentOperations = operations.history.slice(0, 3);
+  const recentOperations = operations.history.slice(0, 4);
+  const waitingAgents = [...new Set(approvals.map((entry) => actorName(entry.requested_by)))];
 
   return (
-    <div className="h-full overflow-y-auto px-7 py-6">
+    <div className="h-full min-w-0 flex-1 overflow-y-auto px-7 pb-8 pt-7">
       <h1 className="sr-only">Home</h1>
-      <p className="m-0 text-base text-text-subtle">{formatHomeDate(now)}</p>
-      <p className="mb-0 mt-1 text-3xl font-semibold tracking-[-0.02em] text-text-primary">
+      <p className="m-0 text-base text-text-faint">{formatHomeDate(now)}</p>
+      <p className="mb-0 mt-1 text-3xl font-semibold tracking-[-0.015em] text-text-primary">
         {greetingLine(now.getHours(), displayName)}
       </p>
 
@@ -248,6 +266,7 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
             <FolderCard
               key={card.id}
               folder={card}
+              size="large"
               onOpen={() => openEntry(rootId, relPath)}
               onContextMenu={(_, event) =>
                 openMenu(event, {
@@ -277,6 +296,7 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
             <FolderCard
               key={card.id}
               folder={card}
+              size="large"
               onOpen={() => openEntry(rootId, relPath)}
               onContextMenu={(_, event) =>
                 openMenu(event, {
@@ -294,42 +314,76 @@ export function HomePage({ onOpenFolder }: HomePageProps) {
       )}
 
       <SectionTitle title="Activity" />
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
-        <div className="flex flex-col gap-2 rounded-xl border border-border-default bg-surface-card p-4">
-          <span className="flex items-center gap-2 text-base text-text-subtle">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="flex flex-col rounded-xl border border-border-default bg-surface-card p-5">
+          <span className="flex items-center gap-2 text-base text-text-muted">
             <span
               aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full bg-accent-default"
+              className={`h-1.5 w-1.5 rounded-full ${
+                pendingCount > 0 ? "bg-accent-default shadow-accent-dot" : "bg-text-placeholder"
+              }`}
             />
             Waiting for approval
           </span>
-          <span className="text-3xl font-semibold text-text-primary">0</span>
-          <span className="text-base text-text-faint">Nothing pending</span>
+          <span className="mt-2.5 text-4xl font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+            {pendingCount}
+          </span>
+          <span className="mt-0.5 text-base text-text-muted">
+            {pendingCount === 0 ? "Nothing to review" : `From ${waitingAgents.join(", ")}`}
+          </span>
+          {pendingCount > 0 ? (
+            <button
+              type="button"
+              onClick={onOpenActivity}
+              className="mt-[18px] flex h-[34px] items-center gap-[7px] self-start rounded-lg border-0 bg-accent-button px-3.5 text-base font-semibold text-text-strong hover:bg-accent-default"
+            >
+              Review changes
+              <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
-        <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-border-default bg-surface-panel px-4 py-3">
+        <div className="overflow-hidden rounded-xl border border-border-default bg-surface-panel">
           {recentOperations.length === 0 ? (
-            <span className="text-base text-text-placeholder">
+            <p className="m-0 px-4 py-6 text-base text-text-placeholder">
               No operations yet. File actions you make in NEXUS appear here.
-            </span>
+            </p>
           ) : (
-            recentOperations.map((entry) => (
-              <div
-                key={entry.op_id}
-                className="flex items-baseline gap-3 border-b border-border-subtle pb-2 last:border-b-0 last:pb-0"
-              >
-                <span className="w-24 flex-none text-sm text-text-faint">
-                  {operationTimeLabel(entry.created_at, now)}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-base text-text-secondary" title={entry.summary}>
-                  {entry.summary}
-                </span>
-                <span className="flex-none text-sm text-text-faint">
-                  {operationStatusLabel(entry.status)}
-                </span>
-              </div>
-            ))
+            recentOperations.map((entry) => {
+              const actor = actorName(entry.principal);
+              return (
+                <div
+                  key={entry.op_id}
+                  className="grid h-[46px] grid-cols-[48px_28px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border-subtle px-4"
+                >
+                  <span
+                    className="text-md text-text-faint"
+                    title={operationTimeLabel(entry.created_at, now)}
+                  >
+                    {shortTimeLabel(entry.created_at, now)}
+                  </span>
+                  <Avatar
+                    initial={actor === "You" ? "L" : actor.charAt(0).toUpperCase()}
+                    label={actor}
+                    className="!h-[26px] !w-[26px] !rounded-md"
+                  />
+                  <span className="truncate text-body text-text-secondary" title={entry.summary}>
+                    {entry.summary}
+                  </span>
+                  <span className="text-sm text-text-faint">
+                    {entry.status === "succeeded" ? null : operationStatusLabel(entry.status)}
+                  </span>
+                </div>
+              );
+            })
           )}
+          <button
+            type="button"
+            onClick={onOpenActivity}
+            className="flex h-10 w-full items-center border-0 bg-transparent px-4 text-base text-text-muted hover:bg-surface-input hover:text-text-primary"
+          >
+            Open full history
+          </button>
         </div>
       </div>
 
@@ -388,12 +442,10 @@ function EmptyFolderHint({
 
 function SectionTitle({ title, count }: { title: string; count?: number }) {
   return (
-    <div className="mb-3 mt-6 flex items-center gap-2">
+    <div className="mb-3 mt-7 flex items-center gap-1">
       <h2 className="m-0 text-lg font-semibold text-text-primary">{title}</h2>
       {count === undefined ? null : (
-        <span className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint">
-          {count}
-        </span>
+        <span className="text-lg font-medium text-text-placeholder">{count}</span>
       )}
     </div>
   );

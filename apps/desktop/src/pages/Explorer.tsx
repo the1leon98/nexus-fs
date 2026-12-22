@@ -1134,10 +1134,10 @@ export function ExplorerPage({
   return (
     <div className="flex min-h-0 flex-1">
       <div
-        className="min-w-0 flex-1 overflow-y-auto px-7 py-6"
+        className="min-w-0 flex-1 overflow-y-auto px-7 pb-8 pt-6"
         onScroll={handleScroll}
       >
-        <div className="flex items-start gap-4">
+        <div className="flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="m-0 text-2xl font-semibold tracking-[-0.01em] text-text-primary">
               {currentFolderName}
@@ -1153,11 +1153,11 @@ export function ExplorerPage({
             </p>
           </div>
 
-          <div className="flex flex-none items-center gap-2">
+          <div className="flex flex-none items-center gap-3">
             <div
               role="group"
               aria-label="View"
-              className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+              className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-[3px]"
             >
               <ViewButton
                 label="List"
@@ -1177,7 +1177,7 @@ export function ExplorerPage({
             <button
               type="button"
               onClick={() => setNewFolderOpen(true)}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              className="flex h-[34px] items-center gap-[7px] rounded-lg border border-border-strong bg-surface-input px-3 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
               <FolderPlus size={15} strokeWidth={1.75} aria-hidden="true" />
               New folder
@@ -1185,7 +1185,7 @@ export function ExplorerPage({
             <button
               type="button"
               onClick={showUnavailable}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-medium text-text-strong hover:brightness-110"
+              className="flex h-[34px] items-center gap-[7px] rounded-lg border border-accent-button bg-accent-button px-3.5 text-base font-semibold text-text-strong hover:brightness-110"
             >
               <Upload size={15} strokeWidth={1.75} aria-hidden="true" />
               Upload
@@ -1565,11 +1565,9 @@ function SectionTitle({
   right?: ReactNode;
 }) {
   return (
-    <div className="mb-3 mt-6 flex items-center gap-2">
+    <div className="mb-3 mt-7 flex items-center gap-2 first-of-type:mt-6">
       <h2 className="m-0 text-lg font-semibold text-text-primary">{title}</h2>
-      <span className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint">
-        {count}
-      </span>
+      <span className="-ml-1 text-lg font-medium text-text-placeholder">{count}</span>
       <span className="flex-1" />
       {right}
     </div>

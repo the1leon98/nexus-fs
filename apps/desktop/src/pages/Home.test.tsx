@@ -58,8 +58,9 @@ describe("HomePage", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shows pinned and recent folders from the core and keeps Activity honest", async () => {
-    renderWithWorkspace(<HomePage onOpenFolder={vi.fn()} />);
+  it("shows pinned and recent folders from the core and the approvals that wait", async () => {
+    const onOpenActivity = vi.fn();
+    renderWithWorkspace(<HomePage onOpenFolder={vi.fn()} onOpenActivity={onOpenActivity} />);
 
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Pinned" })).toBeTruthy();
@@ -72,13 +73,17 @@ describe("HomePage", () => {
     expect((await screen.findAllByText("Logos")).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/Opened /).length).toBeGreaterThan(0);
 
-    expect(screen.getByText("Nothing pending")).toBeTruthy();
+    // The card counts the pending approvals of the core instead of showing a fixed number.
+    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    expect(onOpenActivity).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText(/^From /)).toBeTruthy();
     expect(await screen.findByText(/Rename Invoice_HS-2026-014\.pdf/)).toBeTruthy();
   });
 
   it("opens a pinned folder and asks the shell to show the Explorer", async () => {
     const onOpenFolder = vi.fn();
-    renderWithWorkspace(<HomePage onOpenFolder={onOpenFolder} />);
+    renderWithWorkspace(<HomePage onOpenFolder={onOpenFolder} onOpenActivity={vi.fn()} />);
 
     const logos = await screen.findAllByText("Logos");
     const card = logos[0]?.closest("button");

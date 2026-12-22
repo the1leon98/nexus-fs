@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, Lock, Plus, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Lock, Plus, Sparkle, Square, X } from "lucide-react";
 import type {
   AiChatMessageDto,
   AiContextFileRef,
@@ -446,7 +446,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
           {messages.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border-strong bg-surface-card text-text-faint">
-                <Sparkles size={18} strokeWidth={1.75} aria-hidden="true" />
+                <Sparkle size={18} strokeWidth={1.75} aria-hidden="true" />
               </span>
               <p className="m-0 text-lg font-semibold text-text-secondary">
                 Talk to a local or cloud model
@@ -470,7 +470,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               ) : (
                 <div key={message.id} className="flex max-w-[85%] items-start gap-3">
                   <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-border-strong bg-surface-card text-text-faint">
-                    <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <Sparkle size={14} strokeWidth={1.75} aria-hidden="true" />
                   </span>
                   <div className="flex min-w-0 flex-col gap-1">
                     {message.providerLabel !== undefined ? (

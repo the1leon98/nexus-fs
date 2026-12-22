@@ -129,7 +129,7 @@ export function StatusBar({
     <footer className="flex h-statusbar flex-none items-center gap-[18px] border-t border-border-subtle bg-bg-chrome px-4 text-sm text-text-faint">
       <span className="whitespace-nowrap">{counterLabel}</span>
       {selectionLabel === null ? null : (
-        <span className="hidden whitespace-nowrap text-text-muted xl:inline">{selectionLabel}</span>
+        <span className="hidden whitespace-nowrap text-text-secondary xl:inline">{selectionLabel}</span>
       )}
       <span className="flex-1" />
       <span className="hidden items-center gap-1.5 whitespace-nowrap lg:flex">
@@ -140,11 +140,11 @@ export function StatusBar({
           type="button"
           onClick={onOpenActivity}
           disabled={onOpenActivity === undefined}
-          className="flex items-center gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 text-sm text-text-muted hover:text-text-primary disabled:pointer-events-none"
+          className="flex items-center gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 text-sm text-text-secondary hover:text-text-primary disabled:pointer-events-none"
         >
           <span
             aria-hidden="true"
-            className="h-1.5 w-1.5 rounded-full bg-status-danger"
+            className="h-1.5 w-1.5 rounded-full bg-status-danger shadow-accent-dot"
           />
           {pendingCount} awaiting approval
         </button>

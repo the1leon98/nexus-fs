@@ -19,6 +19,8 @@
   --nx-color-border-subtle: #1C1C1C;
   --nx-color-border-default: #1E1E1E;
   --nx-color-border-strong: #2A2A2A;
+  --nx-color-border-selected: #333333;
+  --nx-color-border-glass: rgba(255,255,255,.14);
   --nx-color-text-primary: #EDEDED;
   --nx-color-text-strong: #FFFFFF;
   --nx-color-text-secondary: #CFCFCF;
@@ -34,6 +36,8 @@
   --nx-color-accent-glow: rgba(229, 56, 59, 0.75);
   --nx-color-accent-tint: rgba(229, 56, 59, 0.12);
   --nx-color-accent-tint-border: rgba(229, 56, 59, 0.25);
+  --nx-color-accent-nav-active: radial-gradient(120% 90% at 0% 50%, rgba(229,56,59,.26), rgba(229,56,59,0) 58%), #1C1C1C;
+  --nx-color-accent-glow-icon: rgba(229,56,59,.55);
   --nx-color-focus-ring: #E5383B;
   --nx-color-status-success: #5CC46E;
   --nx-color-status-warning: #F0B43C;
@@ -69,6 +73,8 @@
   --nx-color-folder-yellow-tab: #544521;
   --nx-color-folder-yellow-back: linear-gradient(180deg, #615127, #3C3219);
   --nx-color-folder-yellow-front: linear-gradient(180deg, rgba(236,200,90,.45), rgba(122,96,30,.62));
+  --nx-color-folder-paper-front: linear-gradient(180deg, #FFFFFF, #D0D0D0);
+  --nx-color-folder-paper-back: linear-gradient(180deg, #F2F2F2, #BBBBBB);
   --nx-font-family-sans: "Inter", "Segoe UI", system-ui, sans-serif;
   --nx-font-family-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --nx-font-size-2xs: 10.5px;
@@ -80,6 +86,8 @@
   --nx-font-size-lg: 14px;
   --nx-font-size-xl: 20px;
   --nx-font-size-2xl: 22px;
+  --nx-font-size-3xl: 26px;
+  --nx-font-size-4xl: 32px;
   --nx-font-weight-regular: 400;
   --nx-font-weight-medium: 500;
   --nx-font-weight-semibold: 600;
@@ -96,7 +104,7 @@
   --nx-size-icon-rail: 56px;
   --nx-size-sidebar: 248px;
   --nx-size-details-panel: 300px;
-  --nx-size-statusbar: 28px;
+  --nx-size-statusbar: 30px;
   --nx-size-titlebar-button: 46px;
   --nx-size-table-row: 42px;
   --nx-size-default-window: 1440x900;
@@ -108,6 +116,10 @@
   --nx-size-avatar: 32px;
   --nx-shadow-window: 0 40px 100px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.6);
   --nx-shadow-popover: 0 12px 32px rgba(0,0,0,.55);
+  --nx-shadow-accent-bar: 0 0 10px 1px rgba(229,56,59,.75), 0 0 22px 4px rgba(229,56,59,.3);
+  --nx-shadow-accent-dot: 0 0 6px rgba(229,56,59,.8);
+  --nx-shadow-folder-paper: 0 2px 6px rgba(0,0,0,.25);
+  --nx-shadow-folder-glass: inset 0 1px 0 rgba(255,255,255,.22), 0 8px 16px rgba(0,0,0,.35);
   --nx-motion-duration-fast: 120ms;
   --nx-motion-duration-normal: 180ms;
   --nx-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -132,6 +144,8 @@
   --color-border-subtle: var(--nx-color-border-subtle);
   --color-border-default: var(--nx-color-border-default);
   --color-border-strong: var(--nx-color-border-strong);
+  --color-border-selected: var(--nx-color-border-selected);
+  --color-border-glass: var(--nx-color-border-glass);
   --color-text-primary: var(--nx-color-text-primary);
   --color-text-strong: var(--nx-color-text-strong);
   --color-text-secondary: var(--nx-color-text-secondary);
@@ -147,6 +161,8 @@
   --color-accent-glow: var(--nx-color-accent-glow);
   --color-accent-tint: var(--nx-color-accent-tint);
   --color-accent-tint-border: var(--nx-color-accent-tint-border);
+  --color-accent-nav-active: var(--nx-color-accent-nav-active);
+  --color-accent-glow-icon: var(--nx-color-accent-glow-icon);
   --color-focus-ring: var(--nx-color-focus-ring);
   --color-status-success: var(--nx-color-status-success);
   --color-status-warning: var(--nx-color-status-warning);
@@ -182,6 +198,8 @@
   --color-folder-yellow-tab: var(--nx-color-folder-yellow-tab);
   --color-folder-yellow-back: var(--nx-color-folder-yellow-back);
   --color-folder-yellow-front: var(--nx-color-folder-yellow-front);
+  --color-folder-paper-front: var(--nx-color-folder-paper-front);
+  --color-folder-paper-back: var(--nx-color-folder-paper-back);
   --font-sans: var(--nx-font-family-sans);
   --font-mono: var(--nx-font-family-mono);
   --text-2xs: var(--nx-font-size-2xs);
@@ -193,6 +211,8 @@
   --text-lg: var(--nx-font-size-lg);
   --text-xl: var(--nx-font-size-xl);
   --text-2xl: var(--nx-font-size-2xl);
+  --text-3xl: var(--nx-font-size-3xl);
+  --text-4xl: var(--nx-font-size-4xl);
   --font-weight-regular: var(--nx-font-weight-regular);
   --font-weight-medium: var(--nx-font-weight-medium);
   --font-weight-semibold: var(--nx-font-weight-semibold);
@@ -219,5 +239,9 @@
   --radius-full: var(--nx-radius-full);
   --shadow-window: var(--nx-shadow-window);
   --shadow-popover: var(--nx-shadow-popover);
+  --shadow-accent-bar: var(--nx-shadow-accent-bar);
+  --shadow-accent-dot: var(--nx-shadow-accent-dot);
+  --shadow-folder-paper: var(--nx-shadow-folder-paper);
+  --shadow-folder-glass: var(--nx-shadow-folder-glass);
   --ease-standard: var(--nx-motion-easing-standard);
 }

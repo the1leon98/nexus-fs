@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Plus, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Plus, ShieldCheck, Sparkle, X } from "lucide-react";
 import type { FileMetadataDto, TagDto } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { formatSelectionBytes } from "../lib/fileList";
 import { describeError } from "../lib/errors";
+import { FileName } from "./FileName";
 import { Preview } from "./Preview";
 import { TagChip } from "./TagChip";
 
@@ -93,7 +94,9 @@ export function DetailsPanel({
           <Preview rootId={rootId} file={file} />
 
           <div className="flex flex-col gap-1">
-            <span className="break-words text-lg font-semibold text-text-primary">{file.name}</span>
+            <h2 className="m-0 break-words text-lg font-semibold text-text-primary">
+              <FileName name={file.name} kind={file.kind} />
+            </h2>
             <span className="text-base text-text-subtle">
               {`${kindLabel[file.kind]} · ${file.sizeLabel}`}
             </span>
@@ -121,7 +124,7 @@ export function DetailsPanel({
               onClick={() => onAction("Add to AI context")}
               className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface-input text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
-              <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Sparkle size={15} strokeWidth={1.75} aria-hidden="true" />
               Add to AI context
             </button>
           </div>

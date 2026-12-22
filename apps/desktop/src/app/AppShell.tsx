@@ -102,6 +102,7 @@ function RouteContent({
   onCloseDetails,
   onOpenDetails,
   onOpenFolder,
+  onOpenActivity,
   onOpenAi,
   onOpenSettings,
   settingsSection,
@@ -115,6 +116,7 @@ function RouteContent({
   onCloseDetails: () => void;
   onOpenDetails: () => void;
   onOpenFolder: () => void;
+  onOpenActivity: () => void;
   onOpenAi: () => void;
   onOpenSettings: (section: SettingsSection) => void;
   settingsSection: SettingsSection;
@@ -125,7 +127,7 @@ function RouteContent({
 }) {
   switch (route) {
     case "home":
-      return <HomePage onOpenFolder={onOpenFolder} />;
+      return <HomePage onOpenFolder={onOpenFolder} onOpenActivity={onOpenActivity} />;
     case "search":
       return <SearchPage seed={searchSeed} onOpenHit={onOpenSearchHit} />;
     case "ai":
@@ -335,6 +337,7 @@ function ShellLayout() {
                     onCloseDetails={() => setDetailsOpen(false)}
                     onOpenDetails={() => setDetailsOpen(true)}
                     onOpenFolder={() => navigate("explorer")}
+                    onOpenActivity={() => navigate("activity")}
                     onOpenAi={() => navigate("ai")}
                     onOpenSettings={openSettings}
                     settingsSection={settingsSection}
