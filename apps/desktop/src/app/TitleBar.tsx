@@ -68,7 +68,7 @@ export function TitleBar() {
     >
       <div data-tauri-drag-region className="flex flex-1 items-center gap-2.5">
         <img
-          src="/icons/app/app-icon.png"
+          src="/app-icon.png"
           alt=""
           width={20}
           height={20}
