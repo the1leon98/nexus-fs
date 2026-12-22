@@ -72,8 +72,11 @@ function principalDisplay(
   principal: string,
   profiles: readonly AgentProfileDto[],
 ): string {
-  if (principal === "user:desktop" || principal === "user:cli") {
+  if (principal === "user:desktop") {
     return "You";
+  }
+  if (principal === "user:cli") {
+    return "You (CLI)";
   }
   if (principal.startsWith("agent:")) {
     return agentName(principal, profiles);

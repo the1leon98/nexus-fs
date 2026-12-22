@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use nexus_ipc::{PipeClient, Transport, connect_or_spawn, is_read_method};
+use nexus_ipc::{PipeClient, PipeError, Transport, connect_or_spawn, is_read_method};
 use nexus_protocol::{
     ClientHelloDto, ClientKind, ErrorCode, NexusError, Request, Response, SessionHelloParams,
 };
@@ -17,6 +17,9 @@ use tokio::sync::Mutex;
 const CONNECTION_CLOSED_MESSAGE: &str = "The connection to the NEXUS pipe server is closed";
 /// Client name reported in `session.hello` (display only).
 const CLIENT_NAME: &str = "nexus-mcp";
+
+/// Guidance shown when the service refuses a redirected data folder (BUG-014).
+pub const DATA_FOLDER_GUIDANCE_MESSAGE: &str = "NEXUS FS could not use its data folder from this app. Open NEXUS FS normally once, then restart the agent.";
 
 /// A readable connection error shown on stderr before the MCP protocol starts.
 #[derive(Debug)]
@@ -97,11 +100,14 @@ impl McpClient {
     }
 
     async fn open(&self) -> Result<PipeClient, NexusError> {
-        let pipe = connect_or_spawn().await.map_err(|error| {
-            NexusError::new(
+        let pipe = connect_or_spawn().await.map_err(|error| match error {
+            PipeError::DataLocationMismatch => {
+                NexusError::new(ErrorCode::IoError, DATA_FOLDER_GUIDANCE_MESSAGE)
+            }
+            error => NexusError::new(
                 ErrorCode::IoError,
                 format!("could not connect to NEXUS service: {error}"),
-            )
+            ),
         })?;
         match pipe.call(Request::SessionHello(self.hello.clone())).await {
             Ok(Response::SessionHello(_)) => Ok(pipe),

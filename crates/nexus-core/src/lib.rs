@@ -55,6 +55,46 @@ use nexus_protocol::protocol_version_string;
 
 use crate::audit::now_ms;
 use crate::error::{blocking, db_error};
+
+/// Error message when the data folder or database lies at a redirected location (BUG-014).
+pub const DATA_LOCATION_MISMATCH_MESSAGE: &str =
+    "The NEXUS data folder or database is not at the expected location";
+
+/// Checks that the data folder and an existing `database\nexus.db` lie at the expected place.
+///
+/// The check opens the folder and the existing database through handles, so a redirected folder
+/// (for example from a packaged app) is refused before the database is opened or created.
+///
+/// # Errors
+/// Returns `INTERNAL` with [`DATA_LOCATION_MISMATCH_MESSAGE`] when a handle resolves elsewhere,
+/// and an error when the folder path is invalid or cannot be inspected.
+pub fn check_data_location(config: &CoreConfig) -> Result<(), NexusError> {
+    check_data_location_with(config, true)
+}
+
+fn check_data_location_with(config: &CoreConfig, create_missing: bool) -> Result<(), NexusError> {
+    let path = config.location_path()?;
+    let located =
+        nexus_filesystem::verify_folder_location(&path, Some(r"database\nexus.db"), create_missing)
+            .map_err(|error| {
+                NexusError::new(
+                    nexus_protocol::ErrorCode::Internal,
+                    format!("The NEXUS data folder could not be checked: {error}"),
+                )
+            })?;
+    if located {
+        Ok(())
+    } else {
+        tracing::error!(
+            reason = "data_location_mismatch",
+            "the NEXUS data folder or database is not at the expected location"
+        );
+        Err(NexusError::new(
+            nexus_protocol::ErrorCode::Internal,
+            DATA_LOCATION_MISMATCH_MESSAGE,
+        ))
+    }
+}
 use crate::events::EventBus;
 use crate::index::IndexService;
 use crate::ops::{ExecuteOptions, Operations, SnapshotPolicy, SnapshotStore};
@@ -133,6 +173,8 @@ impl Core {
         clock: Arc<dyn Clock>,
         approval_check_interval: Duration,
     ) -> Result<Self, NexusError> {
+        let config = config.without_verbatim_prefix();
+        check_data_location(&config)?;
         let recovered_at = now_ms();
         let (db, corrupt, restored_from) = open_database(&config).await?;
         db.migrate(config.backup_dir(), nexus_filesystem::natural_sort_key)
@@ -203,6 +245,8 @@ impl Core {
         config: CoreConfig,
         secrets: Arc<dyn SecretStore>,
     ) -> Result<Self, NexusError> {
+        let config = config.without_verbatim_prefix();
+        check_data_location_with(&config, false)?;
         let path = config.database_path();
         let db = Db::open_readonly(&path).await.map_err(|error| {
             if matches!(error, DbError::ReadOnlyMissing(_)) {

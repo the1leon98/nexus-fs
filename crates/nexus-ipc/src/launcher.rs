@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use windows::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
 
-use crate::{PipeClient, PipeError};
+use crate::{DATA_LOCATION_MISMATCH_EXIT_CODE, PipeClient, PipeError};
 
 /// Number of connection attempts after the server process was started.
 pub const SPAWN_CONNECT_ATTEMPTS: u32 = 5;
@@ -56,11 +56,17 @@ pub async fn connect_or_spawn_at(server_executable: &Path) -> Result<PipeClient,
     match PipeClient::connect(server_executable).await {
         Ok(client) => Ok(client),
         Err(first_error) => {
-            spawn_detached(server_executable)?;
+            let mut child = spawn_detached(server_executable)?;
             let mut last_error = first_error;
             for attempt in 0..SPAWN_CONNECT_ATTEMPTS {
                 if attempt > 0 {
                     tokio::time::sleep(retry_delay(attempt)).await;
+                }
+                if let Ok(Some(status)) = child.try_wait() {
+                    if status.code() == Some(i32::from(DATA_LOCATION_MISMATCH_EXIT_CODE)) {
+                        return Err(PipeError::DataLocationMismatch);
+                    }
+                    return Err(last_error);
                 }
                 match PipeClient::connect(server_executable).await {
                     Ok(client) => return Ok(client),
@@ -76,15 +82,14 @@ pub async fn connect_or_spawn_at(server_executable: &Path) -> Result<PipeClient,
 ///
 /// Standard streams are redirected to null so the child does not inherit the handles of the
 /// client. The environment is inherited, including `NEXUS_DATA_DIR`.
-fn spawn_detached(server_executable: &Path) -> Result<(), PipeError> {
+fn spawn_detached(server_executable: &Path) -> Result<std::process::Child, PipeError> {
     let flags = DETACHED_PROCESS.0 | CREATE_NO_WINDOW.0;
-    Command::new(server_executable)
+    Ok(Command::new(server_executable)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .creation_flags(flags)
-        .spawn()?;
-    Ok(())
+        .spawn()?)
 }
 
 fn retry_delay(attempt: u32) -> Duration {

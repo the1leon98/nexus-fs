@@ -49,6 +49,27 @@ describe("AuditView", () => {
     );
   });
 
+  it("labels a CLI caller as You (CLI) without exposing the internal principal", async () => {
+    nexusCall.mockResolvedValue({
+      events: [
+        {
+          event_id: 7,
+          ts: Date.now(),
+          principal: "user:cli",
+          event_type: "operation_executed",
+          target: "files.move",
+          details: {},
+        },
+      ],
+      next_cursor: null,
+    });
+
+    const { container } = render(<AuditView profiles={[]} />);
+    const row = await screen.findByText("You (CLI)");
+    expect(row).toBeTruthy();
+    expect(container.textContent).not.toContain("user:cli");
+  });
+
   it("passes the filters to audit.list", async () => {
     nexusCall.mockResolvedValue({ events: [], next_cursor: null });
     render(<AuditView profiles={[]} />);

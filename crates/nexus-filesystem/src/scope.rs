@@ -279,7 +279,10 @@ fn components(target: &NormalizedPath, root: &RootHandle) -> Result<VecDeque<Str
 /// Combines the text stored in a link with the folder that contains the link.
 ///
 /// Targets that are not on a local drive letter count as outside.
-fn absolute_target(folder: &NormalizedPath, text: &str) -> Result<NormalizedPath, PathError> {
+pub(crate) fn absolute_target(
+    folder: &NormalizedPath,
+    text: &str,
+) -> Result<NormalizedPath, PathError> {
     let absolute = if let Some(path) = text.strip_prefix(r"\??\") {
         path.to_owned()
     } else if text.starts_with(r"\\") {

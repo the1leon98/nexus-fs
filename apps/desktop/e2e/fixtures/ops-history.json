@@ -19,6 +19,24 @@
       ]
     },
     {
+      "op_id": "op-demo-0006",
+      "kind": "move",
+      "status": "succeeded",
+      "summary": "Move cli-report.txt to Archive",
+      "principal": "user:cli",
+      "root_id": "root-demo-projects",
+      "minutes_ago": 30,
+      "items": [
+        {
+          "seq": 0,
+          "action": "move",
+          "src_path": "D:\\NEXUS Demo\\Projects\\cli-report.txt",
+          "dst_path": "D:\\NEXUS Demo\\Projects\\Archive\\cli-report.txt",
+          "status": "done"
+        }
+      ]
+    },
+    {
       "op_id": "op-demo-0004",
       "kind": "create_dir",
       "status": "succeeded",

@@ -58,6 +58,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `nexus-report-<YYYYMMDD-HHMMSS>` folder (next free second on collision), names the incomplete folder if
   a write stops without deleting anything, leaves `user.display_name` out of `settings.json`, and the app
   preview shows file names without the folder prefix.
+- Security review remaining findings (S8-12): before opening or creating the database, `nexusd`
+  checks through handles that its data folder and an existing `database\nexus.db` really lie at
+  the expected location. A redirected data folder or database file (for example when a packaged
+  app starts the service before NEXUS FS was opened) is refused with exit code 3 and a log line
+  without user data; no database is created and existing files stay unchanged. User links in
+  parent folders remain allowed, and case, 8.3 names and `\\?\` prefixes count as the same path.
+  `nexus-mcp` explains on stderr to open NEXUS FS normally once and restart the agent. Closing the
+  window maximized keeps the last saved normal size and position, Activity labels CLI operations
+  as `You (CLI)`, `docs/ai/connect-an-agent.md` documents the start order and
+  `docs/test-plans/sprint-6-manual.md` T-03 describes the automatic service restart.
 - Security review findings part 2 (S8-11): `nexusd` keeps forwarding core events when no client is
   subscribed (events without a receiver are dropped, not a reason to stop), so `index.*`,
   `approval.*` and `ai.*` events arrive again after the app was closed. `ai.cancel` works from the

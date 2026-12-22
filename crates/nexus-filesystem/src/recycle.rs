@@ -72,6 +72,8 @@ fn recycle_checked(path: &ScopedPath, after_pin: impl FnOnce()) -> Result<(), Fs
             }
         }
     }
+    // SAFETY: Initializes COM on the current thread for the shell operation without a message
+    // loop; a successful call is balanced by the `Com` guard when this function returns.
     let initialized =
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
     let _com = Com(initialized);

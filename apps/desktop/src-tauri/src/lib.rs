@@ -476,6 +476,20 @@ fn geometry_from_measurements(
     }
 }
 
+/// Keeps the last saved normal size and position when the window is closed maximized (BUG-013).
+///
+/// Only the `maximized` flag changes then; the live measurements of a maximized window are the
+/// screen rectangle and must not replace the normal geometry that "Restore" returns to.
+fn geometry_to_save(live: WindowGeometry, previous: Option<WindowGeometry>) -> WindowGeometry {
+    match (live.maximized, previous) {
+        (true, Some(previous)) => WindowGeometry {
+            maximized: true,
+            ..previous
+        },
+        _ => live,
+    }
+}
+
 /// Reads the geometry of a live window, without trusting a maximized window to be restorable.
 fn geometry_of(window: &tauri::WebviewWindow) -> Option<WindowGeometry> {
     let position = window.outer_position().ok()?;
@@ -574,11 +588,12 @@ pub fn run() {
                         let close_window = main.clone();
                         main.on_window_event(move |event| {
                             if matches!(event, tauri::WindowEvent::CloseRequested { .. })
-                                && let Some(geometry) = geometry_of(&close_window)
+                                && let Some(live) = geometry_of(&close_window)
                             {
+                                let saved = geometry_to_save(live, geometry);
                                 tauri::async_runtime::block_on(save_window_state(
                                     Arc::clone(&save_client),
-                                    &geometry,
+                                    &saved,
                                 ));
                             }
                         });
@@ -713,6 +728,46 @@ mod tests {
                 maximized: false,
             })
         );
+    }
+
+    #[test]
+    fn closing_maximized_keeps_the_last_saved_normal_geometry() {
+        let normal = WindowGeometry {
+            x: 120,
+            y: 64,
+            width: 1360,
+            height: 820,
+            maximized: false,
+        };
+        let live_maximized = WindowGeometry {
+            x: -8,
+            y: -8,
+            width: 1936,
+            height: 1161,
+            maximized: true,
+        };
+
+        let saved = geometry_to_save(live_maximized, Some(normal));
+        assert_eq!(
+            saved,
+            WindowGeometry {
+                maximized: true,
+                ..normal
+            }
+        );
+        // Closing maximized again after a restart keeps the same normal geometry.
+        assert_eq!(geometry_to_save(live_maximized, Some(saved)), saved);
+
+        let moved = WindowGeometry {
+            x: 200,
+            y: 100,
+            width: 1440,
+            height: 900,
+            maximized: false,
+        };
+        assert_eq!(geometry_to_save(moved, Some(saved)), moved);
+        // Without a stored state there is no earlier normal geometry to keep.
+        assert_eq!(geometry_to_save(live_maximized, None), live_maximized);
     }
 
     #[test]

@@ -43,6 +43,11 @@ describe("ActivityPage", () => {
     ).toBeTruthy(); // People read "You", not the internal principal name (UI_SPEC Activity).
     expect(screen.queryByText(/user:desktop/)).toBeNull();
     expect(screen.getByText("Done · Rename · You")).toBeTruthy();
+    // Operations made through the CLI keep their origin in Activity.
+    expect(
+      await screen.findByText("Move cli-report.txt to Archive"),
+    ).toBeTruthy();
+    expect(screen.getByText("Done · Move · You (CLI)")).toBeTruthy();
   });
 
   it("reports that this session has nothing to undo", async () => {

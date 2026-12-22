@@ -64,6 +64,9 @@ pub fn is_read_method(method: &str) -> bool {
     )
 }
 
+/// Exit code of `nexusd` when its data folder lies at a redirected location (BUG-014).
+pub const DATA_LOCATION_MISMATCH_EXIT_CODE: u8 = 3;
+
 /// Errors of the named-pipe transport and its Windows helpers.
 #[derive(Debug, thiserror::Error)]
 pub enum PipeError {
@@ -95,6 +98,9 @@ pub enum PipeError {
     /// The connection was closed before a response arrived.
     #[error("the pipe connection was closed")]
     Closed,
+    /// The spawned server refused to start because its data folder is redirected (BUG-014).
+    #[error("the NEXUS service refused to use its data folder")]
+    DataLocationMismatch,
 }
 
 impl PipeError {

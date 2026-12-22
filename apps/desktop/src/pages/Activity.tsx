@@ -49,8 +49,11 @@ function isUser(principal: string): boolean {
   return principal.startsWith("user:");
 }
 
-/** The name people read for a principal: "You" for every user client, else the agent's id. */
+/** The name people read for a principal: "You" for the desktop, "You (CLI)" for the CLI, else the agent's id. */
 function principalLabel(principal: string): string {
+  if (principal === "user:cli") {
+    return "You (CLI)";
+  }
   return isUser(principal) ? "You" : principal.replace(/^agent:/, "");
 }
 

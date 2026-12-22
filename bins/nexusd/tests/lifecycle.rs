@@ -11,15 +11,15 @@ mod common;
 use std::fs;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use common::{Daemon, nexusd_executable, read_logs, session_hello, system_status};
 use nexus_ipc::nexus_protocol::{
     ClientKind, ConflictPolicy, CreateKind, ErrorCode, Event, FileFilter, FileSort,
-    FilesCreateParams, FilesListParams, FilesReadParams, GrantsSetParams, OperationStatusDto,
-    PathRef, ProfilesCreateParams, Request, Response, RootId, RootsAddParams, SettingValue,
-    SettingsGetParams, SettingsSetParams, SortOrder,
+    FilesCreateParams, FilesListParams, FilesMoveParams, FilesReadParams, GrantsSetParams,
+    OperationStatusDto, OpsHistoryParams, PathRef, ProfilesCreateParams, Request, Response, RootId,
+    RootsAddParams, SettingValue, SettingsGetParams, SettingsSetParams, SortOrder,
 };
 use nexus_ipc::{PipeClient, Transport};
 use sqlx::Connection;
@@ -28,6 +28,22 @@ use tokio::sync::broadcast;
 
 const EXIT_TIMEOUT: Duration = Duration::from_secs(20);
 const INDEX_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn junction(link: &Path, target: &Path) {
+    let output = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("run mklink");
+    assert!(output.status.success(), "mklink: {output:?}");
+}
+
+async fn wait_for_status(mut child: std::process::Child) -> std::process::ExitStatus {
+    tokio::task::spawn_blocking(move || child.wait().expect("wait for nexusd"))
+        .await
+        .expect("wait task")
+}
 
 async fn open_database(data_dir: &Path) -> sqlx::SqliteConnection {
     let options = SqliteConnectOptions::new()
@@ -442,6 +458,8 @@ async fn ctrl_break_shuts_the_daemon_down_cleanly() {
     };
     let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
     let pid = daemon.child.id();
+    // SAFETY: the child was started in its own process group, so its process id is also the group
+    // id; the break event only targets that live group and no other process.
     let sent = unsafe {
         windows::Win32::System::Console::GenerateConsoleCtrlEvent(
             windows::Win32::System::Console::CTRL_BREAK_EVENT,
@@ -522,4 +540,215 @@ async fn events_continue_after_a_subscriber_leaves() {
         .expect("second subscription succeeds");
     fs::write(root_dir.join("second-subscriber.txt"), "three").unwrap();
     wait_for_index_changed(&mut second_events, root_id).await;
+}
+
+#[tokio::test]
+async fn redirected_data_folder_is_refused_without_creating_a_database() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("elsewhere");
+    fs::create_dir(&target).unwrap();
+    let kept = target.join("keep.txt");
+    fs::write(&kept, "unchanged").unwrap();
+    let data_dir = temp.path().join("data");
+    junction(&data_dir, &target);
+
+    let status = wait_for_status(
+        Command::new(nexusd_executable())
+            .args(["--idle-seconds", "30"])
+            .env("NEXUS_DATA_DIR", &data_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn nexusd"),
+    )
+    .await;
+
+    assert_eq!(
+        status.code(),
+        Some(i32::from(nexus_ipc::DATA_LOCATION_MISMATCH_EXIT_CODE))
+    );
+    assert!(
+        !target.join("database").exists(),
+        "the refused daemon must not create a database"
+    );
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "unchanged");
+    let logs = read_logs(&data_dir);
+    assert!(logs.contains("data_location_mismatch"), "{logs}");
+    assert!(!logs.contains(target.to_str().unwrap()), "{logs}");
+}
+
+#[tokio::test]
+async fn redirected_database_file_is_refused_and_kept_unchanged() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    fs::create_dir(&data_dir).unwrap();
+    let target = temp.path().join("elsewhere");
+    fs::create_dir(&target).unwrap();
+    let kept = target.join("nexus.db");
+    fs::write(&kept, "keep this").unwrap();
+    junction(&data_dir.join("database"), &target);
+
+    let status = wait_for_status(
+        Command::new(nexusd_executable())
+            .args(["--idle-seconds", "30"])
+            .env("NEXUS_DATA_DIR", &data_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn nexusd"),
+    )
+    .await;
+    assert_eq!(
+        status.code(),
+        Some(i32::from(nexus_ipc::DATA_LOCATION_MISMATCH_EXIT_CODE))
+    );
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "keep this");
+
+    // The same refusal applies when only the database name itself is a link.
+    let data_dir = temp.path().join("data2");
+    fs::create_dir_all(data_dir.join("database")).unwrap();
+    junction(&data_dir.join("database").join("nexus.db"), &target);
+    let status = wait_for_status(
+        Command::new(nexusd_executable())
+            .args(["--idle-seconds", "30"])
+            .env("NEXUS_DATA_DIR", &data_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn nexusd"),
+    )
+    .await;
+    assert_eq!(
+        status.code(),
+        Some(i32::from(nexus_ipc::DATA_LOCATION_MISMATCH_EXIT_CODE))
+    );
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "keep this");
+    let logs = read_logs(&data_dir);
+    assert!(logs.contains("data_location_mismatch"), "{logs}");
+}
+
+#[tokio::test]
+async fn default_folder_and_other_path_spellings_start_normally() {
+    // Default folder below LOCALAPPDATA, without NEXUS_DATA_DIR.
+    let temp = tempfile::tempdir().unwrap();
+    let local_app_data = temp.path().join("local");
+    fs::create_dir(&local_app_data).unwrap();
+    let default_data = local_app_data.join("NEXUS");
+    let pipe_name = nexus_ipc::pipe_name_for_data_dir(None).unwrap();
+    let exe = nexusd_executable();
+    let child = Command::new(&exe)
+        .args(["--idle-seconds", "1"])
+        .env_remove("NEXUS_DATA_DIR")
+        .env("LOCALAPPDATA", &local_app_data)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn nexusd");
+    let mut daemon = Daemon {
+        child,
+        data_dir: default_data.clone(),
+        exe: exe.clone(),
+        pipe_name,
+    };
+    let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    assert!(default_data.join("database").join("nexus.db").is_file());
+    drop(client);
+    assert_eq!(daemon.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+
+    // Custom folder given in another letter case.
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("DataFolder");
+    fs::create_dir(&data_dir).unwrap();
+    let lower = data_dir.to_str().unwrap().to_lowercase();
+    let mut daemon = Daemon::spawn(Path::new(&lower), 1);
+    let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    assert!(data_dir.join("database").join("nexus.db").is_file());
+    drop(client);
+    assert_eq!(daemon.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+
+    // The same folder with a verbatim prefix.
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("prefixed");
+    let prefixed = format!(r"\\?\{}", data_dir.display());
+    let pipe_name = nexus_ipc::pipe_name_for_data_dir(Some(Path::new(&prefixed))).unwrap();
+    let child = Command::new(&exe)
+        .args(["--idle-seconds", "1"])
+        .env("NEXUS_DATA_DIR", &prefixed)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn nexusd");
+    let mut daemon = Daemon {
+        child,
+        data_dir: data_dir.clone(),
+        exe,
+        pipe_name,
+    };
+    let (client, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    assert!(data_dir.join("database").join("nexus.db").is_file());
+    drop(client);
+    assert_eq!(daemon.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
+}
+
+#[tokio::test]
+async fn cli_operation_appears_in_history_with_cli_origin() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let root_dir = temp.path().join("root");
+    fs::create_dir_all(root_dir.join("dest")).unwrap();
+    fs::write(root_dir.join("source.txt"), "content").unwrap();
+
+    let mut daemon = Daemon::spawn(&data_dir, 1);
+    let (desktop, _) = daemon.connect_ready(ClientKind::Desktop, None).await;
+    let root_id = add_root(&desktop, &root_dir).await;
+
+    let (cli, hello) = daemon.connect_ready(ClientKind::Cli, None).await;
+    assert_eq!(hello.principal, "user:cli");
+    let response = cli
+        .call(Request::FilesMove(FilesMoveParams {
+            reason: None,
+            targets: vec![PathRef::Root {
+                root_id,
+                rel_path: "source.txt".to_owned(),
+            }],
+            target_dir: PathRef::Root {
+                root_id,
+                rel_path: "dest".to_owned(),
+            },
+            conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
+            dry_run: false,
+        }))
+        .await
+        .expect("CLI move succeeds");
+    match response {
+        Response::FilesMove(result) => {
+            assert_eq!(result.status, OperationStatusDto::Succeeded);
+        }
+        other => panic!("wrong response: {other:?}"),
+    }
+
+    let history = desktop
+        .call(Request::OpsHistory(OpsHistoryParams::default()))
+        .await
+        .expect("ops.history succeeds");
+    let Response::OpsHistory(history) = history else {
+        panic!("wrong response: {history:?}");
+    };
+    assert!(
+        history
+            .operations
+            .iter()
+            .any(|operation| operation.principal == "user:cli"),
+        "Activity history must keep the CLI origin: {history:?}"
+    );
+
+    drop(cli);
+    drop(desktop);
+    assert_eq!(daemon.wait_for_exit(EXIT_TIMEOUT).await.code(), Some(0));
 }

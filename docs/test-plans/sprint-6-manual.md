@@ -102,22 +102,26 @@ Verbindung an.
 
 **Ergebnis:** ☐ bestanden  ☐ nicht bestanden  ☐ nicht ausführbar — Notiz: ______________________
 
-### T-03 – Dienst beenden, Hinweis und „Retry“
+### T-03 – Dienst beenden, automatischer Neustart und Banner
 
-**Ziel:** Fällt der Dienst aus, erklärt die App das und startet ihn auf Wunsch neu.
+**Ziel:** Fällt der Dienst aus, startet die App ihn beim nächsten Lesen selbst neu; das Banner
+erscheint nur, wenn das nicht gelingt.
 
 1. Lassen Sie die App geöffnet.
 2. Beenden Sie `nexusd.exe` im Task-Manager über **Task beenden**.
-3. Wechseln Sie in der App zu **Home** oder öffnen Sie einen Ordner, damit ein Aufruf scheitert.
-4. Klicken Sie im Banner auf **Retry**.
-5. Öffnen Sie anschließend **Explorer** und **Home**.
+3. Wechseln Sie in der App zu **Home** oder öffnen Sie einen Ordner, damit beim nächsten Lesen
+   ein Aufruf läuft.
+4. Prüfen Sie Statusleiste und Task-Manager und öffnen Sie anschließend **Explorer** und **Home**.
+5. Falls der Neustart nicht gelingt (z. B. weil sich `nexusd.exe` nicht starten lässt): Banner mit
+   **Retry** prüfen, Ursache beheben und auf **Retry** klicken.
 
 **Erwartet:**
 
-- Ein Banner mit **NEXUS service not reachable** und dem Knopf **Retry** erscheint; die
-  Statusleiste zeigt denselben Hinweis mit rotem Punkt.
-- Nach **Retry** startet die App `nexusd.exe` automatisch neu; das Banner verschwindet, die
-  Statusleiste zeigt wieder **Connected · Protocol 1.0**.
+- Die App startet `nexusd.exe` beim nächsten Lesen automatisch neu; im Task-Manager läuft genau
+  ein `nexusd.exe`, die Statusleiste zeigt wieder **Connected · Protocol 1.0**.
+- Ein Banner **NEXUS service not reachable** mit **Retry** erscheint **nur**, wenn der Neustart
+  nicht gelingt; die Statusleiste zeigt dann denselben Hinweis mit rotem Punkt. Nach **Retry**
+  (sofern der Dienst startbar ist) verschwindet das Banner.
 - Ordner und Speicherbereiche laden normal; die App stürzt nicht ab.
 
 **Ergebnis:** ☐ bestanden  ☐ nicht bestanden  ☐ nicht ausführbar — Notiz: ______________________

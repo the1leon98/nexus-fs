@@ -4,6 +4,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use nexus_filesystem::NormalizedPath;
 use nexus_protocol::{ErrorCode, NexusError};
 
 /// Static configuration passed to [`crate::Core::start`].
@@ -55,6 +56,44 @@ impl CoreConfig {
 
     pub(crate) fn backup_dir(&self) -> PathBuf {
         self.data_dir.join("backups")
+    }
+
+    /// Returns the data folder without a `\\?\` prefix so the rest of the core opens the same
+    /// folder with ordinary drive paths.
+    pub(crate) fn without_verbatim_prefix(&self) -> Self {
+        let Some(text) = self.data_dir.to_str() else {
+            return self.clone();
+        };
+        let Some(stripped) = text
+            .strip_prefix(r"\\?\")
+            .or_else(|| text.strip_prefix("//?/"))
+        else {
+            return self.clone();
+        };
+        Self {
+            data_dir: PathBuf::from(stripped),
+            ..self.clone()
+        }
+    }
+
+    /// Converts the data folder into the path type used by the handle-based location check.
+    pub(crate) fn location_path(&self) -> Result<NormalizedPath, NexusError> {
+        let text = self.data_dir.to_str().ok_or_else(|| {
+            NexusError::new(
+                ErrorCode::Internal,
+                "The path of the NEXUS data folder is not valid Unicode",
+            )
+        })?;
+        let stripped = text
+            .strip_prefix(r"\\?\")
+            .or_else(|| text.strip_prefix("//?/"))
+            .unwrap_or(text);
+        NormalizedPath::parse(stripped).map_err(|error| {
+            NexusError::new(
+                ErrorCode::Internal,
+                format!("The NEXUS data folder is not an absolute folder path: {error}"),
+            )
+        })
     }
 }
 

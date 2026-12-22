@@ -18,6 +18,7 @@ compile_error!("the fault-injection feature must not be enabled in a release bui
 mod error;
 mod handle;
 mod hash;
+mod location;
 mod open;
 mod ops;
 pub mod path;
@@ -32,6 +33,7 @@ mod write;
 
 pub use error::{FsError, InvalidPath, PathError};
 pub use hash::{Blake3Hash, hash_bytes, hash_file};
+pub use location::verify_folder_location;
 pub use open::open_with_default_app;
 pub use ops::{copy, copy_with, create_dir, move_entry, move_entry_with, rename};
 pub use path::{NormalizedPath, PathKey, natural_cmp, natural_sort_key, validate_new_name};

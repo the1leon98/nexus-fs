@@ -19,7 +19,10 @@ use daemon::{
     has_active_operations, wait_for_shutdown,
 };
 use nexus_core::{Core, CoreConfig, Event, KeyringStore};
-use nexus_ipc::{EventSource, Handler, PipeServer, PipeServerConfig, PrincipalResolver};
+use nexus_ipc::{
+    DATA_LOCATION_MISMATCH_EXIT_CODE, EventSource, Handler, PipeServer, PipeServerConfig,
+    PrincipalResolver,
+};
 use tokio::sync::{broadcast, watch};
 
 const USAGE: &str = "\
@@ -41,6 +44,7 @@ Exit codes:
   0  Normal shutdown
   1  Startup error
   2  Already running for this data folder (or invalid arguments)
+  3  Data folder or database is not at the expected location
 ";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -112,6 +116,19 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if let Err(error) = nexus_core::check_data_location(&config) {
+        if error.message == nexus_core::DATA_LOCATION_MISMATCH_MESSAGE {
+            tracing::error!(
+                reason = "data_location_mismatch",
+                "nexusd cannot start: the data folder or database is not at the expected location"
+            );
+            eprintln!("nexusd: the data folder or database is not at the expected location");
+            return ExitCode::from(DATA_LOCATION_MISMATCH_EXIT_CODE);
+        }
+        tracing::error!(reason = "data_folder_unusable", "nexusd cannot start");
+        eprintln!("nexusd: {error}");
+        return ExitCode::from(1);
+    }
     run(config, args.idle_seconds).await
 }
 
