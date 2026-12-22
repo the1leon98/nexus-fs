@@ -219,7 +219,7 @@ entfernt (siehe [Installieren](../install.md#credential-manager-entries)).
 
 ## 9. Durchlauf 2026-12-22
 
-- System: Windows 11 x64, Standardbenutzer `steve`, WebView2 Evergreen Runtime vorhanden
+- System: Windows 11 x64, Standardbenutzer, WebView2 Evergreen Runtime vorhanden
 - Installer: `pwsh -NoProfile -File scripts/build-installer.ps1` am 2026-12-22, gebaut aus dem
   Branch-Stand `f807ffd` plus den Änderungen dieser Aufgabe
   - `NEXUS FS_0.1.0_x64-setup.exe`, 10.260.234 Bytes
@@ -252,4 +252,4 @@ entfernt (siehe [Installieren](../install.md#credential-manager-entries)).
 - Abnahmekriterium „Jeder Schritt der Kurzanleitung ist an der installierten App nachvollzogen“:
   **erfüllt** mit den Einschränkungen in R-03 (SmartScreen-Warnung nicht auslösbar) und R-04
   (nativer Ordnerdialog nicht automatisiert, Speicherbereich über den App-Host angelegt).
-- `scripts/check.ps1` wird nach der Dokumentation ausgeführt und im Handover festgehalten.
+- `scripts/check.ps1` auf dem Stand dieses Durchlaufs: alle Schritte grün.
