@@ -146,6 +146,16 @@ impl Indexer {
             summary.skipped += 1;
             return Ok(());
         }
+        // A hard link is a second name of the same file. The check runs before the unchanged test,
+        // because a protected name can appear without a change of the content (SEC-25).
+        let worker = Arc::clone(handle);
+        let rel_path = candidate.entry.rel_path.clone();
+        let is_alias = spawn_blocking(move || is_protected_alias(&worker, &rel_path)).await;
+        if is_alias.unwrap_or(true) {
+            self.clear_content(candidate.entry_id).await?;
+            summary.skipped += 1;
+            return Ok(());
+        }
         if is_placeholder(attributes(&candidate.entry)) {
             self.clear_content(candidate.entry_id).await?;
             summary.skipped += 1;
@@ -250,6 +260,14 @@ impl Indexer {
             .await?;
         Ok(())
     }
+}
+
+/// Whether an existing file is also known under a protected name.
+///
+/// A file that cannot be opened is reported by the read that follows.
+fn is_protected_alias(root: &RootHandle, rel_path: &str) -> bool {
+    root.scope(rel_path, Links::Deny)
+        .is_ok_and(|path| nexus_filesystem::is_protected(&path).unwrap_or(true))
 }
 
 /// Reads at most `max_bytes` of a file and decodes them.

@@ -37,7 +37,7 @@ pub use location::verify_folder_location;
 pub use open::open_with_default_app;
 pub use ops::{copy, copy_with, create_dir, move_entry, move_entry_with, rename};
 pub use path::{NormalizedPath, PathKey, natural_cmp, natural_sort_key, validate_new_name};
-pub use protect::{is_protected_path, is_protected_path_with};
+pub use protect::{is_protected, is_protected_path, is_protected_path_with};
 pub use read::{EntryKind, RawEntry, RawMetadata, ReadDir, ReadResult, read_dir, read_range, stat};
 pub use recycle::recycle;
 pub use scope::{Links, RootHandle, ScopedPath, canonical_dir, ensure_dir_exists, reparse_target};

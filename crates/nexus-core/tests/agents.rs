@@ -1167,3 +1167,109 @@ async fn agent_tool_calls_are_audited_without_file_contents() {
     assert!(!serialized.contains("test reason text"));
     setup.close().await;
 }
+
+/// SEC-25: a second name of a protected file is protected like the file itself.
+#[tokio::test]
+async fn sec_25_a_hardlink_alias_of_a_protected_file_is_protected() {
+    let setup = Setup::new().await;
+    setup.create_profile("writer-agent", None).await;
+    setup.assign_root("writer-agent", setup.root_id).await;
+    let ctx = agent("writer-agent");
+    let folder = setup.temp.path().join("root");
+    fs::hard_link(folder.join(".env"), folder.join("public.txt")).unwrap();
+    fs::create_dir(folder.join("sub")).unwrap();
+    fs::hard_link(folder.join(".env"), folder.join(r"sub\inner.txt")).unwrap();
+    fs::hard_link(folder.join("notes.txt"), folder.join("notes-copy.txt")).unwrap();
+    let hash = format!(
+        "blake3:{}",
+        nexus_filesystem::hash_bytes(b"TOKEN=test-secret-not-real\n").to_hex()
+    );
+
+    let error = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesRead(read_params(setup.target("public.txt"))),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::SensitiveFile);
+
+    let metadata = |name: &'static str| {
+        Request::FilesGetMetadata(FilesGetMetadataParams {
+            target: setup.target(name),
+            include_hash: true,
+        })
+    };
+    let Response::FilesGetMetadata(alias) = setup
+        .core
+        .handle(&ctx, metadata("public.txt"))
+        .await
+        .unwrap()
+    else {
+        panic!("wrong response");
+    };
+    assert_eq!(alias.content_hash, None);
+
+    let error = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesEdit(FilesEditParams {
+                target: setup.target("public.txt"),
+                reason: None,
+                expected_hash: hash,
+                edits: Vec::new(),
+                replace_all: Some("replaced".to_owned()),
+                confirm_no_snapshot: false,
+                dry_run: false,
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::SensitiveFile);
+
+    // A copy would be a new file without the protected name, also inside a copied folder.
+    fs::create_dir(folder.join("target")).unwrap();
+    for name in ["public.txt", "sub"] {
+        let error = setup
+            .core
+            .handle(
+                &ctx,
+                Request::FilesCopy(FilesCopyParams {
+                    targets: vec![setup.target(name)],
+                    target_dir: setup.target("target"),
+                    confirm_no_snapshot: false,
+                    conflict: ConflictPolicy::Fail,
+                    reason: None,
+                    dry_run: false,
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::SensitiveFile, "{name}");
+    }
+
+    // Hard links between ordinary files stay readable, and so does everything for the human.
+    let Response::FilesRead(result) = setup
+        .core
+        .handle(
+            &ctx,
+            Request::FilesRead(read_params(setup.target("notes-copy.txt"))),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("wrong response");
+    };
+    assert_eq!(result.content, "0123456789abcdef");
+    let Response::FilesRead(result) = setup
+        .user(Request::FilesRead(read_params(setup.target("public.txt"))))
+        .await
+        .unwrap()
+    else {
+        panic!("wrong response");
+    };
+    assert!(result.content.starts_with("TOKEN="));
+    setup.close().await;
+}

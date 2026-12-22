@@ -287,7 +287,7 @@ pub(crate) async fn get_metadata(
         let metadata = stat(&file).map_err(fs_error)?;
         // Agents never receive a content hash of a protected file (SECURITY.md 3, SEC-18).
         let protected_for_agent =
-            is_agent && nexus_filesystem::is_protected_path(file.path().as_str());
+            is_agent && nexus_filesystem::is_protected(&file).map_err(fs_error)?;
         let content_hash =
             if params.include_hash && metadata.kind == EntryKind::File && !protected_for_agent {
                 Some(hash_text(hash_file(&file).map_err(fs_error)?))
@@ -418,8 +418,9 @@ pub(crate) async fn read(
     let max_bytes = usize::try_from(max_bytes).map_err(|_| invalid("The size is too large"))?;
     blocking(move || {
         let (_root, file) = open(&root, &rel_path)?;
-        // The protection list blocks agent reads (SECURITY.md 3, SEC-18).
-        if is_agent && nexus_filesystem::is_protected_path(file.path().as_str()) {
+        // The protection list blocks agent reads under every name of the file (SECURITY.md 3,
+        // SEC-18, SEC-25).
+        if is_agent && nexus_filesystem::is_protected(&file).map_err(fs_error)? {
             return Err(sensitive_file());
         }
         let part = read_range(&file, offset, max_bytes).map_err(fs_error)?;

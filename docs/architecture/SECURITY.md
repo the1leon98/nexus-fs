@@ -87,6 +87,11 @@ Weitere Regeln:
 Fehler `SENSITIVE_FILE`: `.env`, `.env.*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `id_rsa*`, `id_ed25519*`,
 `*.kdbx`, `credentials*`, `*.sqlite`/`*.db` in `%APPDATA%`, Browser-Profile, `.git\config`.
 Erweiterbar in den Einstellungen; Ausnahmen nur pro Datei durch Menschen.
+Die Liste gilt für **jeden Namen** einer Datei: Hat eine Datei mehrere Hardlinks, prüft `nexus-filesystem::is_protected`
+alle, auch solche außerhalb des Speicherbereichs. Lassen sich die Namen nicht vollständig ermitteln, gilt die Datei als
+geschützt. Das betrifft Lesen, Hash, Bearbeiten und Kopieren durch Agenten, den KI-Kontext (Vorschau und Prüfung direkt vor
+dem Senden) und den Inhaltsindex (SEC-25). Eine **Kopie** des Inhalts unter anderem Namen, die ein Mensch oder ein anderes
+Programm anlegt, erkennt NEXUS nicht.
 
 ## 4. Pfadsicherheit
 

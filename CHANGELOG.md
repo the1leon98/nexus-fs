@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Settings → AI providers and the AI Workspace show an **Experimental** hint whenever the selected
   provider's `effective_locality` is cloud; README, quickstart and `docs/decisions/DECISIONS.md`
   document the label. Local providers and all three cloud safeguards are unchanged.
+- The protection list covers every name of a file (SEC-25): a hard link such as `public.txt` to `.env` is refused when an
+  agent reads, edits or copies it, returns no hash, is skipped in the AI context (also in the check right before sending) and
+  is not part of the content index. The quickstart and `docs/ai/connect-an-agent.md` state clearly that the permissions
+  apply to the NEXUS tools and are not a sandbox for programs that run under the same Windows account.
 - End-to-end tests of the built app (S8-02): `scripts/e2e-app.ps1` starts `nexusd.exe` and
   `nexus-desktop.exe` from the release build with an isolated `NEXUS_DATA_DIR`, a temporary
   WebView2 profile and a pre-created test storage area, opens the WebView2 debugging port only

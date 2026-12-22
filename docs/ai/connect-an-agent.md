@@ -28,6 +28,15 @@ NEXUS Desktop  (human approves changes in Activity)
 - `nexusd.exe` starts automatically when no service is running, provided it sits **next to**
   `nexus-mcp.exe` in the same folder.
 
+## What the permissions protect against
+
+The permissions, approvals and the protection list apply to everything an agent does **through the NEXUS tools**.
+They are not a sandbox. An agent or MCP client that can also run shell commands or start programs under your Windows
+account can reach your files without NEXUS, and it could connect to the service as if it were the desktop app.
+
+- Do not give an agent you do not trust a shell or another file tool next to NEXUS.
+- To limit an agent to NEXUS, turn off its own shell and file tools in the MCP client.
+
 ## Before you start
 
 1. You need Windows 11 and NEXUS Desktop running with at least one storage area (a folder added to

@@ -52,6 +52,9 @@ the sidebar. Uninstalling NEXUS never deletes it or any other storage area.
 
 Agents need a profile and per-folder permissions. There is no password or token.
 
+> The permissions apply to the NEXUS tools. An agent that can also run shell commands under your Windows account can reach
+> your files without NEXUS. See [What the permissions protect against](ai/connect-an-agent.md#what-the-permissions-protect-against).
+
 1. Open **Settings → AI agents**, click **New agent**, enter an agent ID (for example
    `coding-agent`) and a display name, and click **Create agent**.
 2. Under **Folder permissions for <display name>** choose **Read** or **Read + propose changes**

@@ -92,6 +92,31 @@ async fn text_encodings_are_indexed_and_binary_or_protected_files_are_not() {
     fixture.close().await;
 }
 
+/// SEC-25: search hits must not show the text of a protected file under a second name.
+#[tokio::test]
+async fn hardlink_aliases_of_protected_files_are_not_indexed() {
+    let fixture = common::create(true).await;
+    fs::write(fixture.dir.join("plain.txt"), "ordinaryword").unwrap();
+    fs::hard_link(
+        fixture.dir.join("plain.txt"),
+        fixture.dir.join("plain-2.txt"),
+    )
+    .unwrap();
+    fs::write(fixture.dir.join("later.txt"), "laterword").unwrap();
+    fs::write(fixture.dir.join(".env"), "envsecret=1").unwrap();
+    fs::hard_link(fixture.dir.join(".env"), fixture.dir.join("public.txt")).unwrap();
+    scan_and_index(&fixture, 1024 * 1024).await;
+    assert_eq!(fts_count(&fixture, "envsecret").await, 0);
+    assert_eq!(fts_count(&fixture, "ordinaryword").await, 2);
+    assert_eq!(fts_count(&fixture, "laterword").await, 1);
+
+    // Text that is already stored goes away when the file gets a protected name.
+    fs::hard_link(fixture.dir.join("later.txt"), fixture.dir.join("later.pem")).unwrap();
+    scan_and_index(&fixture, 1024 * 1024).await;
+    assert_eq!(fts_count(&fixture, "laterword").await, 0);
+    fixture.close().await;
+}
+
 #[tokio::test]
 async fn a_deleted_file_disappears_from_the_content_search() {
     let fixture = common::create(true).await;

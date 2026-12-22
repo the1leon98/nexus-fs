@@ -141,6 +141,9 @@ pub(crate) async fn edit(
     ensure_safe(&path)?;
     let expected = parse_hash(&params.expected_hash)?;
     let root_path = root_path(&root).await?;
+    if !context.principal.is_user() {
+        ensure_no_protected_alias(root_path.clone(), rel_path.clone()).await?;
+    }
 
     if params.replace_all.is_some() && !params.edits.is_empty() {
         return Err(invalid("Use either edits or replace_all, not both"));
@@ -431,6 +434,9 @@ async fn move_or_copy(
             // Count the whole tree before anything is created, so an oversized copy leaves no
             // half-finished folder behind (SECURITY.md 5).
             copy_budget = count_entries(root_path.clone(), source_rel.clone(), copy_budget).await?;
+            if !context.principal.is_user() {
+                ensure_no_protected_alias(root_path.clone(), source_rel.clone()).await?;
+            }
         } else {
             count_tree_up_to(root_path.clone(), source_rel.clone(), &mut move_budget).await?;
         }
@@ -785,13 +791,49 @@ fn absolute(root_path: &NormalizedPath, relative: &str) -> Result<NormalizedPath
 /// Checks that the protection list does not cover a write target (SECURITY.md 3).
 fn ensure_safe(path: &NormalizedPath) -> Result<()> {
     if nexus_filesystem::is_protected_path(path.as_str()) {
-        return Err(NexusError::new(
-            ErrorCode::SensitiveFile,
-            "The protection list does not allow changing this file",
-        )
-        .with_details(json!({ "reason": "sensitive_file" })));
+        return Err(sensitive_target());
     }
     Ok(())
+}
+
+fn sensitive_target() -> NexusError {
+    NexusError::new(
+        ErrorCode::SensitiveFile,
+        "The protection list does not allow changing this file",
+    )
+    .with_details(json!({ "reason": "sensitive_file" }))
+}
+
+/// Refuses agent operations on a file, or on a folder with a file, that is a second name (hard
+/// link) of a protected file (SEC-25).
+///
+/// Copying and editing create a new file with only the harmless name, which the agent could read
+/// afterwards. Files that carry a protected name themselves keep it in a copied folder and stay
+/// protected there.
+async fn ensure_no_protected_alias(root_path: NormalizedPath, relative: String) -> Result<()> {
+    fn check(root: &RootHandle, entry: &ScopedPath) -> Result<()> {
+        if stat(entry).map_err(fs_error)?.kind == EntryKind::Dir {
+            for child in read_dir(entry).map_err(fs_error)? {
+                let child = child.map_err(fs_error)?;
+                if matches!(child.kind, EntryKind::Dir | EntryKind::File) {
+                    check(root, &root.child(entry, &child.name).map_err(fs_error)?)?;
+                }
+            }
+            return Ok(());
+        }
+        if !nexus_filesystem::is_protected_path(entry.path().as_str())
+            && nexus_filesystem::is_protected(entry).map_err(fs_error)?
+        {
+            return Err(sensitive_target());
+        }
+        Ok(())
+    }
+    blocking(move || {
+        let root = RootHandle::open(&root_path).map_err(fs_error)?;
+        let scoped = root.scope(&relative, Links::Deny).map_err(fs_error)?;
+        check(&root, &scoped)
+    })
+    .await
 }
 
 /// Parses a `blake3:<hex>` hash into its 32 bytes.

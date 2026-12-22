@@ -15,8 +15,8 @@ use windows::Wdk::Storage::FileSystem::{
     FILE_SYNCHRONOUS_IO_NONALERT, FileRenameInformationEx, NtCreateFile, NtSetInformationFile,
 };
 use windows::Win32::Foundation::{
-    ERROR_INVALID_FUNCTION, ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED,
-    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+    ERROR_HANDLE_EOF, ERROR_INVALID_FUNCTION, ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER,
+    ERROR_NOT_SUPPORTED, HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -26,12 +26,13 @@ use windows::Win32::Storage::FileSystem::{
     FILE_INFO_BY_HANDLE_CLASS, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
     FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO,
     FileAttributeTagInfo, FileBasicInfo, FileDispositionInfoEx, FileIdInfo, FileStandardInfo,
-    FlushFileBuffers, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx,
-    GetFinalPathNameByHandleW, SYNCHRONIZE, SetFileInformationByHandle,
+    FindClose, FindFirstFileNameW, FindNextFileNameW, FlushFileBuffers,
+    GETFINALPATHNAMEBYHANDLE_FLAGS, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
+    SYNCHRONIZE, SetFileInformationByHandle,
 };
 use windows::Win32::System::IO::{DeviceIoControl, IO_STATUS_BLOCK};
 use windows::Win32::System::Ioctl::FSCTL_GET_REPARSE_POINT;
-use windows::core::PWSTR;
+use windows::core::{HSTRING, PWSTR};
 
 use crate::error::io_error;
 use crate::path::NormalizedPath;
@@ -418,6 +419,46 @@ pub(crate) fn final_path(
         }
         buffer.resize(length + 1, 0);
     }
+}
+
+/// Returns every name (hard link) of a file, relative to the root of its volume (`\dir\name`).
+pub(crate) fn link_names(path: &NormalizedPath) -> io::Result<Vec<String>> {
+    // The longest path that Windows supports, so no second call for a larger buffer is needed.
+    const CAPACITY: u32 = 32_768;
+    let mut buffer = vec![0_u16; CAPACITY as usize];
+    let mut length = CAPACITY;
+    let text = |buffer: &[u16]| {
+        let end = buffer.iter().position(|unit| *unit == 0);
+        String::from_utf16(&buffer[..end.unwrap_or(buffer.len())])
+            .map_err(|_| win32_error(ERROR_INVALID_NAME.0))
+    };
+    // SAFETY: `length` holds the capacity of `buffer` in UTF-16 units, and both outlive the call.
+    let search = unsafe {
+        FindFirstFileNameW(
+            &HSTRING::from(path.to_win32_long()),
+            0,
+            &raw mut length,
+            PWSTR(buffer.as_mut_ptr()),
+        )
+    }
+    .map_err(io_error)?;
+    let mut names = Vec::new();
+    let result = loop {
+        match text(&buffer) {
+            Ok(name) => names.push(name),
+            Err(error) => break Err(error),
+        }
+        length = CAPACITY;
+        // SAFETY: `search` is the open search handle; buffer and length are used as above.
+        match unsafe { FindNextFileNameW(search, &raw mut length, PWSTR(buffer.as_mut_ptr())) } {
+            Ok(()) => {}
+            Err(error) if error.code() == ERROR_HANDLE_EOF.to_hresult() => break Ok(names),
+            Err(error) => break Err(io_error(error)),
+        }
+    };
+    // SAFETY: the search handle came from `FindFirstFileNameW` and is closed exactly once.
+    let _ = unsafe { FindClose(search) };
+    result
 }
 
 /// Reads where a junction or symlink points to, without opening the target.

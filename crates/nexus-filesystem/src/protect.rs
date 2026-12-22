@@ -9,7 +9,46 @@
 
 use std::ffi::OsStr;
 
+use crate::error::FsError;
+use crate::handle;
+use crate::scope::ScopedPath;
+
+/// Whether the protection list covers an open file under **any** of its names (SEC-25).
+///
+/// NTFS files can have several names (hard links). A second name such as `public.txt` must not open
+/// the content of `.env`, so all names of the file are checked, also those outside the storage
+/// root. When the names cannot be listed completely, the file counts as protected.
+///
+/// # Errors
+/// Fails if the open file cannot be queried.
+pub fn is_protected(path: &ScopedPath) -> Result<bool, FsError> {
+    if is_protected_path(path.path().as_str()) {
+        return Ok(true);
+    }
+    let file = path.file();
+    if handle::attributes(file)?.is_dir() {
+        return Ok(false);
+    }
+    let count = handle::standard_info(file)?.NumberOfLinks;
+    if count <= 1 {
+        return Ok(false);
+    }
+    let current = path.current_path()?;
+    let drive = current.as_str().get(..2).unwrap_or_default();
+    let Ok(names) = handle::link_names(&current) else {
+        return Ok(true);
+    };
+    let complete = usize::try_from(count).is_ok_and(|count| names.len() >= count);
+    Ok(!complete
+        || names
+            .iter()
+            .any(|name| is_protected_path(&format!("{drive}{name}"))))
+}
+
 /// Whether the protection list covers `path`.
+///
+/// This looks at the name only. For an existing file use [`is_protected`], which also covers hard
+/// links.
 ///
 /// `path` may be absolute (`C:\root\.env`) or relative to a storage root (`sub\.env`). `%APPDATA%`
 /// comes from the environment, which is what a rule for local databases means.

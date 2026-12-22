@@ -130,6 +130,7 @@ prüft die Größenbudgets: 500 KB je Bild, für `s02-explorer.png` mit offenem 
 | SEC-22 | Cloud-Anfrage mit Datei aus Root `ai_cloud_allowed=0` | `CLOUD_TRANSFER_DENIED` |
 | SEC-23 | Secret erscheint in keinem Log nach `ai.providers.test` | Log-Grep leer |
 | SEC-24 | Frontend ruft nicht freigegebenes Tauri-Kommando | Tauri lehnt ab |
+| SEC-25 | Hardlink `public.txt` auf `.env`: Agent liest, bearbeitet, kopiert, sucht; KI-Kontext | `SENSITIVE_FILE`, kein Hash, kein Suchtreffer im Inhalt, im Kontext übersprungen |
 
 ## 5. Wiederherstellungstests
 

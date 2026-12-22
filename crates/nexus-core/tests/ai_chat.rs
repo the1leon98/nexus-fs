@@ -785,6 +785,8 @@ async fn env_file_is_skipped_and_never_reaches_the_mock_server() {
     let env = Env::new().await;
     env.write_file(".env", ENV_MARKER.as_bytes());
     env.write_file("notes.txt", FILE_MARKER.as_bytes());
+    // SEC-25: a hard link is a second name of the same protected file.
+    fs::hard_link(env.folder.join(".env"), env.folder.join("public.txt")).unwrap();
     let server = spawn_mock(MockMode::Immediate);
     env.add_provider(
         "local-mock",
@@ -794,17 +796,17 @@ async fn env_file_is_skipped_and_never_reaches_the_mock_server() {
     )
     .await;
     let preview = env
-        .prepare("local-mock", &[".env", "notes.txt"])
+        .prepare("local-mock", &[".env", "public.txt", "notes.txt"])
         .await
         .unwrap();
     assert_eq!(preview.files.len(), 1);
     assert_eq!(preview.files[0].path, "notes.txt");
-    assert_eq!(preview.skipped.len(), 1);
+    assert_eq!(preview.skipped.len(), 2);
     assert_eq!(preview.skipped[0].path, ".env");
-    assert_eq!(
-        preview.skipped[0].reason,
-        AiContextSkipReason::SensitiveFile
-    );
+    assert_eq!(preview.skipped[1].path, "public.txt");
+    for skipped in &preview.skipped {
+        assert_eq!(skipped.reason, AiContextSkipReason::SensitiveFile);
+    }
     let preview_text = serde_json::to_string(&preview).unwrap();
     assert!(!preview_text.contains(ENV_MARKER));
 
@@ -826,6 +828,31 @@ async fn env_file_is_skipped_and_never_reaches_the_mock_server() {
         let details = details.unwrap_or_default();
         assert!(!details.contains(ENV_MARKER));
     }
+    env.close().await;
+}
+
+/// SEC-25: the check before sending sees a protected name that appeared after the preview.
+#[tokio::test]
+async fn a_file_that_became_an_alias_of_a_protected_file_is_not_sent() {
+    let env = Env::new().await;
+    env.write_file("notes.txt", FILE_MARKER.as_bytes());
+    let server = spawn_mock(MockMode::Immediate);
+    env.add_provider(
+        "local-mock",
+        &server.url,
+        AiProviderLocalityDto::Local,
+        true,
+    )
+    .await;
+    let preview = env.prepare("local-mock", &["notes.txt"]).await.unwrap();
+    assert_eq!(preview.files.len(), 1);
+    fs::hard_link(env.folder.join("notes.txt"), env.folder.join(".env")).unwrap();
+    let error = env
+        .chat("req-alias", "local-mock", Some(&preview.context_id), false)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert_eq!(server.connection_count(), 0);
     env.close().await;
 }
 

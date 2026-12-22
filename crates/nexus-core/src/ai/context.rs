@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use nexus_db::repo::ai_providers::ProviderLocality;
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{
-    EntryKind, Links, RootHandle, hash_bytes, is_protected_path, read_range, stat,
+    EntryKind, Links, RootHandle, hash_bytes, is_protected, is_protected_path, read_range, stat,
 };
 use nexus_protocol::{
     AiContextFileDto, AiContextSkipReason, AiMissingKey, AiPrepareContextParams,
@@ -183,7 +183,7 @@ fn read_context_file(
         Links::Deny
     };
     let object = handle.scope(requested_path, links).map_err(fs_error)?;
-    if is_protected_path(object.path().as_str()) {
+    if is_protected(&object).map_err(fs_error)? {
         return Ok(ReadOutcome::Skipped(AiContextSkipReason::SensitiveFile));
     }
     let metadata = stat(&object).map_err(fs_error)?;
