@@ -1,7 +1,6 @@
 //! BUG-014: `nexus-mcp` explains what to do when `nexusd` refuses a redirected data folder.
 //!
-//! This test binary contains one test because the child processes inherit `NEXUS_DATA_DIR` from
-//! their own command line.
+//! `NEXUS_DATA_DIR` is set only for the child processes, so the tests can run in parallel.
 
 #![allow(clippy::unwrap_used)]
 
@@ -34,11 +33,12 @@ fn junction(link: &Path, target: &Path) {
 }
 
 #[test]
-fn mcp_explains_a_redirected_data_folder_and_leaves_no_database() {
+fn mcp_explains_a_redirected_data_folder_and_leaves_the_files_alone() {
     let temp = tempfile::tempdir().unwrap();
     let target = temp.path().join("elsewhere");
     fs::create_dir(&target).unwrap();
-    fs::write(target.join("keep.txt"), "unchanged").unwrap();
+    fs::create_dir(target.join("database")).unwrap();
+    fs::write(target.join("database").join("nexus.db"), "unchanged").unwrap();
     let data_dir = temp.path().join("data");
     junction(&data_dir, &target);
 
@@ -60,9 +60,32 @@ fn mcp_explains_a_redirected_data_folder_and_leaves_no_database() {
         stderr.contains("Open NEXUS FS normally once, then restart the agent"),
         "{stderr}"
     );
-    assert!(!target.join("database").exists());
     assert_eq!(
-        fs::read_to_string(target.join("keep.txt")).unwrap(),
+        fs::read_to_string(target.join("database").join("nexus.db")).unwrap(),
         "unchanged"
     );
+}
+
+/// An agent can do nothing before NEXUS FS was set up. If it created the data folder, a packaged
+/// app would keep an empty private copy that hides the real folder for good.
+#[test]
+fn mcp_never_creates_a_missing_data_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("data");
+    let output = Command::new(find_binary("nexus-mcp.exe"))
+        .args(["--profile", "coding-agent"])
+        .env("NEXUS_DATA_DIR", &data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run nexus-mcp");
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Open NEXUS FS normally once, then restart the agent"),
+        "{stderr}"
+    );
+    assert!(!data_dir.exists(), "the data folder must not be created");
 }

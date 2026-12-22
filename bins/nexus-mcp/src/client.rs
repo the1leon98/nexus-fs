@@ -6,6 +6,7 @@
 //! `nexusd`. A read request is retried exactly once after a reconnect, a write request never.
 
 use std::fmt;
+use std::path::PathBuf;
 
 use nexus_ipc::{PipeClient, PipeError, Transport, connect_or_spawn, is_read_method};
 use nexus_protocol::{
@@ -20,6 +21,29 @@ const CLIENT_NAME: &str = "nexus-mcp";
 
 /// Guidance shown when the service refuses a redirected data folder (BUG-014).
 pub const DATA_FOLDER_GUIDANCE_MESSAGE: &str = "NEXUS FS could not use its data folder from this app. Open NEXUS FS normally once, then restart the agent.";
+
+/// Guidance shown when NEXUS FS was never opened for this data folder (BUG-014).
+const NOT_SET_UP_MESSAGE: &str =
+    "NEXUS FS has not been set up yet. Open NEXUS FS normally once, then restart the agent.";
+
+/// Returns whether the database of the data folder is certainly missing.
+///
+/// Without a database there is no agent profile, so starting `nexusd` could only fail. It would
+/// also create the data folder, and below `%LOCALAPPDATA%` Windows gives a packaged app a private
+/// copy of new folders that hides the real one later.
+fn database_is_missing() -> bool {
+    let data_dir = nexus_ipc::security::env_data_dir().or_else(|| {
+        std::env::var_os("LOCALAPPDATA")
+            .filter(|value| !value.is_empty())
+            .map(|value| PathBuf::from(value).join("NEXUS"))
+    });
+    data_dir.is_some_and(|dir| {
+        matches!(
+            dir.join("database").join("nexus.db").try_exists(),
+            Ok(false)
+        )
+    })
+}
 
 /// A readable connection error shown on stderr before the MCP protocol starts.
 #[derive(Debug)]
@@ -100,6 +124,9 @@ impl McpClient {
     }
 
     async fn open(&self) -> Result<PipeClient, NexusError> {
+        if database_is_missing() {
+            return Err(NexusError::new(ErrorCode::IoError, NOT_SET_UP_MESSAGE));
+        }
         let pipe = connect_or_spawn().await.map_err(|error| match error {
             PipeError::DataLocationMismatch => {
                 NexusError::new(ErrorCode::IoError, DATA_FOLDER_GUIDANCE_MESSAGE)

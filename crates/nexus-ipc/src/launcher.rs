@@ -62,11 +62,12 @@ pub async fn connect_or_spawn_at(server_executable: &Path) -> Result<PipeClient,
                 if attempt > 0 {
                     tokio::time::sleep(retry_delay(attempt)).await;
                 }
-                if let Ok(Some(status)) = child.try_wait() {
-                    if status.code() == Some(i32::from(DATA_LOCATION_MISMATCH_EXIT_CODE)) {
-                        return Err(PipeError::DataLocationMismatch);
-                    }
-                    return Err(last_error);
+                // Any other exit is no reason to give up: when several clients start the server
+                // together, all but one of the processes exit and the winner takes the connections.
+                if let Ok(Some(status)) = child.try_wait()
+                    && status.code() == Some(i32::from(DATA_LOCATION_MISMATCH_EXIT_CODE))
+                {
+                    return Err(PipeError::DataLocationMismatch);
                 }
                 match PipeClient::connect(server_executable).await {
                     Ok(client) => return Ok(client),

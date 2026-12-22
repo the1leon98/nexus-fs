@@ -67,9 +67,9 @@ NEXUS Desktop  (human approves changes in Activity)
    a client with a different data folder will not see the profiles of your desktop app.
 4. Open NEXUS Desktop normally **once before** you start the agent. When NEXUS FS has never been
    opened and the agent is started from a packaged app (for example a Store app), Windows can
-   redirect the new data folder into that app's package folder. `nexusd` refuses such a redirected
-   data folder instead of creating a second database. Open NEXUS FS normally once so the real data
-   folder exists, then restart the agent.
+   redirect the new data folder into that app's package folder. `nexus-mcp` therefore never creates
+   the data folder, and `nexusd` refuses a redirected one instead of using a second database. Open
+   NEXUS FS normally once so the real data folder exists, then restart the agent.
 
 > **Placeholders:** replace `YOUR_NAME` with your Windows user name, `YOUR_PROFILE_ID` with the
 > agent ID you create in step 1, and paths like `C:\NEXUS-Agent-Test` with your own folders. In JSON
@@ -406,6 +406,7 @@ NEXUS shows them as plain text, never as HTML, and never treats them as instruct
 | Start fails with `nexus-mcp: agent profile 'YOUR_PROFILE_ID' does not exist or is disabled` and exit code 1 | The ID is wrong, the profile was deleted, or it is disabled. Check **Settings → AI agents**, enable the profile and **Save changes**, and make sure the MCP client uses the same data folder as NEXUS Desktop. |
 | Start fails with `nexus-mcp: --profile <profile_id> is required` (or another usage message) and exit code 2 | The `--profile` argument is missing, empty, repeated or another argument is unknown. Use exactly `--profile YOUR_PROFILE_ID`. |
 | Start fails with `nexus-mcp: could not connect to NEXUS service: ...` and exit code 1 | `nexusd.exe` cannot be started or reached. Put `nexusd.exe` in the same folder as `nexus-mcp.exe` and check that both come from the same build. If you set `NEXUS_DATA_DIR`, use the same folder as the desktop app; otherwise remove it to use `%LOCALAPPDATA%\NEXUS`. |
+| Start fails with `nexus-mcp: NEXUS FS has not been set up yet...` and exit code 1 | NEXUS FS was never opened for this data folder. Open it normally once, create the agent profile, then restart the agent. If you set `NEXUS_DATA_DIR`, use the same folder as the desktop app. |
 | Start fails with `nexus-mcp: NEXUS FS could not use its data folder from this app...` and exit code 1 | The agent was started before NEXUS FS was opened normally, and Windows redirected the new data folder (typically when the MCP client is a packaged Store app). Open NEXUS FS normally once, then restart the agent (and its MCP client). Existing files are never deleted or moved by this refusal. |
 | Agent sees no storage areas, or `PERMISSION_DENIED` on `list_roots`, `list_directory` or `read_file` | The storage area is still **No access**, or the profile is disabled. Select the storage area in **Folder permissions** and choose **Read** or **Read + propose changes**. Check that the agent uses the same data folder. |
 | `SENSITIVE_FILE` when reading a file | The file is on the protection list (for example `.env`, `id_rsa`, `*.kdbx`). Use a normal text file for testing. |

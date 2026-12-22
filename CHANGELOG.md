@@ -68,6 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   window maximized keeps the last saved normal size and position, Activity labels CLI operations
   as `You (CLI)`, `docs/ai/connect-an-agent.md` documents the start order and
   `docs/test-plans/sprint-6-manual.md` T-03 describes the automatic service restart.
+  `nexus-mcp` never creates the data folder: it asks to open NEXUS FS once when no database exists.
+  Clients that start `nexusd` at the same moment all connect to the one that won.
 - Security review findings part 2 (S8-11): `nexusd` keeps forwarding core events when no client is
   subscribed (events without a receiver are dropped, not a reason to stop), so `index.*`,
   `approval.*` and `ai.*` events arrive again after the app was closed. `ai.cancel` works from the
