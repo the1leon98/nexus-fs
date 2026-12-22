@@ -77,8 +77,8 @@ Agents need a profile and per-folder permissions. There is no password or token.
 5. Restart the MCP client and ask the agent to call `list_roots` and `read_file`. When the agent
    proposes a change, it waits in **Activity** until you click **Approve** or **Reject**.
 
-The complete setup for Claude Desktop, Claude Code and other stdio MCP clients, including custom
-data folders and troubleshooting, is in [Connect an agent](ai/connect-an-agent.md).
+The complete setup for common stdio MCP clients, including custom data folders and
+troubleshooting, is in [Connect an agent](ai/connect-an-agent.md).
 
 ## 5. AI providers (optional)
 
