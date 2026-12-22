@@ -124,24 +124,11 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (providers.length === 0) {
-      setSelectedProviderId(null);
-      return;
-    }
-    if (
-      selectedProviderId !== null &&
-      providers.some((provider) => provider.provider_id === selectedProviderId)
-    ) {
-      return;
-    }
-    const firstEnabled = providers.find((provider) => provider.enabled);
-    setSelectedProviderId((firstEnabled ?? providers[0]!).provider_id);
-  }, [providers, selectedProviderId]);
-
   const selectedProvider = useMemo(
     () =>
       providers.find((provider) => provider.provider_id === selectedProviderId) ??
+      providers.find((provider) => provider.enabled) ??
+      providers[0] ??
       null,
     [providers, selectedProviderId],
   );
@@ -605,7 +592,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
           ) : (
             <div className="mt-2 flex flex-col gap-2">
               {providers.map((provider) => {
-                const active = provider.provider_id === selectedProviderId;
+                const active = provider.provider_id === selectedProvider?.provider_id;
                 return (
                   <button
                     key={provider.provider_id}
