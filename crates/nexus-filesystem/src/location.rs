@@ -26,7 +26,8 @@ struct Resolved {
 
 /// Checks that `folder` and the optional relative `child` below it lie at the expected location.
 ///
-/// `folder` is created when `create_missing` is true and it does not exist yet. Links are followed
+/// `folder` is created when `create_missing` is true and it does not exist yet; such a new folder
+/// is removed again while still empty when the check refuses its location. Links are followed
 /// only in the parent folders above `folder`; `folder` itself and every component of `child` must
 /// not be a link. An existing child is checked through its handle; a missing child counts as
 /// located correctly because NEXUS creates it inside the checked folder.
@@ -41,12 +42,37 @@ pub fn verify_folder_location(
     child: Option<&str>,
     create_missing: bool,
 ) -> Result<bool, FsError> {
-    if create_missing {
-        std::fs::create_dir_all(folder.to_win32_long())?;
-    } else if !std::fs::exists(folder.to_win32_long())? {
-        return Ok(true);
-    }
+    verify_with(folder, child, create_missing, check_location)
+}
 
+/// Creates the folder when allowed, runs `check` and cleans up a folder that the check refused.
+///
+/// A folder that did not exist before and was just created here is removed again when it lies
+/// elsewhere and is still empty. Otherwise a packaged app would keep seeing its redirected copy on
+/// every later start, even after NEXUS FS created the real folder. Nothing that existed before is
+/// ever removed, and a folder with content stays.
+fn verify_with(
+    folder: &NormalizedPath,
+    child: Option<&str>,
+    create_missing: bool,
+    check: impl FnOnce(&NormalizedPath, Option<&str>) -> Result<bool, FsError>,
+) -> Result<bool, FsError> {
+    let existed = std::fs::exists(folder.to_win32_long())?;
+    if !existed {
+        if !create_missing {
+            return Ok(true);
+        }
+        std::fs::create_dir_all(folder.to_win32_long())?;
+    }
+    let located = check(folder, child)?;
+    if !located && !existed {
+        // `remove_dir` only removes an empty folder; a failure leaves it as it is.
+        let _ = std::fs::remove_dir(folder.to_win32_long());
+    }
+    Ok(located)
+}
+
+fn check_location(folder: &NormalizedPath, child: Option<&str>) -> Result<bool, FsError> {
     let mut followed = 0;
     let Some(resolved) = resolve_expected(folder, true, &mut followed)? else {
         return Ok(false);
@@ -300,6 +326,45 @@ mod tests {
         let normalized = temp.normalized(&data);
         assert!(!verify_folder_location(&normalized, Some(r"database\nexus.db"), true).unwrap());
         assert_eq!(fs::read_to_string(target.join("nexus.db")).unwrap(), "keep");
+    }
+
+    #[test]
+    fn a_folder_created_by_the_check_is_removed_again_when_it_is_redirected() {
+        // A packaged app sees a newly created folder in its package folder. The check must not
+        // leave that empty folder behind, or the redirection would win on every later start.
+        let temp = TempFolder::new();
+        let folder = temp.base.join("data");
+        let normalized = temp.normalized(&folder);
+
+        let located = verify_with(&normalized, Some(r"database\nexus.db"), true, |_, _| {
+            Ok(false)
+        })
+        .unwrap();
+        assert!(!located);
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn an_existing_or_filled_folder_is_never_removed() {
+        let temp = TempFolder::new();
+        let existing = temp.base.join("existing");
+        fs::create_dir(&existing).unwrap();
+        let normalized = temp.normalized(&existing);
+        assert!(!verify_with(&normalized, None, true, |_, _| Ok(false)).unwrap());
+        assert!(existing.is_dir());
+
+        let filled = temp.base.join("filled");
+        let normalized = temp.normalized(&filled);
+        let located = verify_with(&normalized, None, true, |_, _| {
+            fs::write(filled.join("other.txt"), "keep").unwrap();
+            Ok(false)
+        })
+        .unwrap();
+        assert!(!located);
+        assert_eq!(
+            fs::read_to_string(filled.join("other.txt")).unwrap(),
+            "keep"
+        );
     }
 
     #[test]
