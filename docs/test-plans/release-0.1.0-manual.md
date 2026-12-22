@@ -259,7 +259,7 @@ entfernt (siehe [Installieren](../install.md#credential-manager-entries)).
 Nach dem ersten Durchlauf kamen die Angleichung an das Design, das App-Symbol und die Korrekturen BUG-015 bis BUG-017 hinzu.
 Deshalb wurde der Installer neu gebaut und geprüft. Dieser Installer wird veröffentlicht.
 
-- Gebaut aus Commit `8a9d46f` („S8-13: show hidden characters, refuse them from agents and block navigation“). Danach
+- Gebaut aus Commit `12ead96` („S8-13: show hidden characters, refuse them from agents and block navigation“). Danach
   änderten sich nur dieser Testplan, das Changelog, die Screenshots und
   ein automatischer Test, nicht die Programme.
 - `NEXUS FS_0.1.0_x64-setup.exe`, 10.516.029 Bytes
