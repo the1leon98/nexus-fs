@@ -9,7 +9,7 @@ import type {
 import { useFolder, type FolderState } from "../data/useFolder";
 import { useRoots } from "../data/useRoots";
 import { pickFolder } from "../lib/pickFolder";
-import { describeRootAddError } from "../lib/errors";
+import { describeError, describeRootAddError } from "../lib/errors";
 
 export interface WorkspaceLocation {
   readonly rootId: string;
@@ -52,6 +52,13 @@ export interface WorkspaceValue {
   readonly reloadRoots: () => void;
   readonly addRootFromDialog: () => Promise<void>;
   readonly createManagedFolder: () => Promise<void>;
+  /** Whether the dialog with the Windows folders is open. */
+  readonly addFoldersOpen: boolean;
+  readonly setAddFoldersOpen: (open: boolean) => void;
+  /** Adds several folders and returns a readable error for each path that was refused. */
+  readonly addFolders: (paths: readonly string[]) => Promise<ReadonlyMap<string, string>>;
+  /** Resolves to `true` when the storage area was taken out of NEXUS. */
+  readonly removeStorageArea: (rootId: string) => Promise<boolean>;
   readonly goBack: () => void;
   readonly goForward: () => void;
   readonly canGoBack: boolean;
@@ -90,13 +97,14 @@ function joinRelative(base: string, name: string): string {
  * still goes through `nexus_call`.
  */
 export function WorkspaceProvider({ children }: { readonly children: ReactNode }) {
-  const { roots, loading: rootsLoading, error: rootsError, reload: reloadRoots, addRoot, createManaged } = useRoots();
+  const { roots, loading: rootsLoading, error: rootsError, reload: reloadRoots, addRoot, createManaged, removeRoot } = useRoots();
   const [history, setHistory] = useState<HistoryState>({ entries: [], index: -1 });
   const [sort, setSortState] = useState<FileSort>("name");
   const [order, setOrderState] = useState<SortOrder>("asc");
   const [selection, setSelection] = useState<SelectionSummary>(EMPTY_SELECTION);
   const [reveal, setReveal] = useState<RevealTarget | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [addFoldersOpen, setAddFoldersOpen] = useState(false);
   const [aiContextFiles, setAiContextFiles] = useState<readonly AiContextFileRef[]>([]);
 
   const location = history.entries[history.index] ?? null;
@@ -227,6 +235,51 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
     }
   }, [createManaged, openRoot]);
 
+  const addFolders = useCallback(
+    async (paths: readonly string[]) => {
+      const errors = new Map<string, string>();
+      let first: string | null = null;
+      // One after the other: the core checks each folder against those added before.
+      for (const path of paths) {
+        try {
+          const root = await addRoot(path);
+          first ??= root.root_id;
+        } catch (reason) {
+          errors.set(path, describeRootAddError(reason));
+        }
+      }
+      if (first !== null) {
+        openRoot(first);
+      }
+      return errors;
+    },
+    [addRoot, openRoot],
+  );
+
+  const removeStorageArea = useCallback(
+    async (rootId: string) => {
+      try {
+        await removeRoot(rootId);
+      } catch (reason) {
+        setActionError(describeError(reason));
+        return false;
+      }
+      // Back and Forward must not lead into the removed area.
+      setHistory((current) => {
+        const entries = current.entries.filter((entry) => entry.rootId !== rootId);
+        const before = current.entries
+          .slice(0, current.index + 1)
+          .filter((entry) => entry.rootId !== rootId).length;
+        return { entries, index: entries.length === 0 ? -1 : Math.max(0, before - 1) };
+      });
+      setSelection(EMPTY_SELECTION);
+      setAiContextFiles((current) => current.filter((file) => file.root_id !== rootId));
+      setActionError(null);
+      return true;
+    },
+    [removeRoot],
+  );
+
   const breadcrumb = useMemo<readonly BreadcrumbSegment[]>(() => {
     if (currentRoot === null) {
       return [];
@@ -283,6 +336,10 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       reloadRoots,
       addRootFromDialog,
       createManagedFolder,
+      addFoldersOpen,
+      setAddFoldersOpen,
+      addFolders,
+      removeStorageArea,
       goBack,
       goForward,
       canGoBack: history.index > 0,
@@ -302,6 +359,8 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       actionError,
       aiContextFiles,
       addAiContextFiles,
+      addFolders,
+      addFoldersOpen,
       addRootFromDialog,
       breadcrumb,
       clearReveal,
@@ -320,6 +379,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       relPath,
       reloadRoots,
       removeAiContextFile,
+      removeStorageArea,
       reveal,
       revealFile,
       roots,

@@ -1,13 +1,19 @@
 import { showHidden } from "../lib/visibleText";
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { ChevronDown, Folder, HardDrive, Plus } from "lucide-react";
-import type { FileEntryDto, TagDto, UiColor } from "../generated/protocol";
+import { ChevronDown, Folder, HardDrive, Plus, X } from "lucide-react";
+import type {
+  FileEntryDto,
+  RootDto,
+  TagDto,
+  UiColor,
+} from "../generated/protocol";
 import type { FolderColor } from "../demo/demoData";
 import { formatBytes } from "../lib/fileList";
 import { useFolderTree } from "../data/useFolderTree";
 import { useProjects } from "../data/useProjects";
 import { useOperations } from "../data/useOperations";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PromptDialog } from "../components/PromptDialog";
 import { useUiData } from "./uiData";
 import { useWorkspace } from "./workspace";
@@ -47,6 +53,8 @@ export function Sidebar({
     openFolder,
     addRootFromDialog,
     createManagedFolder,
+    setAddFoldersOpen,
+    removeStorageArea,
     actionError,
     clearActionError,
   } = useWorkspace();
@@ -60,6 +68,7 @@ export function Sidebar({
   );
   const projects = useProjects();
   const [projectPrompt, setProjectPrompt] = useState(false);
+  const [removing, setRemoving] = useState<RootDto | null>(null);
 
   const favorites = ui.pins.filter(
     (pin) => pin.kind === "folder" && pin.placement !== "home",
@@ -90,7 +99,7 @@ export function Sidebar({
           type="button"
           aria-label="Add storage area"
           title="Add storage area"
-          onClick={() => void addRootFromDialog()}
+          onClick={() => setAddFoldersOpen(true)}
           className="flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent text-text-subtle hover:bg-surface-hover hover:text-text-primary"
         >
           <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -108,6 +117,14 @@ export function Sidebar({
               <p className="m-0 text-sm text-text-placeholder">
                 Add a folder to get started.
               </p>
+              <button
+                type="button"
+                onClick={() => setAddFoldersOpen(true)}
+                className="flex h-8 items-center justify-center gap-1.5 rounded-md border border-border-strong bg-surface-input text-sm font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              >
+                <HardDrive size={14} strokeWidth={2} aria-hidden="true" />
+                Add Windows folders
+              </button>
               <button
                 type="button"
                 onClick={() => void addRootFromDialog()}
@@ -133,24 +150,44 @@ export function Sidebar({
                     ? "—"
                     : `${formatBytes(root.free_bytes)} free`;
               return (
-                <Row
+                <div
                   key={root.root_id}
-                  current={root.root_id === currentRoot?.root_id}
-                  onClick={() => openStorage(root.root_id)}
+                  className="group relative flex flex-col"
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setRemoving(root);
+                  }}
                 >
-                  <HardDrive
-                    size={16}
-                    strokeWidth={1.75}
-                    className="flex-none"
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    {root.display_name}
-                  </span>
-                  <span className="text-sm text-text-placeholder">
-                    {detail}
-                  </span>
-                </Row>
+                  <Row
+                    current={root.root_id === currentRoot?.root_id}
+                    onClick={() => openStorage(root.root_id)}
+                  >
+                    <HardDrive
+                      size={16}
+                      strokeWidth={1.75}
+                      className="flex-none"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      title={showHidden(root.path)}
+                    >
+                      {showHidden(root.display_name)}
+                    </span>
+                    <span className="text-sm text-text-placeholder">
+                      {detail}
+                    </span>
+                  </Row>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${root.display_name} from NEXUS`}
+                    title="Remove from NEXUS (files stay)"
+                    onClick={() => setRemoving(root)}
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-md border-0 bg-surface-hover-strong text-text-subtle opacity-0 hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                  >
+                    <X size={14} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                </div>
               );
             })
           )}
@@ -198,7 +235,9 @@ export function Sidebar({
                   className="flex-none text-text-subtle"
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate">{showHidden(pin.name)}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {showHidden(pin.name)}
+                </span>
               </Row>
             ))
           )}
@@ -301,6 +340,25 @@ export function Sidebar({
         </Section>
       </div>
 
+      {removing === null ? null : (
+        <ConfirmDialog
+          tone="danger"
+          title="Remove storage area"
+          message={`Remove "${removing.display_name}" from NEXUS? Your files stay in ${removing.path}.`}
+          detail="NEXUS forgets the tags, colors, favorites and agent access of this storage area. Earlier changes in it can no longer be undone here."
+          confirmLabel="Remove from NEXUS"
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const rootId = removing.root_id;
+            setRemoving(null);
+            void removeStorageArea(rootId).then((removed) => {
+              if (removed) {
+                void ui.reload();
+              }
+            });
+          }}
+        />
+      )}
       {projectPrompt ? (
         <PromptDialog
           title="New project"
@@ -488,7 +546,9 @@ function TreeRow({
             aria-hidden="true"
             className={`flex-none ${folderTone[color as FolderColor]}`}
           />
-          <span className="min-w-0 flex-1 truncate">{showHidden(entry.name)}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {showHidden(entry.name)}
+          </span>
           {count === undefined ? null : (
             <span
               className={`flex h-5 min-w-6 items-center justify-center rounded-sm px-1.5 text-xs font-medium ${

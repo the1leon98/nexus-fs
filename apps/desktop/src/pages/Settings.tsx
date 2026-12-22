@@ -1275,7 +1275,7 @@ export function SettingsPage({ initialSection }: SettingsPageProps = {}) {
                       className="mt-0.5 flex-none"
                     />
                     <span>
-                      <strong>Experimental:</strong> cloud providers are experimental in 0.1.0.
+                      <strong>Experimental:</strong> cloud providers are experimental in this version.
                       Sending to a real cloud provider has not been fully verified yet.
                     </span>
                   </p>

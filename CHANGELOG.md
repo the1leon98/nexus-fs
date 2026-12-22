@@ -4,6 +4,17 @@ All notable changes to NEXUS FS are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/) (`0.1.0-dev.N` during development).
 
+## [0.1.1] - 2026-12-23
+
+### Added
+- Remove a storage area from NEXUS (S9-01): right-click it in the sidebar or use the **×** in its row. The files stay where
+  they are; a dialog names what NEXUS forgets.
+- **Add Windows folders** (S9-02): NEXUS offers Desktop, Documents, Downloads, Pictures, Music, Videos and other drives to
+  tick, at the first start and later with **+**. Folders that were moved, for example to OneDrive, are found where they are.
+
+### Changed
+- The content search also skips cloud files that Windows would download when they are opened.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

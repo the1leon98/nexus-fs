@@ -1,4 +1,4 @@
-# Quickstart – NEXUS FS 0.1.0
+# Quickstart – NEXUS FS 0.1.1
 
 This short guide installs NEXUS FS on Windows 11, opens a first storage area, connects an AI agent
 and removes the program again. It needs no development tools. The detailed reference is in
@@ -9,14 +9,14 @@ and removes the program again. It needs no development tools. The detailed refer
 
 The release package contains two files:
 
-- `NEXUS-FS_0.1.0_x64-setup.exe`
-- `NEXUS-FS_0.1.0_x64-setup.exe.sha256`
+- `NEXUS-FS_0.1.1_x64-setup.exe`
+- `NEXUS-FS_0.1.1_x64-setup.exe.sha256`
 
 Open PowerShell in the folder that contains both files and compare the checksums:
 
 ```powershell
-(Get-FileHash '.\NEXUS-FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
-Get-Content '.\NEXUS-FS_0.1.0_x64-setup.exe.sha256'
+(Get-FileHash '.\NEXUS-FS_0.1.1_x64-setup.exe' -Algorithm SHA256).Hash
+Get-Content '.\NEXUS-FS_0.1.1_x64-setup.exe.sha256'
 ```
 
 The hash from `Get-FileHash` must match the first value in the `.sha256` file (the file contains
@@ -24,12 +24,12 @@ The hash from `Get-FileHash` must match the first value in the `.sha256` file (t
 
 ## 2. Install and start
 
-The installer is **not code-signed** in 0.1.0 (D-150). Windows SmartScreen may show a warning such
+The installer is **not code-signed** in 0.1.1 (D-150). Windows SmartScreen may show a warning such
 as "Windows protected your PC" or "Microsoft Defender SmartScreen prevented an unrecognized app
 from starting". Confirm the checksum first, then choose **More info → Run anyway** if you trust the
 package.
 
-1. Double-click `NEXUS-FS_0.1.0_x64-setup.exe` and follow the wizard. It shows the license first. No administrator prompt
+1. Double-click `NEXUS-FS_0.1.1_x64-setup.exe` and follow the wizard. It shows the license first. No administrator prompt
    appears: the installer always installs for the current Windows user in
    `%LOCALAPPDATA%\NEXUS FS`.
 2. Start **NEXUS FS** from the Start menu or the desktop shortcut.
@@ -40,10 +40,15 @@ package.
 
 1. In NEXUS FS, click the **+** button with the tooltip **Add storage area** in the Workspace
    sidebar.
-2. Choose an existing folder, for example `C:\NEXUS-Test`. Its files stay ordinary Windows files
-   where they are; NEXUS only adds an index, history and safety nets on top.
+2. Tick the Windows folders you want to see, for example Desktop, Documents and Downloads, or a
+   whole drive such as `D:`. For any other folder use **Choose another folder…**. Your files stay
+   ordinary Windows files where they are; NEXUS only adds an index, history and safety nets on top.
+   Files that exist only in OneDrive are listed, but not downloaded for the content search.
 3. Wait until the status bar shows **Indexed**. Click a file to preview it, or press `Ctrl+K` to
    search names and contents.
+
+To take a storage area out of NEXUS again, right-click it in the sidebar or use the **×** next to it.
+Your files are not deleted. NEXUS forgets the tags, colors, favorites and agent access of the area.
 
 You can also create the optional managed folder under `%USERPROFILE%\NEXUS` from the empty state or
 the sidebar. Uninstalling NEXUS never deletes it or any other storage area.
@@ -86,7 +91,7 @@ Open **Settings → AI providers** to add an OpenAI-compatible provider.
 
 - **Local** providers on a loopback address (for example Ollama at `http://127.0.0.1:11434/v1`)
   run on this PC and need no API key.
-- **Cloud providers are experimental in 0.1.0** (D-152). Sending to a real cloud provider has not
+- **Cloud providers are experimental in 0.1.1** (D-152). Sending to a real cloud provider has not
   been fully verified yet. The app labels a cloud provider as **Experimental** in the provider form
   and in the AI Workspace. All three safeguards still apply: allow file contents on the provider,
   allow cloud AI for the storage area and confirm every file send in the dialog.

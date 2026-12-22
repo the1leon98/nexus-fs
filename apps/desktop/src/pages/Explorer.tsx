@@ -136,7 +136,7 @@ export function ExplorerPage({
     setSort,
     openFolder,
     addRootFromDialog,
-    createManagedFolder,
+    setAddFoldersOpen,
     setSelection,
     reveal,
     clearReveal,
@@ -1112,10 +1112,10 @@ export function ExplorerPage({
     return (
       <FolderStateMessage
         text="Add a folder to get started."
-        actionLabel="Add folder"
-        onAction={() => void addRootFromDialog()}
-        secondaryLabel="Create NEXUS folder"
-        onSecondary={() => void createManagedFolder()}
+        actionLabel="Add Windows folders"
+        onAction={() => setAddFoldersOpen(true)}
+        secondaryLabel="Add folder"
+        onSecondary={() => void addRootFromDialog()}
       />
     );
   }

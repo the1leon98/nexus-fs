@@ -371,6 +371,16 @@ export function mockListenEvents(listener: MockEventListener): () => void {
   };
 }
 
+/** Personal folders and Windows drive reported by the mocked host. */
+export const MOCK_WINDOWS_FOLDERS = {
+  folders: [
+    { kind: "desktop" as const, path: "C:\\Users\\tester\\Desktop" },
+    { kind: "documents" as const, path: "C:\\Users\\tester\\Documents" },
+    { kind: "downloads" as const, path: "C:\\Users\\tester\\Downloads" },
+  ],
+  system_drive: "C:",
+};
+
 /** A managed folder path returned by the mocked `roots.create_managed`. */
 export const MOCK_MANAGED_PATH = "C:\\Users\\tester\\NEXUS";
 
@@ -1757,6 +1767,33 @@ export function mockNexusCall(envelope: RpcRequest): Promise<unknown> {
       roots = [...roots, root];
       return Promise.resolve(result(envelope.id, root));
     }
+    case "roots.remove": {
+      const removed = envelope.params.root_id;
+      if (!roots.some((entry) => entry.root_id === removed)) {
+        return Promise.resolve(
+          mockErrorEnvelope(
+            envelope.id,
+            new MockRpcError("NOT_FOUND", "The storage root does not exist"),
+          ),
+        );
+      }
+      roots = roots.filter((entry) => entry.root_id !== removed);
+      return Promise.resolve(result(envelope.id, { root_id: removed }));
+    }
+    case "volumes.list":
+      return Promise.resolve(
+        result(envelope.id, {
+          volumes: ["C", "E"].map((letter) => ({
+            volume_id: `volume-${letter}`,
+            label: letter === "C" ? "Windows" : "Backup",
+            fs_type: "NTFS",
+            mount_points: [`${letter}:\\`],
+            is_removable: letter === "E",
+            total_bytes: 512110190592,
+            free_bytes: 107374182400,
+          })),
+        }),
+      );
     case "roots.create_managed": {
       const root = createManagedRoot();
       roots = [...roots, root];

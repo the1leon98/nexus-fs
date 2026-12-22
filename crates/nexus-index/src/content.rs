@@ -25,6 +25,7 @@ pub const DEFAULT_MAX_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_MAX_BYTES: u64 = 20 * 1024 * 1024;
 
 const FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
+const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x0004_0000;
 const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
 
 /// What one content run did.
@@ -309,7 +310,11 @@ fn attributes(entry: &nexus_db::repo::entries::NewEntry) -> u32 {
 
 /// OneDrive files that only exist in the cloud would be downloaded when read. Skip them.
 fn is_placeholder(attributes: u32) -> bool {
-    attributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0
+    attributes
+        & (FILE_ATTRIBUTE_OFFLINE
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+        != 0
 }
 
 /// Decodes text files: UTF-8 (with or without BOM), UTF-16 with BOM, or Latin-1 when the bytes

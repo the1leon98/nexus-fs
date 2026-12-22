@@ -67,7 +67,9 @@ in `tokens.json` steht, wird ein Token ergänzt (mit Kommentar, woher der Wert s
 
 ### 3.2 Seitenleiste
 - Kopf (52 px): Name des Workspaces, „+“ (neuer Speicherbereich).
-- **Storage:** Speicherbereiche mit Laufwerks-Icon und rechts freiem Platz bzw. Status
+- **Storage:** Das **+** öffnet „Add storage areas“ mit den Windows-Ordnern und Laufwerken zum Anhaken. Entfernen per
+  Rechtsklick oder **×** in der Zeile, immer mit Rückfrage; Dateien bleiben liegen (S9-01, S9-02).
+- **Storage, Zeile:** Speicherbereiche mit Laufwerks-Icon und rechts freiem Platz bzw. Status
   („212 GB free“, „Offline“). In v0.1 nur lokale Laufwerke und Ordner (siehe 6).
 - **Favorites:** frei angeheftete Ordner.
 - **Folders:** Baum mit Einrückung, Verbindungslinien, Ordner in ihrer Ordnerfarbe, Zähler rechts in

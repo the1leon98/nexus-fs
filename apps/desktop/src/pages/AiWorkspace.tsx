@@ -650,7 +650,7 @@ export function AiWorkspacePage({ onOpenSettings }: AiWorkspacePageProps) {
               role="note"
               className="mb-0 mt-3 rounded-lg border border-border-default bg-surface-input px-2.5 py-2 text-sm text-status-warning"
             >
-              <strong>Experimental:</strong> cloud providers are experimental in 0.1.0.
+              <strong>Experimental:</strong> cloud providers are experimental in this version.
             </p>
           ) : null}
         </section>

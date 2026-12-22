@@ -11,6 +11,8 @@ export interface RootsState {
   readonly reload: () => Promise<void>;
   readonly addRoot: (path: string, displayName?: string) => Promise<RootDto>;
   readonly createManaged: (path?: string) => Promise<RootDto>;
+  /** Takes a storage area out of NEXUS; its files stay where they are. */
+  readonly removeRoot: (rootId: string) => Promise<void>;
 }
 
 /**
@@ -84,6 +86,14 @@ export function useRoots(): RootsState {
     [],
   );
 
+  const removeRoot = useCallback(async (rootId: string): Promise<void> => {
+    await nexusCall({ method: "roots.remove", params: { root_id: rootId } });
+    if (active.current) {
+      setRoots((current) => current.filter((root) => root.root_id !== rootId));
+      setError(null);
+    }
+  }, []);
+
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -120,5 +130,5 @@ export function useRoots(): RootsState {
     };
   }, []);
 
-  return { roots, loading, error, reload, addRoot, createManaged };
+  return { roots, loading, error, reload, addRoot, createManaged, removeRoot };
 }

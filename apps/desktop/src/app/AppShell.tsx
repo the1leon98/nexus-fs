@@ -24,6 +24,7 @@ import {
   useServiceConnection,
 } from "../lib/serviceConnection";
 import type { SearchHit } from "../lib/search";
+import { AddFoldersDialog } from "../components/AddFoldersDialog";
 import { ActivityPage } from "../pages/Activity";
 import { AiWorkspacePage } from "../pages/AiWorkspace";
 import { ExplorerPage } from "../pages/Explorer";
@@ -349,6 +350,17 @@ function ShellLayout() {
                   />
                 </main>
               </div>
+              {workspace.addFoldersOpen ? (
+                <AddFoldersDialog
+                  roots={workspace.roots}
+                  onAdd={workspace.addFolders}
+                  onChooseFolder={() => {
+                    workspace.setAddFoldersOpen(false);
+                    void workspace.addRootFromDialog();
+                  }}
+                  onClose={() => workspace.setAddFoldersOpen(false)}
+                />
+              ) : null}
               {reachable ? null : <ServiceBanner onRetry={retryService} />}
               <StatusBar onOpenActivity={() => navigate("activity")} />
             </div>

@@ -60,8 +60,50 @@ test.describe("application shell", () => {
   test("adds a storage area through the host folder dialog", async ({ page }) => {
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await sidebar.getByRole("button", { name: "Add storage area" }).click();
+    await page.getByRole("button", { name: "Choose another folder…" }).click();
 
     await expect(sidebar).toContainText("New Storage");
+  });
+
+  test("adds the ticked Windows folders and leaves the drives alone", async ({ page }) => {
+    await page.goto("/?mock-no-roots");
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await page.getByRole("main").getByRole("button", { name: "Add Windows folders" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Add storage areas" });
+    await expect(dialog.getByRole("checkbox", { name: "Desktop" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Backup (E:)" })).not.toBeChecked();
+    await expect(dialog).not.toContainText("(C:)");
+    await dialog.getByText("Downloads", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Add 2 folders" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Desktop", level: 1 })).toBeVisible();
+    await expect(sidebar.getByRole("region", { name: "Storage" })).toContainText("Documents");
+    await expect(sidebar.getByRole("region", { name: "Storage" })).not.toContainText("Downloads");
+
+    await sidebar.getByRole("button", { name: "Add storage area" }).click();
+    await expect(dialog.getByRole("checkbox", { name: "Desktop" })).toBeDisabled();
+    await expect(dialog.getByText("Already in NEXUS")).toHaveCount(2);
+  });
+
+  test("removes a storage area only after a confirmation", async ({ page }) => {
+    const storage = page
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("region", { name: "Storage" });
+    const remove = storage.getByRole("button", { name: "Remove Projects (D:) from NEXUS" });
+    const dialog = page.getByRole("dialog", { name: "Remove storage area" });
+
+    await storage.getByText("Projects (D:)").hover();
+    await remove.click();
+    await expect(dialog).toContainText("Your files stay in");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(storage).toContainText("Projects (D:)");
+
+    await storage.getByText("Projects (D:)").click({ button: "right" });
+    await dialog.getByRole("button", { name: "Remove from NEXUS" }).click();
+    await expect(storage).not.toContainText("Projects (D:)");
+    await expect(page.getByRole("main")).toContainText("Add a folder to get started.");
   });
 
   test("creates a managed NEXUS folder from the empty state", async ({ page }) => {
@@ -69,7 +111,10 @@ test.describe("application shell", () => {
 
     const main = page.getByRole("main");
     await expect(main).toContainText("Add a folder to get started.");
-    await main.getByRole("button", { name: "Create NEXUS folder" }).click();
+    await page
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("button", { name: "Create NEXUS folder" })
+      .click();
 
     await expect(page.getByRole("heading", { name: "NEXUS", level: 1 })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("NEXUS");

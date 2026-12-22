@@ -602,6 +602,53 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
     folder_path(app.dialog().file().blocking_pick_folder())
 }
 
+/// One of the personal folders that Windows creates for every user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PersonalFolder {
+    kind: &'static str,
+    path: String,
+}
+
+/// Keeps the folders that exist; each path appears once.
+fn existing_folders(
+    candidates: impl IntoIterator<Item = (&'static str, Option<std::path::PathBuf>)>,
+) -> Vec<PersonalFolder> {
+    let mut folders: Vec<PersonalFolder> = Vec::new();
+    for (kind, path) in candidates {
+        let Some(path) = path.filter(|path| path.is_dir()) else {
+            continue;
+        };
+        let path = path.to_string_lossy().into_owned();
+        if !folders
+            .iter()
+            .any(|folder| folder.path.eq_ignore_ascii_case(&path))
+        {
+            folders.push(PersonalFolder { kind, path });
+        }
+    }
+    folders
+}
+
+/// Lists Desktop, Documents and the other personal folders where Windows really keeps them, also
+/// when they were moved, for example to OneDrive, together with the drive Windows runs from.
+/// Nothing is added; the user chooses first.
+#[tauri::command]
+fn windows_folders(app: tauri::AppHandle) -> Value {
+    let path = app.path();
+    let folders: Vec<Value> = existing_folders([
+        ("desktop", path.desktop_dir().ok()),
+        ("documents", path.document_dir().ok()),
+        ("downloads", path.download_dir().ok()),
+        ("pictures", path.picture_dir().ok()),
+        ("music", path.audio_dir().ok()),
+        ("videos", path.video_dir().ok()),
+    ])
+    .into_iter()
+    .map(|folder| json!({ "kind": folder.kind, "path": folder.path }))
+    .collect();
+    json!({ "folders": folders, "system_drive": std::env::var("SystemDrive").ok() })
+}
+
 /// Reports why the service could not be reached at startup, or `None` when it is running.
 #[tauri::command]
 fn startup_error(state: State<'_, AppState>) -> Option<String> {
@@ -680,6 +727,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             nexus_call,
             pick_folder,
+            windows_folders,
             startup_error
         ])
         .run(tauri::generate_context!())
@@ -798,6 +846,27 @@ mod tests {
                 maximized: false,
             })
         );
+    }
+
+    #[test]
+    fn personal_folders_must_exist_and_appear_once() {
+        let temp = tempfile::tempdir().expect("temp folder");
+        let real = temp.path().join("Desktop");
+        std::fs::create_dir(&real).expect("folder");
+        let folders = existing_folders([
+            ("desktop", Some(real.clone())),
+            ("documents", Some(temp.path().join("missing"))),
+            ("music", None),
+            ("pictures", Some(real.clone())),
+        ]);
+        assert_eq!(
+            folders,
+            [PersonalFolder {
+                kind: "desktop",
+                path: real.to_string_lossy().into_owned(),
+            }]
+        );
+        temp.close().expect("temp folder is deleted");
     }
 
     #[test]

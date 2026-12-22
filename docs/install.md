@@ -1,6 +1,6 @@
 # Installing, updating and uninstalling NEXUS FS
 
-This guide covers the Windows installer for NEXUS FS 0.1.0 (D-149, D-150). It is written for
+This guide covers the Windows installer for NEXUS FS 0.1.1 (D-149, D-150). It is written for
 people who use the installed programs without any development tools. For a short walkthrough see
 the [quickstart](quickstart.md).
 
@@ -8,18 +8,18 @@ the [quickstart](quickstart.md).
 
 The release package consists of two files:
 
-- `NEXUS-FS_0.1.0_x64-setup.exe` – the per-user NSIS installer
-- `NEXUS-FS_0.1.0_x64-setup.exe.sha256` – the SHA-256 checksum of the installer
+- `NEXUS-FS_0.1.1_x64-setup.exe` – the per-user NSIS installer
+- `NEXUS-FS_0.1.1_x64-setup.exe.sha256` – the SHA-256 checksum of the installer
 
-The installer is **not code-signed** in 0.1.0 (D-150). Windows SmartScreen may show a warning such
+The installer is **not code-signed** in 0.1.1 (D-150). Windows SmartScreen may show a warning such
 as "Windows protected your PC". Confirm the checksum first, then choose **More info → Run anyway**
 if you trust the package. Code signing can be added in a later version.
 
 Check the checksum in PowerShell before you start:
 
 ```powershell
-(Get-FileHash '.\NEXUS-FS_0.1.0_x64-setup.exe' -Algorithm SHA256).Hash
-Get-Content '.\NEXUS-FS_0.1.0_x64-setup.exe.sha256'
+(Get-FileHash '.\NEXUS-FS_0.1.1_x64-setup.exe' -Algorithm SHA256).Hash
+Get-Content '.\NEXUS-FS_0.1.1_x64-setup.exe.sha256'
 ```
 
 The hash printed by `Get-FileHash` must match the first value in the `.sha256` file. The file
@@ -34,7 +34,7 @@ contains `<hash> *<file name>` on one line.
 ## Install
 
 1. Verify the checksum as described above.
-2. Run `NEXUS-FS_0.1.0_x64-setup.exe` and follow the wizard. No elevation prompt appears because the
+2. Run `NEXUS-FS_0.1.1_x64-setup.exe` and follow the wizard. No elevation prompt appears because the
    installation is per user.
 3. Start **NEXUS FS** from the Start menu or the desktop shortcut.
 

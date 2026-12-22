@@ -4,7 +4,7 @@
 
 **A file manager for Windows 11 that is built for humans and for AI agents – on the same core.**
 
-![Status](https://img.shields.io/badge/status-sprint%208%20done%20·%20v0.1.0-d93235?style=flat-square)
+![Status](https://img.shields.io/badge/status-sprint%208%20done%20·%20v0.1.1-d93235?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-1c1d21?style=flat-square)
 ![Core](https://img.shields.io/badge/core-Rust-1c1d21?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-Tauri%202%20%2B%20React-1c1d21?style=flat-square)
@@ -180,7 +180,7 @@ nexus-fs/
 
 ## Getting started
 
-The [quickstart](docs/quickstart.md) installs NEXUS FS 0.1.0 on Windows 11, opens a first storage
+The [quickstart](docs/quickstart.md) installs NEXUS FS 0.1.1 on Windows 11, opens a first storage
 area, connects an agent and uninstalls the program again. The manual test plan for the installed
 app is in [`docs/test-plans/release-0.1.0-manual.md`](docs/test-plans/release-0.1.0-manual.md).
 
