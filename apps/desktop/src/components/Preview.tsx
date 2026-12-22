@@ -19,7 +19,7 @@ export function Preview({ rootId, file }: PreviewProps) {
   return (
     <div
       data-preview={state.status}
-      className="flex min-h-[150px] max-h-[220px] w-full items-center justify-center overflow-hidden rounded-xl border border-border-default bg-surface-inset p-3"
+      className="flex min-h-[168px] max-h-[220px] w-full items-center justify-center overflow-hidden rounded-xl border border-border-default bg-surface-inset p-3"
     >
       {state.status === "image" ? (
         <img
@@ -51,7 +51,7 @@ export function Preview({ rootId, file }: PreviewProps) {
 
       {state.status === "note" ? (
         <span className="flex flex-col items-center gap-2 text-center">
-          <FileIcon icon={file.icon} size={48} />
+          <FileIcon icon={file.icon} size={80} />
           <span className="text-sm text-text-faint">{state.message}</span>
         </span>
       ) : null}

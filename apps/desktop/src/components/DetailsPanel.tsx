@@ -4,6 +4,9 @@ import type { FileMetadataDto, TagDto } from "../generated/protocol";
 import type { FileEntry, FileKind } from "../demo/demoData";
 import { formatSelectionBytes } from "../lib/fileList";
 import { describeError } from "../lib/errors";
+import type { AccessLevel } from "../lib/agentText";
+import type { AgentAccessState } from "../data/useAgentAccess";
+import { Avatar } from "./Avatar";
 import { FileName } from "./FileName";
 import { Preview } from "./Preview";
 import { TagChip } from "./TagChip";
@@ -18,6 +21,12 @@ const kindLabel: Record<FileKind, string> = {
   audio: "Audio",
   video: "Video",
   system: "System",
+};
+
+const accessLabel: Record<AccessLevel, string> = {
+  no_access: "No access",
+  read: "Read",
+  propose: "Read · propose changes",
 };
 
 interface DetailsPanelProps {
@@ -35,6 +44,8 @@ interface DetailsPanelProps {
   readonly onClose: () => void;
   readonly onOpen: () => void;
   readonly onAction: (label: string) => void;
+  readonly agentAccess: AgentAccessState;
+  readonly onManageAgents: () => void;
   readonly onAssignTag: (tagId: string) => Promise<void>;
   readonly onCreateTag: (name: string) => Promise<void>;
   readonly onUnassignTag: (tagId: string) => Promise<void>;
@@ -54,6 +65,8 @@ export function DetailsPanel({
   onClose,
   onOpen,
   onAction,
+  agentAccess,
+  onManageAgents,
   onAssignTag,
   onCreateTag,
   onUnassignTag,
@@ -63,7 +76,7 @@ export function DetailsPanel({
       aria-label="Details"
       className="flex w-details-panel flex-none flex-col overflow-y-auto border-l border-border-subtle bg-surface-panel"
     >
-      <div className="flex h-12 flex-none items-center px-[18px]">
+      <div className="flex flex-none items-center px-[18px] pb-3.5 pt-[18px]">
         <span className="flex-1 text-body font-semibold">Details</span>
         <button
           type="button"
@@ -90,23 +103,23 @@ export function DetailsPanel({
           <span>Select a file to see its details.</span>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 px-[18px] pb-5">
+        <div className="flex flex-col gap-3.5 px-[18px] pb-6">
           <Preview rootId={rootId} file={file} />
 
           <div className="flex flex-col gap-1">
             <h2 className="m-0 break-words text-lg font-semibold text-text-primary">
               <FileName name={file.name} kind={file.kind} />
             </h2>
-            <span className="text-base text-text-subtle">
+            <span className="text-md text-text-subtle">
               {`${kindLabel[file.kind]} · ${file.sizeLabel}`}
             </span>
             {selectedCount > 1 ? (
-              <span className="text-base text-text-faint">
+              <span className="mt-2 text-md text-text-tertiary">
                 {`${selectedCount} ${selectedNoun} selected${
                   selectedSizeBytes === null
                     ? ""
                     : ` · ${formatSelectionBytes(selectedSizeBytes)} total`
-                } - showing the last one.`}
+                } — showing the last one.`}
               </span>
             ) : null}
           </div>
@@ -115,30 +128,27 @@ export function DetailsPanel({
             <button
               type="button"
               onClick={onOpen}
-              className="flex h-9 flex-1 items-center justify-center rounded-lg border border-border-strong bg-surface-input text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              className="flex h-8 flex-1 items-center rounded-lg border border-border-strong bg-surface-input px-3 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
               Open
             </button>
             <button
               type="button"
               onClick={() => onAction("Add to AI context")}
-              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface-input text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+              className="flex h-8 flex-[1.6] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border-strong bg-surface-input px-3 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
             >
-              <Sparkle size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Sparkle size={14} strokeWidth={1.75} aria-hidden="true" />
               Add to AI context
             </button>
           </div>
 
-          <dl className="flex flex-col gap-2 text-base">
+          <dl className="m-0 flex flex-col gap-[9px] border-t border-border-default pt-3.5 text-md">
             <MetaRow label="Modified" value={file.modifiedLabel} />
             <MetaRow label="Modified by" value="—" />
             <MetaRow label="Location" value={metadata?.path ?? "—"} />
             <div className="flex items-start gap-3">
-              <dt className="w-20 flex-none pt-1 text-text-placeholder">Tags</dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {file.tags.length === 0 && !tagPickerOpen ? (
-                  <span className="text-text-faint">—</span>
-                ) : null}
+              <dt className="w-20 flex-none pt-0.5 text-text-placeholder">Tags</dt>
+              <dd className="m-0 flex min-w-0 flex-wrap items-center gap-1.5">
                 {file.tags.map((tag) => (
                   <TagChip
                     key={tag.id ?? tag.name}
@@ -160,7 +170,7 @@ export function DetailsPanel({
                   type="button"
                   aria-expanded={tagPickerOpen}
                   onClick={() => onTagPickerOpenChange(!tagPickerOpen)}
-                  className="flex h-6 items-center gap-1 rounded-md border border-border-strong border-dashed px-1.5 text-sm text-text-faint hover:text-text-secondary"
+                  className="flex h-[22px] items-center gap-1 rounded-[6px] border border-dashed border-border-strong px-2 text-sm text-text-faint hover:text-text-secondary"
                 >
                   <Plus size={12} strokeWidth={2} aria-hidden="true" />
                   Tag
@@ -179,22 +189,22 @@ export function DetailsPanel({
             />
           ) : null}
 
-          <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
+          <div className="flex flex-col gap-2 border-t border-border-default pt-3.5">
             <div className="flex items-center">
-              <span className="flex-1 text-base font-semibold text-text-secondary">Agent access</span>
+              <span className="flex-1 text-base font-semibold text-text-primary">Agent access</span>
               <button
                 type="button"
-                onClick={() => onAction("Manage agent access")}
-                className="rounded-xs text-sm text-text-faint hover:text-text-primary"
+                onClick={onManageAgents}
+                className="rounded-xs text-md text-text-muted hover:text-text-primary"
               >
                 Manage
               </button>
             </div>
-            <span className="text-base text-text-faint">Available in a later version</span>
+            <AgentAccessList state={agentAccess} />
           </div>
 
-          <div className="flex gap-2.5 rounded-lg border border-border-default bg-surface-inset p-3 text-base text-text-subtle">
-            <ShieldCheck size={17} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 flex-none" />
+          <div className="flex gap-2.5 rounded-lg border border-border-default bg-surface-header p-3 text-md leading-normal text-text-subtle">
+            <ShieldCheck size={14} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 flex-none" />
             <span>
               Agents can only propose changes here. Nothing is written until you approve it.
             </span>
@@ -202,6 +212,34 @@ export function DetailsPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+/** Every enabled agent with its real right in this storage area. */
+function AgentAccessList({ state }: { state: AgentAccessState }) {
+  if (state.failed) {
+    return <span className="text-md text-text-faint">Agent permissions could not be loaded.</span>;
+  }
+  if (state.agents === null) {
+    return <span className="text-md text-text-faint">Loading…</span>;
+  }
+  if (state.agents.length === 0) {
+    return <span className="text-md text-text-faint">No agents yet.</span>;
+  }
+  return (
+    <ul aria-label="Agent access" className="m-0 flex list-none flex-col gap-2 p-0">
+      {state.agents.map((agent) => (
+        <li key={agent.id} className="flex items-center gap-2.5 text-md">
+          <Avatar
+            initial={agent.name.charAt(0).toUpperCase()}
+            label={agent.name}
+            className="!h-6 !w-6 !rounded-sm"
+          />
+          <span className="min-w-0 flex-1 truncate text-text-secondary">{agent.name}</span>
+          <span className="flex-none text-text-subtle">{accessLabel[agent.level]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -305,7 +343,7 @@ function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start gap-3">
       <dt className="w-20 flex-none text-text-placeholder">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words text-text-secondary">{value}</dd>
+      <dd className="m-0 min-w-0 flex-1 break-words text-text-secondary">{value}</dd>
     </div>
   );
 }

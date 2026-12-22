@@ -264,8 +264,8 @@ export function ActivityPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-7 py-6">
-      <div className="flex items-start gap-4">
+    <div className="h-full min-w-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
+      <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="m-0 text-2xl font-semibold tracking-[-0.01em] text-text-primary">
             Activity
@@ -277,7 +277,7 @@ export function ActivityPage() {
         <div
           role="tablist"
           aria-label="Activity views"
-          className="flex flex-none items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+          className="flex flex-none items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-[3px]"
         >
           <button
             type="button"
@@ -309,11 +309,11 @@ export function ActivityPage() {
         <button
           type="button"
           onClick={undoLast}
-          className="flex h-8 flex-none items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
+          className="flex h-[34px] flex-none items-center gap-2 rounded-lg border border-border-strong bg-surface-input px-3 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary"
         >
-          <Undo2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Undo2 size={15} strokeWidth={1.75} aria-hidden="true" />
           Undo last
-          <kbd className="rounded-xs border border-border-strong bg-surface-panel px-1 text-xs leading-4 text-text-muted">
+          <kbd className="font-sans text-sm font-normal text-text-placeholder">
             Ctrl Z
           </kbd>
         </button>
@@ -323,13 +323,13 @@ export function ActivityPage() {
 
       {tab === "activity" ? (
         <>
-          <div className="mb-3 mt-6 flex items-center gap-2">
+          <div className="mb-3 mt-[22px] flex items-center gap-2.5">
             <h2 className="m-0 text-lg font-semibold text-text-primary">
               Waiting for your approval
             </h2>
             <span
               aria-label={`${approvals.pendingCount} pending approvals`}
-              className="rounded-xs bg-surface-hover px-1.5 py-0.5 text-sm text-text-faint"
+              className="flex h-5 min-w-5 items-center justify-center rounded-[6px] bg-surface-hover-strong px-1.5 text-sm font-semibold text-text-secondary"
             >
               {approvals.pendingCount}
             </span>
@@ -354,7 +354,7 @@ export function ActivityPage() {
               make appear here before anything is written.
             </div>
           ) : (
-            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {approvals.approvals.map((approval) => (
                 <ApprovalCard
                   key={approval.approval_id}
@@ -368,13 +368,13 @@ export function ActivityPage() {
             </div>
           )}
 
-          <section aria-label="History" className="mt-7 flex flex-col gap-3">
+          <section aria-label="History" className="mt-[30px] flex flex-col gap-3">
             <div className="flex items-center">
               <h2 className="m-0 flex-1 text-lg font-semibold">History</h2>
               <div
                 role="group"
                 aria-label="Filter history"
-                className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-0.5"
+                className="flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-input p-[3px]"
               >
                 {filters.map((item) => (
                   <button
@@ -382,7 +382,7 @@ export function ActivityPage() {
                     type="button"
                     aria-pressed={filter === item.id}
                     onClick={() => setFilter(item.id)}
-                    className={`h-7 rounded-md px-3 text-base ${
+                    className={`h-[26px] rounded-sm px-3 text-md ${
                       filter === item.id
                         ? "bg-surface-hover-strong text-text-primary"
                         : "text-text-faint hover:text-text-secondary"
@@ -415,7 +415,7 @@ export function ActivityPage() {
                   key={group.label}
                   className="overflow-hidden rounded-xl border border-border-default bg-surface-panel"
                 >
-                  <div className="border-b border-border-subtle px-4 py-2 text-sm text-text-faint">
+                  <div className="flex h-[34px] items-center border-b border-border-default bg-surface-header px-4 text-md font-medium text-text-faint">
                     {group.label}
                   </div>
                   {group.entries.map((entry) => {
@@ -429,18 +429,25 @@ export function ActivityPage() {
                       <div
                         key={entry.op_id}
                         data-op-id={entry.op_id}
-                        className="border-b border-border-subtle px-4 py-2.5 last:border-b-0"
+                        className="flex min-h-14 flex-col justify-center border-b border-border-subtle py-2 pl-4 pr-3 last:border-b-0"
                       >
                         <div className="flex items-center gap-3">
-                          <span className="w-24 flex-none text-sm text-text-faint">
+                          <span className="w-[52px] flex-none text-md tabular-nums text-text-faint">
                             {operationClockLabel(entry.created_at)}
                           </span>
                           <Avatar
-                            initial={isUser(entry.principal) ? "L" : "A"}
-                            label={isUser(entry.principal) ? "You" : "Agent"}
+                            initial={
+                              isUser(entry.principal)
+                                ? "L"
+                                : agentName(entry.principal, profiles).charAt(0).toUpperCase()
+                            }
+                            label={
+                              isUser(entry.principal) ? "You" : agentName(entry.principal, profiles)
+                            }
+                            className="!h-[30px] !w-[30px]"
                           />
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-base text-text-primary">
+                            <span className="truncate text-body text-text-primary">
                               {entry.summary}
                             </span>
                             <span className="truncate text-sm text-text-faint">
@@ -499,7 +506,7 @@ export function ActivityPage() {
                         </div>
 
                         {open ? (
-                          <div className="ml-[142px] mt-2 flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-card px-3 py-2">
+                          <div className="ml-[106px] mt-2 flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-card px-3 py-2">
                             {detail === undefined ? (
                               <span className="text-sm text-text-placeholder">
                                 Loading details…

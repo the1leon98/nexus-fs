@@ -146,6 +146,7 @@ function RouteContent({
           onCloseDetails={onCloseDetails}
           onOpenDetails={onOpenDetails}
           onOpenAi={onOpenAi}
+          onManageAgents={() => onOpenSettings("agents")}
         />
       );
   }

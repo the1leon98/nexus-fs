@@ -77,6 +77,37 @@ describe("ExplorerPage", () => {
     ).toBeTruthy();
   });
 
+  it("shows the real rights of the enabled agents and opens their settings", async () => {
+    const onManageAgents = vi.fn();
+    renderWithNexusWorkspace(
+      <ExplorerPage
+        detailsOpen
+        onCloseDetails={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onManageAgents={onManageAgents}
+      />,
+    );
+    await screen.findByTitle("Brand Guidelines v4.docx");
+    fireEvent.click(rowFor("Brand Guidelines v4.docx"));
+
+    const access = await screen.findByRole("list", { name: "Agent access" });
+    const agents = within(access).getAllByRole("listitem");
+    expect(agents[0]?.textContent).toContain("Scribe");
+    expect(agents[0]?.textContent).toContain("Read · propose changes");
+    // Curator is disabled in the fixture and therefore has no access to show.
+    expect(access.textContent).not.toContain("Curator");
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(onManageAgents).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks a file while an agent waits for approval to change it", async () => {
+    await renderExplorer();
+    const row = rowFor("Copy Deck Website.docx");
+    expect(await within(row).findByText("Scribe · needs approval")).toBeTruthy();
+    expect(within(rowFor("color-tokens.json")).queryByText(/needs approval/)).toBeNull();
+  });
+
   it("switches between list and grid views", async () => {
     await renderExplorer();
 

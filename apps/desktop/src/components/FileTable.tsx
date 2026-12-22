@@ -4,9 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronsUpDown,
-  Minus,
   MoreHorizontal,
 } from "lucide-react";
 import type { FileEntry } from "../demo/demoData";
@@ -17,7 +15,9 @@ import {
   splitFileName,
   type SortDirection,
 } from "../lib/fileList";
+import { CheckMark } from "./CheckMark";
 import { FileIcon } from "./FileIcon";
+import { PendingBadge } from "./PendingBadge";
 import { RenameField } from "./RenameField";
 import { TagChip } from "./TagChip";
 
@@ -26,7 +26,7 @@ export type FileTableSortKey = "name" | "modified" | "size";
 
 /** Shared column template so the header and every row stay aligned. */
 const GRID_STYLE: CSSProperties = {
-  gridTemplateColumns: "40px minmax(0, 1fr) 150px 100px 160px 44px",
+  gridTemplateColumns: "44px minmax(0, 1fr) 140px 84px 170px 44px",
 };
 
 /** From this row count on the body is virtualized (UI_SPEC.md 3.6). */
@@ -234,11 +234,11 @@ export function FileTable({
           }
           onContextMenu(file, { x: event.clientX, y: event.clientY });
         }}
-        className={`grid h-table-row cursor-default items-center gap-2 border-b border-border-subtle px-3 last:border-b-0 ${
-          selected ? "bg-surface-selected" : "hover:bg-surface-hover"
+        className={`grid h-table-row cursor-default items-center border-b border-border-subtle last:border-b-0 ${
+          selected ? "bg-surface-row-selected" : "hover:bg-surface-hover"
         }`}
       >
-        <div role="gridcell" className="flex items-center">
+        <div role="gridcell" className="flex items-center justify-center">
           <label
             className="flex h-4 w-4 cursor-pointer items-center justify-center"
             onClick={(event) => event.stopPropagation()}
@@ -250,22 +250,12 @@ export function FileTable({
               aria-label={`Select ${file.name}`}
               onChange={() => toggleFile(file)}
             />
-            <span
-              className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
-                selected
-                  ? "border-text-subtle bg-surface-hover-strong text-text-primary"
-                  : "border-border-strong bg-transparent"
-              }`}
-            >
-              {selected ? (
-                <Check size={11} strokeWidth={3} aria-hidden="true" />
-              ) : null}
-            </span>
+            <CheckMark state={selected ? "on" : "off"} />
           </label>
         </div>
 
-        <div role="gridcell" className="flex min-w-0 items-center gap-2">
-          <FileIcon icon={file.icon} />
+        <div role="gridcell" className="flex min-w-0 items-center gap-2.5 pr-3">
+          <FileIcon icon={file.icon} size={28} />
           {renamingId === file.id && onRenameSubmit && onRenameCancel ? (
             <RenameField
               initialName={file.name}
@@ -282,22 +272,16 @@ export function FileTable({
                 <span className={fileTypeTextClass[file.kind]}>{extension}</span>
               </span>
               {file.approvalAgent ? (
-                <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-accent-default"
-                  />
-                  {`${file.approvalAgent} · needs approval`}
-                </span>
+                <PendingBadge text={`${file.approvalAgent} · needs approval`} />
               ) : null}
             </>
           )}
         </div>
 
-        <div role="gridcell" className="truncate text-text-secondary">
+        <div role="gridcell" className="truncate text-text-muted">
           {file.modifiedLabel}
         </div>
-        <div role="gridcell" className="truncate text-text-secondary">
+        <div role="gridcell" className="truncate text-text-muted">
           {file.sizeLabel}
         </div>
         <div
@@ -313,7 +297,7 @@ export function FileTable({
             />
           ))}
         </div>
-        <div role="gridcell" className="flex justify-end">
+        <div role="gridcell" className="flex justify-center">
           <button
             type="button"
             aria-label={`Actions for ${file.name}`}
@@ -322,9 +306,9 @@ export function FileTable({
               const rect = event.currentTarget.getBoundingClientRect();
               onContextMenu(file, { x: rect.left, y: rect.bottom + 4 });
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-text-placeholder hover:bg-surface-hover-strong hover:text-text-primary"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-text-faint hover:bg-surface-hover-strong hover:text-text-primary"
           >
-            <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+            <MoreHorizontal size={16} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -344,9 +328,9 @@ export function FileTable({
       <div
         role="row"
         style={GRID_STYLE}
-        className="grid h-9 items-center gap-2 border-b border-border-default bg-surface-panel px-3 text-sm text-text-faint"
+        className="grid h-[38px] items-center border-b border-border-default bg-surface-header text-md text-text-faint"
       >
-        <div role="columnheader" className="flex items-center">
+        <div role="columnheader" className="flex items-center justify-center">
           <button
             type="button"
             role="checkbox"
@@ -359,17 +343,13 @@ export function FileTable({
                   : "false"
             }
             onClick={toggleAll}
-            className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
-              allSelected || allLoadedSelected || someSelected
-                ? "border-text-subtle bg-surface-hover-strong text-text-primary"
-                : "border-border-strong bg-transparent hover:border-text-placeholder"
-            }`}
+            className="flex h-4 w-4 items-center justify-center rounded-xs border-0 bg-transparent p-0"
           >
-            {allSelected || allLoadedSelected ? (
-              <Check size={11} strokeWidth={3} aria-hidden="true" />
-            ) : someSelected ? (
-              <Minus size={11} strokeWidth={3} aria-hidden="true" />
-            ) : null}
+            <CheckMark
+              state={
+                allSelected || allLoadedSelected ? "on" : someSelected ? "mixed" : "off"
+              }
+            />
           </button>
         </div>
         <SortHeader
@@ -393,7 +373,7 @@ export function FileTable({
           sortDirection={sortDirection}
           onSortChange={onSortChange}
         />
-        <div role="columnheader" className="text-sm text-text-faint">
+        <div role="columnheader" className="text-md text-text-faint">
           Tags
         </div>
         <div role="columnheader" aria-label="Row actions" />
@@ -481,21 +461,21 @@ function SortHeader({
       <button
         type="button"
         onClick={() => onSortChange(column, nextDirection)}
-        className="flex items-center gap-1 rounded-xs text-sm text-text-faint hover:text-text-secondary"
+        className="flex items-center gap-1.5 rounded-xs text-md text-text-faint hover:text-text-secondary"
       >
         {label}
         {active ? (
           sortDirection === "asc" ? (
-            <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+            <ArrowUp size={12} strokeWidth={2} aria-hidden="true" className="text-text-primary" />
           ) : (
-            <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />
+            <ArrowDown size={12} strokeWidth={2} aria-hidden="true" className="text-text-primary" />
           )
         ) : (
           <ChevronsUpDown
             size={12}
             strokeWidth={2}
             aria-hidden="true"
-            className="opacity-60"
+            className="text-text-inactive"
           />
         )}
       </button>

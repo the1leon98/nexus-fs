@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Closer to the approved design (S8-13): folder cards, icon rail, section counters, status bar and Home use the measures and
   colours of the design; file names in the details panel show the extension in the colour of the type.
+- The Explorer table, the grid, the details panel and Activity follow the design as well (S8-13). The details panel lists the
+  enabled agents with their real rights in the storage area, **Manage** opens Settings → AI agents, and a file that an
+  agent wants to change is marked with "needs approval" until you decide.
 - The card "Waiting for approval" on Home shows the real number of pending approvals and the agents. Before, it always
   showed 0. **Review changes** opens Activity.
 - The programs no longer need the Visual C++ runtime (BUG-015): `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` did not start on

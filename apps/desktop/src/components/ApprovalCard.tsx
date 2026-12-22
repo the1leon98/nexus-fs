@@ -8,6 +8,37 @@ import {
 import { fileTypeInfo } from "../lib/fileRows";
 import { Avatar } from "./Avatar";
 import { FileIcon } from "./FileIcon";
+import { FileName } from "./FileName";
+
+/**
+ * One line of the change: removed text is grey and struck through, added text stands on a green tint.
+ *
+ * Long lines wrap instead of being cut off as in the design: a person must see everything that an
+ * approval would write.
+ */
+function ChangeLine({ kind, text }: DiffLine) {
+  return (
+    <div className={`flex gap-2 px-2.5 ${kind === "add" ? "bg-surface-diff-add" : ""}`}>
+      <span
+        aria-hidden="true"
+        className={`w-2.5 flex-none ${kind === "add" ? "text-text-diff-add" : "text-text-faint"}`}
+      >
+        {kind === "remove" ? "−" : kind === "add" ? "+" : " "}
+      </span>
+      <span
+        className={`min-w-0 whitespace-pre-wrap break-all ${
+          kind === "remove"
+            ? "text-text-faint line-through"
+            : kind === "add"
+              ? "text-text-primary"
+              : "text-text-muted"
+        }`}
+      >
+        {text}
+      </span>
+    </div>
+  );
+}
 
 interface ApprovalCardProps {
   readonly approval: ApprovalDto;
@@ -109,16 +140,16 @@ export function ApprovalCard({
   return (
     <article
       data-approval-id={approval.approval_id}
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border-default bg-surface-card p-4"
+      className="flex min-w-0 flex-col rounded-xl border border-border-default bg-surface-card p-4"
     >
-      <header className="flex items-start gap-2.5">
-        <Avatar initial={initial} label={agentName} />
+      <header className="flex items-center gap-2.5">
+        <Avatar initial={initial} label={agentName} className="!h-9 !w-9 !text-lg !text-text-primary" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2">
-            <span className="truncate text-base font-semibold text-text-primary">
+            <span className="truncate text-body font-semibold text-text-primary">
               {agentName}
             </span>
-            <span className="flex h-5 flex-none items-center gap-1 rounded-xs border border-border-strong px-1.5 text-xs text-text-muted">
+            <span className="flex h-[18px] flex-none items-center gap-1 rounded-xs bg-surface-badge px-1.5 text-2xs text-text-muted">
               <Bot size={11} strokeWidth={2} aria-hidden="true" />
               Agent
             </span>
@@ -137,13 +168,13 @@ export function ApprovalCard({
         </div>
       </header>
 
-      <div className="flex flex-col gap-1">
-        <h3 className="m-0 text-base font-semibold text-text-primary">
+      <div className="mt-3.5 flex flex-col gap-[3px]">
+        <h3 className="m-0 text-body font-semibold text-text-primary">
           {approvalTitle(approval)}
         </h3>
         {reason !== null ? (
           <p
-            className="m-0 whitespace-pre-wrap break-words text-base text-text-subtle"
+            className="m-0 whitespace-pre-wrap break-words text-md leading-[1.45] text-text-muted"
             title="Untrusted text supplied by the agent. It is shown as plain text."
           >
             {reason.text}
@@ -151,7 +182,7 @@ export function ApprovalCard({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="mt-3 flex flex-wrap gap-1.5">
         {preview.paths.map((path, index) => {
           const shown = baseName(path.source_path ?? path.path);
           const type = fileTypeInfo(shown);
@@ -159,73 +190,54 @@ export function ApprovalCard({
             <span
               key={`${path.path}-${index}`}
               title={path.path}
-              className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border border-border-default bg-surface-input px-1.5 text-sm text-text-secondary"
+              className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-sm border border-border-chip bg-surface-menu-hover pl-1.5 pr-2 text-sm text-text-secondary"
             >
-              <FileIcon icon={type.icon} size={14} />
-              <span className="truncate">{shown}</span>
+              <FileIcon icon={type.icon} size={16} />
+              <span className="truncate">
+                <FileName name={shown} kind={type.kind} />
+              </span>
             </span>
           );
         })}
       </div>
 
-      <div className="rounded-lg border border-border-default bg-surface-inset p-3">
-        <div className="mb-2 flex items-center justify-between gap-2 text-sm text-text-faint">
+      <div className="mt-3 rounded-lg border border-border-default bg-surface-code py-2">
+        <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5 text-xs text-text-placeholder">
           <span>Preview of change</span>
           <span className="flex-none">{approvalStats(approval)}</span>
         </div>
         {diff !== null ? (
           <div
             data-diff="true"
-            className="flex max-h-64 flex-col gap-0.5 overflow-y-auto font-mono text-xs leading-5"
+            className="max-h-64 overflow-y-auto font-mono text-sm leading-5"
           >
             {lines.map((line, index) => (
-              <div
-                key={`${line.kind}-${index}`}
-                className={`whitespace-pre-wrap break-all ${
-                  line.kind === "remove"
-                    ? "bg-surface-card px-1 text-text-danger"
-                    : line.kind === "add"
-                      ? "bg-surface-card px-1 text-status-success"
-                      : "px-1 text-text-muted"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="mr-1 inline-block w-2 text-text-placeholder"
-                >
-                  {line.kind === "remove" ? "-" : line.kind === "add" ? "+" : " "}
-                </span>
-                {line.text}
-              </div>
+              <ChangeLine key={`${line.kind}-${index}`} kind={line.kind} text={line.text} />
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-0.5 font-mono text-xs leading-5">
+          <div className="max-h-64 overflow-y-auto font-mono text-sm leading-5">
             {preview.paths.map((path, index) => (
-              <div key={`${path.path}-${index}`} className="break-all px-1">
+              <div key={`${path.path}-${index}`}>
                 {path.source_path !== undefined && path.source_path !== null ? (
-                  <>
-                    <div className="text-text-danger">- {path.source_path}</div>
-                    <div className="text-status-success">+ {path.path}</div>
-                  </>
-                ) : (
-                  <div className="text-status-success">+ {path.path}</div>
-                )}
+                  <ChangeLine kind="remove" text={path.source_path} />
+                ) : null}
+                <ChangeLine kind="add" text={path.path} />
               </div>
             ))}
           </div>
         )}
         {diff !== null && diff.truncated ? (
-          <p className="m-0 mt-2 text-sm text-text-faint">
+          <p className="m-0 mt-2 px-2.5 text-sm text-text-faint">
             The diff is longer than {Math.round(diff.limit_bytes / 1024)} KiB and
             was shortened. Open the file after approval to see the rest.
           </p>
         ) : null}
       </div>
 
-      <footer className="mt-auto flex items-center gap-2">
+      <footer className="mt-auto flex items-center gap-2 pt-3.5">
         <span className="flex items-center gap-1.5 text-sm text-text-faint">
-          <Undo2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Undo2 size={13} strokeWidth={1.75} aria-hidden="true" />
           Undoable
         </span>
         <span className="flex-1" />
@@ -234,7 +246,7 @@ export function ApprovalCard({
           disabled={busy}
           aria-label={`Reject ${agentName}'s change`}
           onClick={() => onReject(approval)}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-2.5 text-base text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary disabled:opacity-60"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-input px-3 text-base font-medium text-text-secondary hover:bg-surface-hover-strong hover:text-text-primary disabled:opacity-60"
         >
           <X size={14} strokeWidth={2} aria-hidden="true" />
           Reject
@@ -244,7 +256,7 @@ export function ApprovalCard({
           disabled={busy}
           aria-label={`Approve ${agentName}'s change`}
           onClick={() => onApprove(approval)}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-2.5 text-base font-medium text-text-strong hover:brightness-110 disabled:opacity-60"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-accent-button bg-accent-button px-3 text-base font-semibold text-text-strong hover:brightness-110 disabled:opacity-60"
         >
           <Check size={14} strokeWidth={2.5} aria-hidden="true" />
           Approve

@@ -21,7 +21,7 @@ interface TagChipProps {
 /** Small tag chip with a color dot (UI_SPEC.md 3.8). */
 export function TagChip({ name, color, hex, onRemove }: TagChipProps) {
   return (
-    <span className="inline-flex h-6 max-w-40 items-center gap-1.5 truncate rounded-md border border-border-default bg-surface-input px-2 text-sm text-text-secondary">
+    <span className="inline-flex h-[22px] max-w-40 items-center gap-1.5 truncate rounded-[6px] border border-border-chip bg-surface-menu-hover px-2 text-sm text-text-tertiary">
       <span
         aria-hidden="true"
         className={`h-1.5 w-1.5 flex-none rounded-full ${hex ? "" : tagDot[color]}`}

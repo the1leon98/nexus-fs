@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
-import { Check } from "lucide-react";
 import type { FileEntry } from "../demo/demoData";
 import {
   computeSelection,
@@ -8,11 +7,13 @@ import {
   keyboardIndex,
   splitFileName,
 } from "../lib/fileList";
+import { CheckMark } from "./CheckMark";
 import { FileIcon } from "./FileIcon";
+import { PendingBadge } from "./PendingBadge";
 import { RenameField } from "./RenameField";
 
 const GRID_STYLE: CSSProperties = {
-  gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+  gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))",
 };
 
 interface FileGridProps {
@@ -214,52 +215,35 @@ export function FileGrid({
               }
               onContextMenu(file, { x: event.clientX, y: event.clientY });
             }}
-            className={`relative flex min-h-[180px] cursor-default flex-col gap-3 rounded-xl border p-3 ${
+            className={`relative cursor-default rounded-xl border px-2 pb-3 pt-2 ${
               selected
-                ? "border-text-placeholder bg-surface-selected"
-                : "border-border-default bg-surface-card hover:border-border-strong hover:bg-surface-hover"
+                ? "border-border-card-selected bg-surface-selected"
+                : "border-border-default bg-surface-card hover:bg-surface-hover"
             }`}
           >
-            <div className="flex items-start justify-between">
-              <label
-                className="flex h-4 w-4 cursor-pointer items-center justify-center"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={selected}
-                  aria-label={`Select ${file.name}`}
-                  onChange={() => toggleFile(file)}
-                />
-                <span
-                  className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
-                    selected
-                      ? "border-text-subtle bg-surface-hover-strong text-text-primary"
-                      : "border-border-strong bg-transparent"
-                  }`}
-                >
-                  {selected ? (
-                    <Check size={11} strokeWidth={3} aria-hidden="true" />
-                  ) : null}
-                </span>
-              </label>
-              {file.approvalAgent ? (
-                <span className="flex h-5 items-center gap-1 rounded-xs border border-accent-tint-border bg-accent-tint px-1.5 text-xs text-text-secondary">
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-accent-default"
-                  />
-                  Pending
-                </span>
-              ) : null}
-            </div>
-
-            <div className="flex flex-1 items-center justify-center">
+            <div className="flex h-[104px] items-center justify-center rounded-lg bg-surface-inset">
               <FileIcon icon={file.icon} size={56} />
             </div>
+            <label
+              className="absolute left-4 top-4 flex h-4 w-4 cursor-pointer items-center justify-center"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                className="sr-only"
+                checked={selected}
+                aria-label={`Select ${file.name}`}
+                onChange={() => toggleFile(file)}
+              />
+              <CheckMark state={selected ? "on" : "off"} />
+            </label>
+            {file.approvalAgent ? (
+              <span className="absolute right-4 top-4">
+                <PendingBadge text="Pending" />
+              </span>
+            ) : null}
 
-            <div className="flex flex-col gap-1">
+            <div className="mt-2.5 flex flex-col gap-[3px] px-1">
               {renamingId === file.id && onRenameSubmit && onRenameCancel ? (
                 <RenameField
                   initialName={file.name}

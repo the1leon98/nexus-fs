@@ -4,6 +4,8 @@ import { FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import type { FileEntry, FolderCardData, FolderColor } from "../demo/demoData";
 import type { FilesListParams, PathRef } from "../generated/protocol";
 import { useFileMetadata } from "../data/useFolder";
+import { pendingAgentsByPath, useAgentAccess } from "../data/useAgentAccess";
+import { useApprovals } from "../data/useApprovals";
 import { useOperations } from "../data/useOperations";
 import { useWorkspace } from "../app/workspace";
 import { useUiData } from "../app/uiData";
@@ -88,6 +90,8 @@ interface ExplorerPageProps {
   readonly onCloseDetails: () => void;
   readonly onOpenDetails: () => void;
   readonly onOpenAi?: () => void;
+  /** Opens Settings → AI agents. */
+  readonly onManageAgents?: () => void;
 }
 
 /** One entry of a file action: the root-relative path and the name shown in dialogs. */
@@ -116,6 +120,7 @@ export function ExplorerPage({
   onCloseDetails,
   onOpenDetails,
   onOpenAi,
+  onManageAgents,
 }: ExplorerPageProps) {
   const {
     roots,
@@ -139,6 +144,8 @@ export function ExplorerPage({
   } = useWorkspace();
   const ui = useUiData();
   const operations = useOperations();
+  const { approvals } = useApprovals();
+  const agentAccess = useAgentAccess(currentRoot?.root_id ?? null);
 
   const [view, setViewState] = useState<ViewMode>(() =>
     readViewPreference(getPreferenceStorage()),
@@ -171,12 +178,25 @@ export function ExplorerPage({
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const previousFiles = useRef<readonly ExplorerFile[]>([]);
 
+  const pendingAgents = useMemo(
+    () => pendingAgentsByPath(approvals, agentAccess.profiles),
+    [agentAccess.profiles, approvals],
+  );
   const files = useMemo<ExplorerFile[]>(
     () =>
       listing.items
         .filter((entry) => entry.kind !== "folder")
-        .map((entry) => toExplorerFile(entry)),
-    [listing.items],
+        .map((entry) => {
+          const file = toExplorerFile(entry);
+          const agent =
+            currentRoot === null
+              ? undefined
+              : pendingAgents.get(
+                  `${currentRoot.path.replace(/\\$/, "")}\\${entry.rel_path}`.toLowerCase(),
+                );
+          return agent === undefined ? file : { ...file, approvalAgent: agent };
+        }),
+    [currentRoot, listing.items, pendingAgents],
   );
   const folders = useMemo(
     () => listing.items.filter((entry) => entry.kind === "folder"),
@@ -1317,6 +1337,8 @@ export function ExplorerPage({
               showUnavailable();
             }
           }}
+          agentAccess={agentAccess}
+          onManageAgents={() => (onManageAgents ? onManageAgents() : showUnavailable())}
           onAssignTag={assignTag}
           onCreateTag={createAndAssignTag}
           onUnassignTag={removeTag}
@@ -1333,6 +1355,8 @@ export function ExplorerPage({
           onAction={(label) => {
             if (label === "Add to AI context") {
               addFilesToAiContext(menuFiles);
+            } else if (label === "Share with agent…" && onManageAgents) {
+              onManageAgents();
             } else {
               showUnavailable();
             }
