@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, Folder, HardDrive, Plus } from "lucide-react";
@@ -197,7 +198,7 @@ export function Sidebar({
                   className="flex-none text-text-subtle"
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate">{pin.name}</span>
+                <span className="min-w-0 flex-1 truncate">{showHidden(pin.name)}</span>
               </Row>
             ))
           )}
@@ -487,7 +488,7 @@ function TreeRow({
             aria-hidden="true"
             className={`flex-none ${folderTone[color as FolderColor]}`}
           />
-          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+          <span className="min-w-0 flex-1 truncate">{showHidden(entry.name)}</span>
           {count === undefined ? null : (
             <span
               className={`flex h-5 min-w-6 items-center justify-center rounded-sm px-1.5 text-xs font-medium ${

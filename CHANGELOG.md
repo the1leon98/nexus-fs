@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - NEXUS FS has its own app icon in the taskbar, the Start menu, the installer and the title bar. The source is `design/icons/app-icon.png`.
 - The window fits above the taskbar at the first start, also on small screens and with display scaling. Before, the lower edge
   could be hidden.
+- Hidden characters cannot disguise a file any more (BUG-016): a name with U+202E showed `report…txt.bat` as
+  `reporttab.txt`, also in an approval. Agents cannot create or rename to such names, and NEXUS shows these characters as
+  `[U+202E]` in lists, approvals, search, history and messages.
+- The window never leaves the app (BUG-017): every navigation to another address is blocked.
 - The programs no longer need the Visual C++ runtime (BUG-015): `nexusd.exe`, `nexus.exe` and `nexus-mcp.exe` did not start on
   a fresh Windows 11 without `VCRUNTIME140.dll`. The runtime is linked statically and `scripts/build-installer.ps1` checks it.
 - Quickstart and release documents (S8-07): `docs/quickstart.md` walks through checksum, SmartScreen,

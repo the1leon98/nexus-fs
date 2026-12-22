@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Undo2 } from "lucide-react";
 import type {
@@ -448,7 +449,7 @@ export function ActivityPage() {
                           />
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate text-body text-text-primary">
-                              {entry.summary}
+                              {showHidden(entry.summary)}
                             </span>
                             <span className="truncate text-sm text-text-faint">
                               {`${operationStatusLabel(entry.status)} · ${operationKindLabel(entry.kind)} · ${principalLabel(entry.principal)}`}

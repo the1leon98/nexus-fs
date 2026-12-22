@@ -9,9 +9,10 @@
 use nexus_db::repo::operations::{ItemStatus, OperationAction, OperationKind, OperationStatus};
 use nexus_db::repo::roots::StorageRoot;
 use nexus_filesystem::{
-    EntryKind, FsError, FsEvent, Links, NormalizedPath, PathKey, RootHandle, ScopedPath, copy_with,
-    create_dir, hash_bytes, hash_file, move_entry_with, read_dir, read_range, recycle, rename,
-    restore_snapshot_atomic, stat, validate_new_name, write_atomic,
+    EntryKind, FsError, FsEvent, InvalidPath, Links, NormalizedPath, PathError, PathKey,
+    RootHandle, ScopedPath, copy_with, create_dir, hash_bytes, hash_file, move_entry_with,
+    read_dir, read_range, recycle, rename, restore_snapshot_atomic, stat, validate_new_name,
+    write_atomic,
 };
 use nexus_protocol::{
     ConflictPolicy, CreateKind, ErrorCode, FilesCopyParams, FilesCreateParams, FilesDeleteParams,
@@ -38,6 +39,24 @@ const MAX_ITEMS: usize = 1000;
 /// How many numbered names `conflict = rename` tries before it gives up.
 const MAX_RENAMES: u32 = 1000;
 
+/// Refuses new names from agents that contain invisible characters (BUG-016).
+///
+/// Characters such as U+202E reverse the reading direction: `report<U+202E>txt.bat` looks like
+/// `reporttab.txt`. A person would approve another file type than the one that is written.
+/// People may still use such names, because these characters are part of some languages.
+fn deny_hidden_characters(context: &RequestContext, name: &str) -> Result<()> {
+    let hidden = |c: char| {
+        matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{FEFF}'
+            | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}')
+    };
+    if !context.principal.is_user() && name.chars().any(hidden) {
+        return Err(fs_error(
+            PathError::from(InvalidPath::ForbiddenCharacter).into(),
+        ));
+    }
+    Ok(())
+}
+
 /// `files.create`
 pub(crate) async fn create(
     core: &Core,
@@ -53,6 +72,7 @@ pub(crate) async fn create(
     ensure_safe(&target_path)?;
     let (folder, name) =
         split_relative(&target_rel).map(|(folder, name)| (folder.to_owned(), name.to_owned()))?;
+    deny_hidden_characters(context, &name)?;
     let root_path = root_path(&root).await?;
     let is_dir = params.kind == CreateKind::Folder;
     let bytes = match params.kind {
@@ -271,6 +291,7 @@ async fn prepare_rename(
         locate(core, context, params.target, method, permission).await?;
     ensure_safe(&path)?;
     validate_new_name(&params.new_name).map_err(|error| fs_error(error.into()))?;
+    deny_hidden_characters(context, &params.new_name)?;
     let root_path = root_path(&root).await?;
     let kind = entry_kind(root_path.clone(), rel_path.clone()).await?;
     let (folder, _) = split_relative(&rel_path)?;

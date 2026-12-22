@@ -608,10 +608,27 @@ fn startup_error(state: State<'_, AppState>) -> Option<String> {
     state.startup_error.clone()
 }
 
+/// Whether the main window may show this address: only the bundled app (and the dev server).
+fn is_app_url(url: &tauri::Url) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("http" | "https", Some("tauri.localhost")) | ("tauri", Some("localhost")) => true,
+        ("http", Some("localhost")) => cfg!(debug_assertions) && url.port() == Some(1420),
+        _ => false,
+    }
+}
+
+/// Blocks every navigation away from the app, for example by a dropped link (BUG-017).
+fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("navigation-guard")
+        .on_navigation(|_, url| is_app_url(url))
+        .build()
+}
+
 /// Starts the desktop application.
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(navigation_guard())
         .setup(|app| {
             let state = match tauri::async_runtime::block_on(HostClient::connect()) {
                 Ok(client) => {
@@ -781,6 +798,23 @@ mod tests {
                 maximized: false,
             })
         );
+    }
+
+    #[test]
+    fn the_window_only_shows_the_app() {
+        let allowed = |url: &str| is_app_url(&url.parse().expect("test url"));
+        assert!(allowed("http://tauri.localhost/"));
+        assert!(allowed("tauri://localhost/index.html"));
+        for url in [
+            "https://example.com/",
+            "https://tauri.localhost.example.com/",
+            "http://localhost:8080/",
+            "file:///C:/Windows/win.ini",
+            "about:blank",
+            "data:text/html,x",
+        ] {
+            assert!(!allowed(url), "{url}");
+        }
     }
 
     #[test]

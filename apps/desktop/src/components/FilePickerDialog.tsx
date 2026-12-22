@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronUp, Folder, Plus } from "lucide-react";
 import type {
@@ -229,7 +230,7 @@ export function FilePickerDialog({
                       aria-hidden="true"
                       className="flex-none text-text-faint"
                     />
-                    <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{showHidden(folder.name)}</span>
                   </button>
                 ))}
                 {files.map((file) => {
@@ -263,7 +264,7 @@ export function FilePickerDialog({
                         aria-hidden="true"
                         className="h-4 w-4 flex-none"
                       />
-                      <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{showHidden(file.name)}</span>
                       <span className="flex-none text-sm text-text-faint">
                         {already
                           ? "In context"

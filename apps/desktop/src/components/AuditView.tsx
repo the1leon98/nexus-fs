@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type {
@@ -363,10 +364,10 @@ export function AuditView({
                 </span>
                 <span
                   className="flex min-w-0 flex-col gap-0.5"
-                  title={event.target ?? ""}
+                  title={showHidden(event.target ?? "")}
                 >
                   <span className="truncate text-base text-text-primary">
-                    {event.target ?? "—"}
+                    {showHidden(event.target ?? "—")}
                   </span>
                   {detail.length > 0 ? (
                     <span className="truncate text-sm text-text-faint">

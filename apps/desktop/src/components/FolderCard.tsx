@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import type { CSSProperties, MouseEvent } from "react";
 import type { FolderCardData } from "../demo/demoData";
 
@@ -128,7 +129,7 @@ export function FolderCard({
         <span
           className={`truncate text-text-primary ${large ? "text-lg font-semibold" : "text-body font-medium"}`}
         >
-          {folder.name}
+          {showHidden(folder.name)}
         </span>
         <span className={`text-text-faint ${large ? "text-md" : "text-sm"}`}>{folder.meta}</span>
       </span>

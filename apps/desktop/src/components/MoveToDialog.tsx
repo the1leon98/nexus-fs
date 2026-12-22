@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Folder, FolderInput } from "lucide-react";
 import { nexusCall } from "../lib/nexus";
@@ -163,7 +164,7 @@ export function MoveToDialog({
                     className="flex-none text-text-placeholder"
                   />
                 )}
-                <span className="min-w-0 truncate">{folder.name}</span>
+                <span className="min-w-0 truncate">{showHidden(folder.name)}</span>
                 {disabled ? (
                   <span className="ml-auto text-sm text-text-placeholder">
                     current

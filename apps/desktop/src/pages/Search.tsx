@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -471,7 +472,7 @@ function SearchResultRow({
   return (
     <button
       type="button"
-      title={hit.name}
+      title={showHidden(hit.name)}
       onClick={onOpen}
       className="flex w-full items-start gap-3.5 rounded-xl border border-border-default bg-surface-card px-4 py-3.5 text-left hover:border-border-strong hover:bg-surface-hover"
     >
@@ -488,7 +489,7 @@ function SearchResultRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-[13.5px] text-text-secondary">
-            <Highlighted text={type === null ? hit.name : base} query={query} />
+            <Highlighted text={type === null ? showHidden(hit.name) : base} query={query} />
             {type === null ? null : (
               <span className={fileTypeTextClass[type.kind]}>
                 <Highlighted text={extension} query={query} />

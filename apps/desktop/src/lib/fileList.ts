@@ -1,3 +1,4 @@
+import { showHidden } from "./visibleText";
 import type { FileEntry, FileKind } from "../demo/demoData";
 
 /** Sortable table columns. */
@@ -25,16 +26,16 @@ export function fileIconSrc(icon: string): string {
   return `/icons/filetypes/file-icon-${icon}.svg`;
 }
 
-/** Splits "Name.ext" into the base name and the extension including the dot. */
+/** Splits "Name.ext" into the visible base name and the extension including the dot. */
 export function splitFileName(name: string): {
   base: string;
   extension: string;
 } {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) {
-    return { base: name, extension: "" };
+    return { base: showHidden(name), extension: "" };
   }
-  return { base: name.slice(0, dot), extension: name.slice(dot) };
+  return { base: showHidden(name.slice(0, dot)), extension: showHidden(name.slice(dot)) };
 }
 
 /** Formats a byte count using the same compact style as the design (KB/MB/GB). */

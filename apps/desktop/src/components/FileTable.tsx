@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -266,7 +267,7 @@ export function FileTable({
             <>
               <span
                 className="min-w-0 truncate text-text-primary"
-                title={file.name}
+                title={showHidden(file.name)}
               >
                 {base}
                 <span className={fileTypeTextClass[file.kind]}>{extension}</span>

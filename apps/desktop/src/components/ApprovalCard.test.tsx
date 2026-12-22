@@ -67,6 +67,23 @@ describe("ApprovalCard", () => {
     expect(screen.getByText(/Anthropic · Claude/)).toBeTruthy();
   });
 
+  it("shows hidden characters in paths, reason and content", () => {
+    const approval = approvalWithReason("ok\u202Eko");
+    const path = { path: "D:\\report\u202Etxt.bat", action: "create" as const };
+    const { container } = render(
+      <ApprovalCard
+        approval={{ ...approval, preview: { ...approval.preview, paths: [path], diff: null } }}
+        agentName="Scribe"
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(container.innerHTML).not.toContain("\u202E");
+    expect(screen.getByText("D:\\report[U+202E]txt.bat")).toBeTruthy();
+    expect(screen.getByText("ok[U+202E]ko")).toBeTruthy();
+  });
+
   it("calls approve and reject with the approval", () => {
     const onApprove = vi.fn();
     const onReject = vi.fn();

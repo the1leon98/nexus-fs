@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { FileEntry } from "../demo/demoData";
@@ -253,7 +254,7 @@ export function FileGrid({
               ) : (
                 <span
                   className="truncate text-base text-text-primary"
-                  title={file.name}
+                  title={showHidden(file.name)}
                 >
                   {base}
                   <span className={fileTypeTextClass[file.kind]}>

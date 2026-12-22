@@ -1595,6 +1595,57 @@ async fn agents_cannot_overwrite_with_conflict_replace() {
 }
 
 #[tokio::test]
+async fn agents_cannot_hide_the_file_type_with_invisible_characters() {
+    // BUG-016: U+202E shows `report<U+202E>txt.bat` as `reporttab.txt` in an approval.
+    let setup = Setup::new().await;
+    setup.create_profile("hidden-agent").await;
+    setup.allow_all("hidden-agent", setup.root_id).await;
+    let create = |name: &str| {
+        Request::FilesCreate(FilesCreateParams {
+            target: setup.target(name),
+            reason: None,
+            kind: CreateKind::File,
+            content: Some("x".to_owned()),
+            conflict: ConflictPolicy::Fail,
+            confirm_no_snapshot: false,
+            dry_run: false,
+        })
+    };
+    for name in ["report\u{202E}txt.bat", "a\u{2066}b.txt", "a\u{200B}b.txt"] {
+        let error = setup
+            .core
+            .handle(&agent("hidden-agent"), create(name))
+            .await
+            .expect_err("create with a hidden character");
+        assert_eq!(error.code, ErrorCode::PathInvalid, "{name:?}");
+
+        let error = setup
+            .core
+            .handle(
+                &agent("hidden-agent"),
+                Request::FilesRename(FilesRenameParams {
+                    target: setup.target("notes.txt"),
+                    reason: None,
+                    new_name: name.to_owned(),
+                    dry_run: false,
+                }),
+            )
+            .await
+            .expect_err("rename with a hidden character");
+        assert_eq!(error.code, ErrorCode::PathInvalid, "{name:?}");
+        assert!(!setup.folder.join(name).exists());
+    }
+    // Letters of other languages stay allowed, and a person may use every valid name.
+    setup
+        .core
+        .handle(&agent("hidden-agent"), create("تقرير-отчёт.txt"))
+        .await
+        .unwrap();
+    setup.user(create("a\u{200F}b.txt")).await.unwrap();
+    setup.close().await;
+}
+
+#[tokio::test]
 async fn a_changed_staged_payload_is_never_written() {
     // Review S6-05: the human approves the content shown in the preview. If the staged bytes in
     // the data folder change while the approval waits, NEXUS must not write those other bytes.

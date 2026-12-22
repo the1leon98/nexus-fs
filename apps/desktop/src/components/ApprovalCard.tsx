@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { Bot, Check, Undo2, X } from "lucide-react";
 import type { ApprovalDto, ApprovalRiskDto } from "../generated/protocol";
 import {
@@ -34,7 +35,7 @@ function ChangeLine({ kind, text }: DiffLine) {
               : "text-text-muted"
         }`}
       >
-        {text}
+        {showHidden(text)}
       </span>
     </div>
   );
@@ -127,7 +128,7 @@ export function ApprovalCard({
   const lines = diff === null ? [] : parseDiffLines(diff.text);
   const initial = (agentName.trim().charAt(0) || "A").toUpperCase();
   const providerModel =
-    claim === null ? "Provider not reported" : `${claim.provider} · ${claim.model}`;
+    claim === null ? "Provider not reported" : showHidden(`${claim.provider} · ${claim.model}`);
   const locality =
     claim === null
       ? ""
@@ -135,7 +136,7 @@ export function ApprovalCard({
         ? "Local"
         : claim.locality === "cloud"
           ? "Cloud"
-          : claim.locality;
+          : showHidden(claim.locality);
 
   return (
     <article
@@ -177,7 +178,7 @@ export function ApprovalCard({
             className="m-0 whitespace-pre-wrap break-words text-md leading-[1.45] text-text-muted"
             title="Untrusted text supplied by the agent. It is shown as plain text."
           >
-            {reason.text}
+            {showHidden(reason.text)}
           </p>
         ) : null}
       </div>
@@ -189,7 +190,7 @@ export function ApprovalCard({
           return (
             <span
               key={`${path.path}-${index}`}
-              title={path.path}
+              title={showHidden(path.path)}
               className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-sm border border-border-chip bg-surface-menu-hover pl-1.5 pr-2 text-sm text-text-secondary"
             >
               <FileIcon icon={type.icon} size={16} />

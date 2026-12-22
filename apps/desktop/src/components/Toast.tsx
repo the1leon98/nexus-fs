@@ -1,3 +1,4 @@
+import { showHidden } from "../lib/visibleText";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Info, TriangleAlert, X } from "lucide-react";
 
@@ -85,7 +86,7 @@ export function Toast({
         className={ICON_CLASSES[tone]}
       />
       <span className="whitespace-nowrap text-base text-text-primary">
-        {message}
+        {showHidden(message)}
       </span>
       {actionLabel && onAction ? (
         <button
