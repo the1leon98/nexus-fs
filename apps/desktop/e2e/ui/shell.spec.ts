@@ -14,6 +14,9 @@ test.describe("application shell", () => {
 
   test("loads with the mocked core status and the fixture storage area", async ({ page }) => {
     await expect(page.getByText("NEXUS FS", { exact: true })).toBeVisible();
+    const appIcon = page.locator("header img").first();
+    await expect(appIcon).toBeVisible();
+    expect(await appIcon.evaluate((icon: HTMLImageElement) => icon.naturalWidth)).toBeGreaterThan(0);
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText(
       "Projects (D:)",
