@@ -67,12 +67,14 @@ export function TitleBar() {
       className="flex h-titlebar flex-none select-none items-center border-b border-border-subtle bg-bg-chrome pl-4"
     >
       <div data-tauri-drag-region className="flex flex-1 items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="relative block h-[18px] w-[18px] rounded-xs border-[1.5px] border-text-primary"
-        >
-          <span className="absolute bottom-[3px] right-[3px] block h-[5px] w-[5px] rounded-2xs bg-accent-default shadow-accent-dot" />
-        </span>
+        <img
+          src="/icons/app/app-icon.png"
+          alt=""
+          width={20}
+          height={20}
+          draggable={false}
+          data-tauri-drag-region
+        />
         <span className="text-md font-semibold tracking-[0.06em]">NEXUS FS</span>
       </div>
       <div className="flex h-full">
